@@ -18,6 +18,8 @@
 !docs/proofs/
 !docs/proofs/*.md
 !docs/proofs/*.csv
+!docs/agents/
+!docs/agents/*.md
 !.github/
 !.github/workflows/
 !.github/workflows/release.yml

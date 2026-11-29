@@ -315,6 +315,8 @@ Put the TV address in `tv.txt` (and the adb path in `adb.txt` if adb is not on P
 
 <br>
 
+The same procedure as copy-and-paste commands for an AI agent or a terminal, in three versions (all in one, guided, step by step), each with what the output must show: [docs/agents](docs/agents/README.md).
+
 The same files run on a small always-on computer, so the remote works with the laptop switched off. The code does not change. Tested on a Raspberry Pi 5 with Alpine Linux 3.24 (aarch64), set up without a monitor, SSH by key only, in diskless mode (the system runs from memory, the SD card is written only when you save on purpose).
 
 1. Install the tools: `apk add python3 android-tools openssl`.
