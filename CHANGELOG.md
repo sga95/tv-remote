@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30 (loading state in the panels)
+- Privacy, Security and Optimize panels: the switches start greyed and read `...` while the TV is being asked, and `?` when it does not answer; the text then says `The TV did not answer. Tap here to try again.` and a tap asks again. Before, a read that failed (for example right after the remote restarted on the Raspberry Pi) left every switch looking off, as if the settings had been turned off. Reading changes nothing on the TV.
+- Optimize now stays greyed until the TV has answered. Checked in a browser: failure shows the greyed `?` state, the retry tap shows the real state (on and off switches). README: new bullet in the Security panel details.
+
 ## 2026-11-30 (key expiry switch)
 - Security panel: a fourth switch, **Key expiry**, shows the TV's `adb_allowed_connection_time` and sets it to 0 (accepted adb keys never expire) or back to the factory 7 days. Found on 2026-11-30: the TV had dropped the accepted keys twice, both times 7 days after they were accepted, so the remote stopped sending keys. The choice is saved in `keys.txt` and applied again at each start of the remote; with no saved choice the TV is left alone. The state is read with one more part of the read-only question (thirteen parts now).
 - Tests: the value read from the TV, the two fixed commands, the saved choice, and refusal of any other value. README: Security panel details with the limit (only while the key is still accepted).

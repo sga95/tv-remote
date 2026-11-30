@@ -841,11 +841,19 @@ vol.onpointerup = vol.onpointercancel = () => { if (dragFrom != null) { dragFrom
 // The state always comes from the TV: after a switch is pressed the TV is asked again, nothing is assumed.
 let privacy = null;   // the TV's last answer (null until it has answered)
 let tvInfo = null;    // what kind of TV this is (null until it has said so; see "The TV decides" below)
+// A panel's switches are never shown in a state the TV did not report. While the TV is being asked they are greyed and
+// end in "...", and without an answer in "?" with a tap-to-retry line, so "nothing came back" never looks like "all off".
+const dim = (ids, mark) => ids.forEach(id => {
+  const b = document.getElementById(id);
+  b.dataset.was = b.dataset.was || b.textContent.split(':')[0];
+  b.textContent = b.dataset.was + ': ' + mark; b.disabled = true; b.classList.remove('on');
+});
+const noAnswer = (text, again) => { text.textContent = 'The TV did not answer. Tap here to try again.'; text.onclick = again; };
 const list = names => names.length ? names.join(', ') : 'none';
 const showPrivacy = j => {
   const text = document.getElementById('pvt');
   if (!('mic_blocked' in j)) {
-    privacy = null; text.textContent = 'The TV did not answer.';
+    privacy = null; noAnswer(text, readPrivacy); dim(['mic', 'cam'], '?');
     document.getElementById('rev').textContent = 'Revoke all permissions';   // never left on "Revoking..."
     return;
   }
@@ -870,7 +878,7 @@ const showPrivacy = j => {
 };
 // A panel is always in one of three states: asking, answered, or no answer. A request that fails on the way
 // (phone off the Wi-Fi, the remote's computer asleep) is shown as "no answer", never left on "Asking the TV...".
-const readPrivacy = () => fetch('/'+T+'/privacy').then(r => r.json()).then(showPrivacy).catch(() => showPrivacy({}));
+const readPrivacy = () => { document.getElementById('pvt').onclick = null; dim(['mic', 'cam'], '...'); return fetch('/'+T+'/privacy').then(r => r.json()).then(showPrivacy).catch(() => showPrivacy({})); };
 // A switch: ask for the opposite of what the TV last reported, then read the TV again.
 const priv = what => {
   if (!privacy || document.getElementById(what).disabled) return;
@@ -887,10 +895,12 @@ new IntersectionObserver(seen => { seen[0].isIntersecting && readPrivacy(); }).o
 // worth a look. Then the network ports the TV listens on, and two switches. Everything shown comes from the TV.
 let secState = null;   // the TV's last answer
 const line = (names, what) => (names.length ? 'CHECK ' : 'ok    ') + what + ': ' + list(names);
+const SECB = ['cast', 'adl', 'ext', 'kex'];
 const showSecurity = j => {
   const text = document.getElementById('sct');
-  if (!('ports' in j)) { secState = null; text.textContent = 'The TV did not answer.'; return; }
+  if (!('ports' in j)) { secState = null; noAnswer(text, readSecurity); dim(SECB, '?'); return; }
   secState = j;
+  SECB.forEach(id => document.getElementById(id).disabled = false);
   text.textContent = line(j.accessibility, 'Accessibility services (can read the screen)')
     + '\\n' + line(j.listeners, 'Apps that read notifications')
     + '\\n' + line(j.installers, 'Apps allowed to install apps')
@@ -913,7 +923,7 @@ const showSecurity = j => {
   kex.textContent = 'Key expiry: ' + (j.keys == 'never' ? 'NEVER' : '7 days');
   kex.classList.toggle('on', j.keys == 'never');
 };
-const readSecurity = () => fetch('/'+T+'/security').then(r => r.json()).then(showSecurity).catch(() => showSecurity({}));
+const readSecurity = () => { document.getElementById('sct').onclick = null; dim(SECB, '...'); return fetch('/'+T+'/security').then(r => r.json()).then(showSecurity).catch(() => showSecurity({})); };
 // A switch: ask for the opposite of what the TV last reported, then read the TV again (Cast needs a few seconds to start or stop).
 const secure = what => {
   if (!secState || document.getElementById({cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex'}[what]).disabled) return;
@@ -952,8 +962,9 @@ const patchLine = j => {
 };
 const showHealth = j => {
   const text = document.getElementById('opt');
-  document.getElementById('tunebtn').textContent = 'Optimize now';
-  if (!('ram_free' in j)) { text.textContent = 'The TV did not answer.'; return; }
+  const tuneBtn = document.getElementById('tunebtn');
+  tuneBtn.textContent = 'Optimize now'; tuneBtn.disabled = !('ram_free' in j);
+  if (!('ram_free' in j)) { noAnswer(text, readHealth); return; }
   const was = before || {};
   text.textContent = note + 'Memory free: ' + j.ram_free + ' of ' + j.ram_total + ' MB' + gained(j.ram_free, was.ram_free)
     + '\\nStorage free: ' + j.disk_free + ' of ' + j.disk_total + ' MB' + gained(j.disk_free, was.disk_free)
@@ -965,7 +976,7 @@ const showHealth = j => {
 };
 let last = null;     // the numbers now on screen
 let note = '';       // the report of the last clean restart, kept above the numbers until the page is closed
-const readHealth = () => fetch('/'+T+'/health').then(r => r.json()).then(showHealth).catch(() => showHealth({}));
+const readHealth = () => { document.getElementById('opt').onclick = null; return fetch('/'+T+'/health').then(r => r.json()).then(showHealth).catch(() => showHealth({})); };
 
 // Clean restart. 1) Take a picture of what matters: the privacy blocks, who holds the permissions, the security
 // settings, the open ports and who holds them. 2) Clean up and restart the TV. 3) Wait until it answers again with a
@@ -1120,16 +1131,16 @@ def page(tok, admin=False):
         '</div><i id=sv></i>'
         f'<footer><h2 id=tvn></h2><h2>Layout</h2><section class=seg id=lay>{layouts}</section>'
         '<h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
-        '<section class=seg id=prv><button id=mic onpointerdown="priv(\'mic\')">Microphone</button>'
-        '<button id=cam onpointerdown="priv(\'cam\')">Camera</button></section>'
+        '<section class=seg id=prv><button id=mic disabled onpointerdown="priv(\'mic\')">Microphone</button>'
+        '<button id=cam disabled onpointerdown="priv(\'cam\')">Camera</button></section>'
         '<button id=rev onclick="revoke(this)">Revoke all permissions</button>'
         '<h2>Security</h2><p id=sct>Asking the TV...</p>'
-        '<section class=seg id=secb><button id=cast onpointerdown="secure(\'cast\')">Cast</button>'
-        '<button id=adl onpointerdown="secure(\'ads\')">Ad personalisation</button>'
-        '<button id=ext onpointerdown="secure(\'unused\')">Unused services</button>'
-        '<button id=kex onpointerdown="secure(\'keys\')">Key expiry</button></section>'
+        '<section class=seg id=secb><button id=cast disabled onpointerdown="secure(\'cast\')">Cast</button>'
+        '<button id=adl disabled onpointerdown="secure(\'ads\')">Ad personalisation</button>'
+        '<button id=ext disabled onpointerdown="secure(\'unused\')">Unused services</button>'
+        '<button id=kex disabled onpointerdown="secure(\'keys\')">Key expiry</button></section>'
         '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
-        '<button id=tunebtn onclick="tune(this)">Optimize now</button>'
+        '<button id=tunebtn disabled onclick="tune(this)">Optimize now</button>'
         '<button id=rst onclick="restart(this)">Clean restart</button>'
         + ("<pre id=st></pre>" if admin else "") + '</footer>')
     script = JS.replace("@TOK@", tok).replace("@LIMITS@", json.dumps(VOL_LIMITS)) + (STATS_JS if admin else "")
