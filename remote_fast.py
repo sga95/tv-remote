@@ -222,7 +222,8 @@ TUNE_ASK = ("grep -E 'MemTotal|MemAvailable' /proc/meminfo; echo @disk; df /data
             "echo @os; getprop ro.build.version.release; getprop ro.build.version.security_patch; "
             "echo @layers; dumpsys webviewupdate | grep 'Current WebView package'; "
             "dumpsys package com.google.android.gms | grep -m1 lastUpdateTime; "
-            "dumpsys package com.google.android.modulemetadata | grep -m1 versionName")
+            "dumpsys package com.google.android.modulemetadata | grep -m1 versionName; "
+            "echo @bt; settings get global bluetooth_on")
 
 # ============================================================ 3. Secrets and pairing
 # Two secrets, each one the first part of an address:
@@ -476,30 +477,46 @@ def _cve_list():
 CVE = _cve_list()
 
 
+# How a remote-code flaw (RCE) reaches the device, read by hand from the component each bulletin names. The bulletins
+# give no such column, so this short table is kept with the list; a flaw not in it is shown as "not determined".
+# nfc: an NFC reader within a few centimetres (TVs have none). bluetooth: radio range, only while Bluetooth is on.
+# adb: the network debugging service. wifi: a device on the same wireless network. content: a file or stream an app
+# opens (video, font, protected stream), so fewer apps and a player with its own decoders shrink it.
+REACH = {"CVE-2026-28639": "nfc", "CVE-2026-49882": "nfc", "CVE-2026-49884": "nfc",
+         "CVE-2025-48593": "bluetooth", "CVE-2026-0059": "bluetooth", "CVE-2026-0073": "adb", "CVE-2026-49878": "wifi",
+         "CVE-2026-28609": "content", "CVE-2026-58868": "content", "CVE-2026-49919": "content",
+         "CVE-2026-58822": "content", "CVE-2026-58857": "content"}
+
+
 def missing(android, patch):
     """The Critical and High fixes published after the TV's last patch that apply to its Android version; {} if unknown.
     A bulletin of month M is contained in every patch level dated M or later, so "after" means a later month.
     Example: {"critical": 40, "high": 291, "remote": ["CVE-2025-48593", ...], "first": "2025-08", "last": "2026-11", "made": "2026-11-12"}
-    "remote" lists the flaws of the kind RCE (usable from a distance, without touching the TV), the ones that matter most."""
+    "remote" lists the flaws of the kind RCE (usable from a distance, without touching the TV), the ones that matter most.
+    "reach" groups them by how they arrive (see REACH): {"nfc": [...], "content": [...], "unknown": [...]}."""
     months = sorted(month for month in CVE.get("bulletins", {}) if month > patch[:7])
     if not (months and android and patch):
         return {}
     fixes = [fix for month in months for fix in CVE["bulletins"][month] if android in fix[4].split(",")]
+    remote = [fix[0] for fix in fixes if fix[2] == "RCE"]
+    reach = {}
+    for cve in remote:
+        reach.setdefault(REACH.get(cve, "unknown"), []).append(cve)
     return {"critical": sum(fix[3] == "Critical" for fix in fixes), "high": sum(fix[3] == "High" for fix in fixes),
-            "remote": [fix[0] for fix in fixes if fix[2] == "RCE"], "first": months[0], "last": months[-1], "made": CVE.get("made", "")}
+            "remote": remote, "reach": reach, "first": months[0], "last": months[-1], "made": CVE.get("made", "")}
 
 
 def health():
     """What the Optimize panel shows, in MB and hours, read from the TV each time; {} if the TV does not answer.
     Example: {"ram_free": 738, "ram_total": 1686, "disk_free": 5706, "disk_total": 7471, "seconds": 14563, "hours": 4,
               "android": "14", "patch": "2025-07-05", "webview": "157.0.8103.40", "play_services": "2026-11-09",
-              "play_system": "2024-05-01"}   (a text is "" when the TV does not state it)"""
+              "play_system": "2024-05-01", "bluetooth": False}   (a text is "" and bluetooth None when the TV does not state it)"""
     def find(pattern, text):  # the first group of the pattern, or "" if it is not there
         found = re.search(pattern, text)
         return found[1] if found else ""
 
     try:
-        mem, disk, up, system, layers = re.split(r"@disk|@up|@os|@layers", ask(TUNE_ASK, timeout=10))
+        mem, disk, up, system, layers, bt = re.split(r"@disk|@up|@os|@layers|@bt", ask(TUNE_ASK, timeout=10))
         kb = {name: int(value) for name, value in re.findall(r"(MemTotal|MemAvailable):\s+(\d+)", mem)}
         size, used, free = (int(n) for n in disk.split()[1:4])  # df prints: device, size, used, free (in kB), percent, mount point
         # Only real version numbers and dates are passed on to the page, never free text from the TV.
@@ -511,7 +528,8 @@ def health():
                 "android": android, "patch": patch,
                 "webview": find(r"WebView package[^\n]*?, ([\d.]+)\)", layers),
                 "play_services": find(r"lastUpdateTime=(\d{4}-\d{2}-\d{2})", layers),
-                "play_system": find(r"versionName=(\d{4}-\d{2}-\d{2})", layers)}
+                "play_system": find(r"versionName=(\d{4}-\d{2}-\d{2})", layers),
+                "bluetooth": {"1": True, "0": False}.get(bt.strip())}  # None: the TV does not say
     except (subprocess.TimeoutExpired, OSError, ValueError, KeyError, IndexError):  # no answer, or not the answer expected
         return {}
 
@@ -993,6 +1011,17 @@ const gained = (now, was) => was == null || now == was ? '' : ' (' + (now > was 
 // Android publishes security fixes every month, so each month of age is one round of fixes this TV does not have.
 const monthsSince = date => { const then = new Date(date), now = new Date(); return (now.getFullYear() - then.getFullYear()) * 12 + now.getMonth() - then.getMonth(); };
 const aged = date => date ? date + ' (' + monthsSince(date) + ' months old)' : 'the TV does not say';
+// How the flaws usable from a distance arrive, and whether that way is open on this TV now.
+const REACH = {
+  nfc: ['NFC', () => 'needs an NFC reader a few centimetres away; most TVs have none'],
+  bluetooth: ['Bluetooth', bt => bt === false ? 'Bluetooth is off: closed now' : bt ? 'Bluetooth is ON: open within radio range' : 'within radio range while Bluetooth is on'],
+  adb: ['Network debugging', () => 'only with a paired key; see the Security panel for open doors'],
+  wifi: ['Wi-Fi', () => 'a device on the same wireless network'],
+  content: ['Content apps open', () => 'videos, fonts, protected streams: fewer apps, a player with its own decoders'],
+  unknown: ['Not determined', () => 'the bulletin does not say enough'],
+};
+const reachLines = (reach, bt) => Object.keys(REACH).filter(k => reach[k]).map(k =>
+  '\\n    ' + REACH[k][0] + ': ' + reach[k].length + ' (' + REACH[k][1](bt) + ')').join('');
 const patchLine = j => {
   // The parts the app store keeps updating after the TV maker has stopped. They do not replace system patches,
   // but while they are fresh a good share of the usual ways in (web content, Google's own services) stays patched.
@@ -1007,6 +1036,7 @@ const patchLine = j => {
   const known = !('critical' in m) ? ''
     : '\\nKnown Android fixes this TV does not have (bulletins ' + m.first + ' to ' + m.last + '): ' + m.critical + ' critical, ' + m.high + ' high.'
       + (m.remote.length ? '\\n  Usable from a distance (RCE): ' + m.remote.slice(0, 8).join(', ') + (m.remote.length > 8 ? ' and ' + (m.remote.length - 8) + ' more' : '') : '')
+      + reachLines(m.reach || {}, j.bluetooth)
       + '\\n  List made on ' + m.made + ' from the Android Security Bulletins. Newer flaws are not in it, and not every one affects a TV.';
   return '\\nAndroid ' + j.android + ', security patch ' + j.patch + ' (' + months + ' months old)'
     + (months > 6 ? '\\nWARNING: no security update for ' + months + ' months. Check for a system update in the TV menu;'
