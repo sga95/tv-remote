@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01 (link warning, reconnect, key expiry repair)
+- New red bar at the top of the page when adb cannot use the TV (`unauthorized`, `offline`, not connected), with what to do and a **Reconnect TV** button. New read-only `/link` answer and one fixed action `link/reconnect` (`adb connect`, never `kill-server`). Found on 2026-11-29/30: after the TV froze, the remote looked broken while the real cause was a lost adb link.
+- The remote reconnects by itself every 30 seconds when the TV is `offline` or not connected, on every system (the traffic watch is still Windows only). An `unauthorized` TV is left alone: connecting again only raises another prompt.
+- Key expiry: opening the Security panel puts the saved choice back when the TV reports another value, and reads it back. No saved choice, no change.
+- Tests: the four link states, reconnect (and that no other link action exists), the repair and the no-saved-choice case. Checked in a browser. README: two bullets in the Security panel details.
+
 ## 2026-11-30 (loading state in the panels)
 - Privacy, Security and Optimize panels: the switches start greyed and read `...` while the TV is being asked, and `?` when it does not answer; the text then says `The TV did not answer. Tap here to try again.` and a tap asks again. Before, a read that failed (for example right after the remote restarted on the Raspberry Pi) left every switch looking off, as if the settings had been turned off. Reading changes nothing on the TV.
 - Optimize now stays greyed until the TV has answered. Checked in a browser: failure shows the greyed `?` state, the retry tap shows the real state (on and off switches). README: new bullet in the Security panel details.
