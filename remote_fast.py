@@ -158,6 +158,16 @@ SEC = {
 # while the key is still accepted, so the choice is saved in keys.txt and applied again each time the remote starts.
 KEY_EXPIRY = "adb_allowed_connection_time"
 KEYS_FILE = os.path.join(_dir, "keys.txt")
+def saved_keys():
+    """The key-expiry choice saved in keys.txt ("never" or "week"), or "" if none has been made."""
+    try:
+        with open(KEYS_FILE, encoding="utf-8") as f:
+            saved = f.read().strip()
+    except OSError:
+        return ""
+    return saved if "keys/" + saved in SEC else ""
+
+
 SEC["keys/never"] = "settings put global " + KEY_EXPIRY + " 0"
 SEC["keys/week"] = "settings put global " + KEY_EXPIRY + " 604800000"
 # Unused services: system parts a TV does not need, each marked "Recommended" for removal in the Universal Android Debloater NG
@@ -281,6 +291,39 @@ def adb(*args, timeout=4):
     return subprocess.run([ADB, *args], capture_output=True, text=True, timeout=timeout, creationflags=NOWIN).stdout
 
 
+def link_state():
+    """How adb sees the TV right now: "device" (working), "unauthorized" (the TV has not accepted this computer's key),
+    "offline" (answers but is not usable) or "none" (not connected at all)."""
+    try:
+        for row in adb("devices", timeout=5).splitlines():
+            name, _, state = row.partition("\t")
+            if name == TV:
+                return state.strip() or "none"
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "none"
+
+
+def reconnect():
+    """Open the link to the TV again (adb connect, never kill-server) and drop the open shell so the next tap starts a fresh one."""
+    global _sh
+    try:
+        adb("connect", TV, timeout=8)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    with _lock:
+        _sh = None
+
+
+def keep_linked():
+    """Every 30 seconds: a TV that is missing or offline gets one adb connect. An unauthorized TV is left alone, since
+    connecting again only raises another prompt on the TV; that one needs a person with the TV's own remote."""
+    while True:
+        time.sleep(30)
+        if link_state() in ("none", "offline"):
+            reconnect()
+
+
 def ask(question, timeout=4):
     """One read-only question to the TV, answered as text.
     No answer at all means the link to the TV is gone (it restarted, or the Wi-Fi dropped): connect again and ask once more."""
@@ -385,6 +428,10 @@ def security():
         (access, listeners, location, hotword, installers, usage, ads, cast, ports,
          apps, programs, off, expiry) = ask(SEC_ASK, timeout=12).split("#next#")
         installed, disabled = (int(n) for n in cast.split())
+        if saved_keys() and expiry.strip() != ("0" if saved_keys() == "never" else "604800000"):
+            tv(SEC["keys/" + saved_keys()])  # a TV update or reset put the factory value back: set the saved choice again
+            time.sleep(0.5)
+            expiry = ask("settings get global " + KEY_EXPIRY)  # and read it back, so the panel shows what the TV now says
     except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its thirteen parts
         return {}
 
@@ -645,6 +692,11 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 /* Privacy panel: what the TV reported (#pvt) and the two switches. A switch that is .on means "blocked". */
 #prv,#secb{grid-template-columns:repeat(2,1fr)}
 #pvt,#opt,#sct{margin:0;padding:12px;border-radius:16px;background:#0f0f15;border:1px solid var(--bd);font:12px/1.5 ui-monospace,monospace;color:var(--mu);white-space:pre-wrap}
+
+/* Warning when adb cannot use the TV (#lnk): fixed over the page, so the layout does not move */
+#lnk{position:fixed;top:0;left:0;right:0;z-index:9;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:#3a1f1f;color:#ffd7d7;font-size:13px;border-bottom:1px solid #6b3434}
+#lnk[hidden]{display:none}
+#lnk button{height:30px;padding:0 12px;border-radius:10px;border:1px solid #6b3434;background:#4a2626;color:#ffd7d7}
 
 /* Owner status panel */
 #st{margin:6px 0 0;padding:12px;border-radius:16px;background:#0f0f15;border:1px solid var(--bd);font:12px/1.5 ui-monospace,monospace;color:#8fb59a;white-space:pre-wrap}
@@ -1045,6 +1097,20 @@ const tune = el => {
 };
 new IntersectionObserver(seen => { seen[0].isIntersecting && readHealth(); }).observe(document.getElementById('opt'));
 
+// ---------------------------------------------------------------- Link to the TV
+// Every 20 seconds, ask how adb sees the TV. Anything but "device" shows a warning with what to do, so a dead link is
+// not mistaken for a broken remote. "Reconnect TV" opens the link again; an unauthorized TV needs the TV's own remote.
+const LINK_TEXT = {unauthorized: 'The TV has not accepted this remote yet. On the TV, accept the prompt and tick Always allow.',
+  offline: 'The TV is not responding.', none: 'Not connected to the TV.'};
+const showLink = j => {
+  const box = document.getElementById('lnk'), bad = j.state && j.state != 'device';
+  box.hidden = !bad;
+  if (bad) { box.firstChild.textContent = LINK_TEXT[j.state] || 'The TV link is ' + j.state + '.'; }
+};
+const readLink = () => fetch('/'+T+'/link').then(r => r.json()).then(showLink).catch(() => showLink({}));  // the remote itself unreachable: the page is dead anyway, no TV warning
+const reconnectTv = () => { press('link/reconnect'); setTimeout(readLink, 3000); };
+readLink(); setInterval(readLink, 20000);
+
 // ---------------------------------------------------------------- Fit to the screen
 // Scale the whole remote with one zoom factor so it fits the screen as it is with the browser bars showing
 // (the smallest it ever gets; #sv measures it), whether the bars sit at the top or the bottom. Never below 0.7
@@ -1114,6 +1180,7 @@ def page(tok, admin=False):
                    for cls, name in zip("ulord", ("Up", "Left", "OK", "Right", "Down")))
     layouts = "".join(f'<button data-l="{cls}" onpointerdown="lay(\'{cls}\')">{name}</button>' for cls, name in LAYOUTS)
     body = (
+        '<div id=lnk hidden><span></span><button onpointerdown="reconnectTv()">Reconnect TV</button></div>'
         '<div class=scr><main>'
         f'<section class=apps>{apps}</section>'
         f'<section class=num>{digits}</section>'
@@ -1231,6 +1298,8 @@ class H(BaseHTTPRequestHandler):
             self.reply(200, json.dumps(security()).encode(), "application/json")
         elif rest == "health":
             self.reply(200, json.dumps(health()).encode(), "application/json")
+        elif rest == "link":
+            self.reply(200, json.dumps({"state": link_state()}).encode(), "application/json")
         elif rest == "stats" and self.admin:
             self.reply(200, json.dumps(stats()).encode(), "application/json")
         else:
@@ -1256,6 +1325,9 @@ class H(BaseHTTPRequestHandler):
             cmd = SEC[name]
         elif kind == "tune" and name in TUNE:
             cmd = TUNE[name]
+        elif kind == "link" and name == "reconnect":
+            reconnect()
+            return self.reply(200, b"ok", "text/plain")
         else:
             return self.reply(404)
         tv(cmd)
@@ -1283,13 +1355,9 @@ if __name__ == "__main__":
         connected = adb("connect", TV, timeout=10).strip()
     except (OSError, subprocess.TimeoutExpired):
         pass  # not fatal: tv() connects again on the first tap
-    try:  # put the saved key-expiry choice back (a TV update or reset can restore the factory 7 days)
-        with open(KEYS_FILE, encoding="utf-8") as f:
-            saved = f.read().strip()
-        if "keys/" + saved in SEC:
-            tv(SEC["keys/" + saved])
-    except (OSError, subprocess.TimeoutExpired):
-        pass  # no choice saved yet, or the TV does not answer: nothing to repair
+    if saved_keys():  # put the saved key-expiry choice back (a TV update or reset can restore the factory 7 days)
+        tv(SEC["keys/" + saved_keys()])
+    threading.Thread(target=keep_linked, daemon=True).start()
     while True:
         try:
             ip = lan_ip()
