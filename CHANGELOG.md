@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-01 (how the missing fixes arrive)
+- Optimize panel: the flaws usable from a distance are now grouped by how they reach the TV (NFC, Bluetooth, network debugging, Wi-Fi, content apps open, not determined), each with a short line on what closes it. The panel also reads whether Bluetooth is on (`settings get global bluetooth_on`, one more line of the same read-only question) and says "closed now" for the Bluetooth ones when it is off.
+- The grouping comes from a short hand-kept table, `REACH` in `remote_fast.py`, for the 12 remote flaws of the bulletins from 2025-08 to 2026-11 whose component makes the path clear. `make_cve_data.py` does not touch it; a new flaw stays "not determined" until it is added there. Tests and README updated. The list of fixes itself was not refreshed: the newest bulletin it holds (2026-11) is still the newest published.
+
 ## 2026-11-30 (key expiry switch)
 - Security panel: a fourth switch, **Key expiry**, shows the TV's `adb_allowed_connection_time` and sets it to 0 (accepted adb keys never expire) or back to the factory 7 days. Found on 2026-11-30: the TV had dropped the accepted keys twice, both times 7 days after they were accepted, so the remote stopped sending keys. The choice is saved in `keys.txt` and applied again at each start of the remote; with no saved choice the TV is left alone. The state is read with one more part of the read-only question (thirteen parts now).
 - Tests: the value read from the TV, the two fixed commands, the saved choice, and refusal of any other value. README: Security panel details with the limit (only while the key is still accepted).
