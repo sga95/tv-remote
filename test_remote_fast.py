@@ -141,6 +141,27 @@ assert post("/" + TOKEN + "/sec/keys/never", cookie="dev=" + cookie)[0] == 200 a
 assert open(ns["KEYS_FILE"]).read() == "never", "the choice is saved for the next start"
 assert post("/" + TOKEN + "/sec/keys/week", cookie="dev=" + cookie)[0] == 200 and sent[-1].endswith("adb_allowed_connection_time 604800000")
 assert post("/" + TOKEN + "/sec/keys/1", cookie="dev=" + cookie)[0] == 404, "only the two fixed values can be set"
+# Key expiry repair: with "never" saved and the TV back on its factory value, reading the panel sets it again and reads it back.
+ns["time"].sleep = lambda s: None
+answers = iter([sec_answer("", ""), "0\n"])  # the panel read (expiry back to null), then the read-back after repairing
+ns["adb"] = lambda *a, **k: next(answers)
+post("/" + TOKEN + "/sec/keys/never", cookie="dev=" + cookie)
+sent.clear()
+assert ns["security"]()["keys"] == "never" and sent == ["settings put global adb_allowed_connection_time 0"], "saved choice is put back and read back"
+os.remove(ns["KEYS_FILE"])
+ns["adb"] = lambda *a, **k: sec_answer("", "")
+sent.clear()
+assert ns["security"]()["keys"] == "week" and sent == [], "no saved choice: the TV is left alone"
+# Link to the TV: what adb says about it, and the reconnect action (adb connect, never kill-server).
+TVN = ns["TV"]
+for row, want in ((TVN + "\tdevice", "device"), (TVN + "\tunauthorized", "unauthorized"), (TVN + "\toffline", "offline"),
+                  ("192.0.2.77:5555\tdevice", "none"), ("", "none")):
+    ns["adb"] = lambda *a, row=row, **k: "List of devices attached\n" + row + "\n"
+    assert ns["link_state"]() == want, row
+calls = []
+ns["adb"] = lambda *a, **k: calls.append(a) or ""
+assert post("/" + TOKEN + "/link/reconnect", cookie="dev=" + cookie)[0] == 200 and calls == [("connect", TVN)], "reconnect only connects"
+assert post("/" + TOKEN + "/link/kill", cookie="dev=" + cookie)[0] == 404, "no other link action exists"
 ns["adb"] = lambda *a, **k: "garbage"
 assert ns["security"]() == {}
 assert get("/" + TOKEN + "/security", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/security")[0] == 404, "security report needs a paired device"
