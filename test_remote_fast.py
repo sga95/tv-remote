@@ -116,15 +116,15 @@ ns["adb"] = lambda *a, **k: "\n#next#\n".join((
     "LISTEN 0 0 0.0.0.0:8008 0.0.0.0:* uid:10050 ino:1 sk:0\nLISTEN 0 0 *:5555 *:* uid:2000 ino:2 sk:0\n"
     "LISTEN 0 0 127.0.0.1:4000 0.0.0.0:* uid:10050 ino:3 sk:0\nLISTEN 0 0 *:40000 *:* uid:19998 ino:4 sk:0\nLISTEN 0 0 *:41000 *:* ino:5 sk:0\n",
     "package:com.example.cast uid:10050\npackage:com.netflix.ninja uid:10070\n",
-    "UID NAME\n 2000 adbd\n19998 some@1.0-daemon\n10050 com.example.cast\n", "", "null"))
+    "UID NAME\n 2000 adbd\n19998 some@1.0-daemon\n10050 com.example.cast\n", "", "null", "0"))
 assert ns["security"]() == {"accessibility": [], "listeners": ["com.example.launcher"], "location_on": False, "hotword_on": False,
-                            "installers": [], "usage": [], "ads_limited": False, "cast": "on", "unused": "none", "keys": "week",
+                            "installers": [], "usage": [], "ads_limited": False, "cast": "on", "unused": "none", "keys": "week", "bt": "off",
                             "ports": [[5555, "network debugging (adb, what this remote uses)", "adbd"], [8008, "Cast", "com.example.cast"],
                                       [40000, "unknown", "some@1.0-daemon"], [41000, "unknown", "the system"]]}, "security report is parsed from the TV's answer"
 ns["adb"] = lambda *a, **k: "garbage"
 # Unused services: "on" while one of the TV's unused services is enabled, "off" when all the ones it has are disabled.
 def sec_answer(installed, disabled):
-    return "\n#next#\n".join(["null", "null", "0", "0", "", "", "null", "0\n0", "", installed, "UID NAME\n", disabled, "null"])
+    return "\n#next#\n".join(["null", "null", "0", "0", "", "", "null", "0\n0", "", installed, "UID NAME\n", disabled, "null", "1"])
 ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:fusion.android.tv.demo uid:10002\n",
                                        "package:com.android.adservices.api\n")
 assert ns["security"]()["unused"] == "on", "one unused service still enabled"
@@ -135,7 +135,7 @@ assert post("/" + TOKEN + "/sec/unused/off", cookie="dev=" + cookie)[0] == 200 a
     and sent[-1].endswith("; do pm disable-user --user 0 $p; done"), "unused services switch disables, never uninstalls"
 assert post("/" + TOKEN + "/sec/unused/on", cookie="dev=" + cookie)[0] == 200 and sent[-1].endswith("; do pm enable $p; done")
 # Key expiry: "never" only when the TV reports 0 (null = factory 7 days); the choice is saved; commands come from a fixed table.
-ns["adb"] = lambda *a, **k: sec_answer("", "").rsplit("null", 1)[0] + "0"
+ns["adb"] = lambda *a, **k: sec_answer("", "").rsplit("null", 1)[0] + "0\n#next#\n1"
 assert ns["security"]()["keys"] == "never", "0 means accepted keys never expire"
 assert post("/" + TOKEN + "/sec/keys/never", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "settings put global adb_allowed_connection_time 0"
 assert open(ns["KEYS_FILE"]).read() == "never", "the choice is saved for the next start"
@@ -158,6 +158,38 @@ for row, want in ((TVN + "\tdevice", "device"), (TVN + "\tunauthorized", "unauth
                   ("192.0.2.77:5555\tdevice", "none"), ("", "none")):
     ns["adb"] = lambda *a, row=row, **k: "List of devices attached\n" + row + "\n"
     assert ns["link_state"]() == want, row
+# Bluetooth switch and kept choices: the last press is saved; a choice the TV undid by itself is recorded and set again.
+ns["adb"] = lambda *a, **k: sec_answer("", "")
+assert ns["security"]()["bt"] == "on"
+assert post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "cmd bluetooth_manager disable"
+post("/" + TOKEN + "/sec/unused/off", cookie="dev=" + cookie)
+post("/" + TOKEN + "/sec/bt/on", cookie="dev=" + cookie)
+post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)
+assert ns["saved_choices"]() == ["unused/off", "bt/off"], "one kept choice per switch, the last press wins"
+demo = "package:fusion.android.tv.demo\npackage:com.android.adservices.api\n"
+ns["adb"] = lambda *a, **k: "1\n#next#\n" + demo + "#next#\npackage:com.android.adservices.api\n"   # the TV undid both
+sent.clear()
+ns["keep_choices"]("after a TV restart")
+assert sent == [ns["SEC"]["unused/off"], "cmd bluetooth_manager disable"], "both undone choices are set again"
+log = open(ns["CHANGES_FILE"]).read()
+assert "Bluetooth was on again (after a TV restart), set back" in log and "unused service was enabled again" in log, "and written down"
+ns["adb"] = lambda *a, **k: "0\n#next#\n" + demo + "#next#\n" + demo                                 # the TV kept both
+sent.clear()
+ns["keep_choices"]("after a TV restart")
+assert sent == [], "nothing undone: nothing sent"
+# The link keeper notices a TV restart by its uptime going down, and only then looks at the kept choices.
+looks, ups, ticks = [], iter(["5000.0 1", "5030.0 1", "40.0 1"]), iter(range(3))
+ns["link_state"] = lambda: "device"
+ns["keep_choices"] = lambda why: looks.append(why)
+ns["adb"] = lambda *a, **k: next(ups)
+ns["time"].sleep = lambda s: next(ticks)  # the fourth sleep ends the loop
+try:
+    ns["keep_linked"]()
+except StopIteration:
+    pass
+assert looks == ["after a TV restart"], "one look, after the uptime went down"
+ns["time"].sleep = lambda s: None
+os.remove(ns["CHOICES_FILE"]); os.remove(ns["CHANGES_FILE"])
 calls = []
 ns["adb"] = lambda *a, **k: calls.append(a) or ""
 assert post("/" + TOKEN + "/link/reconnect", cookie="dev=" + cookie)[0] == 200 and calls == [("connect", TVN)], "reconnect only connects"

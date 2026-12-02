@@ -183,17 +183,72 @@ UNUSED = (
 )
 SEC["unused/off"] = "for p in " + " ".join(UNUSED) + "; do pm disable-user --user 0 $p; done"
 SEC["unused/on"] = "for p in " + " ".join(UNUSED) + "; do pm enable $p; done"
-# The read-only question, in thirteen parts separated by "#next#": accessibility services, apps that read notifications,
+# Bluetooth radio. Measured on the tested TV: turned off this way it comes back on after the TV restarts by itself.
+SEC["bt/off"], SEC["bt/on"] = "cmd bluetooth_manager disable", "cmd bluetooth_manager enable"
+# Kept choices. A TV can undo some switches by itself: the tested TV turned Bluetooth on again and re-enabled its demo app
+# at a night restart, without telling anyone. The last press of the Unused services and Bluetooth switches is saved in
+# choices.txt; when the remote sees that the TV restarted (its uptime went down) or when the remote starts, it reads
+# the TV, writes down every kept choice the TV undid (owner panel and tv-changes.log next to this script, time and
+# what changed, nothing else), and sets it again.
+CHOICES_FILE, CHANGES_FILE = os.path.join(_dir, "choices.txt"), os.path.join(_dir, "tv-changes.log")
+KEEP_ASK = "settings get global bluetooth_on; echo '#next#'; pm list packages; echo '#next#'; pm list packages -d"
+
+
+def saved_choices():
+    """The kept choices, for example ["unused/off", "bt/off"]; [] if none was made."""
+    try:
+        with open(CHOICES_FILE, encoding="utf-8") as f:
+            return [line.strip() for line in f if line.strip() in SEC]
+    except OSError:
+        return []
+
+
+def save_choice(name):
+    """Keep the last press of a switch group ("bt/off" replaces "bt/on")."""
+    kept = [c for c in saved_choices() if c.split("/")[0] != name.split("/")[0]] + [name]
+    with open(CHOICES_FILE, "w", encoding="utf-8") as f:
+        f.write("\n".join(kept) + "\n")
+
+
+def undone(choices, answer):
+    """Which kept choices the TV no longer follows, read from the answer to KEEP_ASK."""
+    bt, installed, off = answer.split("#next#")
+    have = [pkg for pkg in UNUSED if "package:" + pkg in installed.split()]
+    state = {"bt": "on" if bt.strip() == "1" else "off" if bt.strip() == "0" else "",
+             "unused": "" if not have else "off" if all("package:" + pkg in off.split() for pkg in have) else "on"}
+    return [c for c in choices if state.get(c.split("/")[0]) not in ("", c.split("/")[1])]
+
+
+def keep_choices(why):
+    """Read the TV, record and set again every kept choice it undid. `why` says what prompted the look."""
+    choices = saved_choices()
+    if not choices:
+        return
+    try:
+        lost = undone(choices, ask(KEEP_ASK, timeout=12))
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        return
+    for choice in lost:
+        what = {"bt": "Bluetooth was on again", "unused": "an unused service was enabled again"}[choice.split("/")[0]]
+        ev("TV changed by itself: " + what, why)
+        try:
+            with open(CHANGES_FILE, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + what + " (" + why + "), set back\n")
+        except OSError:
+            pass
+        tv(SEC[choice])
+# The read-only question, in fourteen parts separated by "#next#": accessibility services, apps that read notifications,
 # location, voice hotword, apps allowed to install apps, apps allowed to read usage, the advertising request,
 # the Cast receiver (installed? disabled?), the network ports the TV listens on with the user id that owns each,
-# two lists that turn a user id into a name: the installed apps and the running programs, the disabled apps, the key expiry.
+# two lists that turn a user id into a name: the installed apps and the running programs, the disabled apps, the key expiry, Bluetooth.
 SEC_ASK = "; echo '#next#'; ".join((
     "settings get secure enabled_accessibility_services", "settings get secure enabled_notification_listeners",
     "settings get secure location_mode", "settings get global hotword_detection_enabled",
     "cmd appops query-op REQUEST_INSTALL_PACKAGES allow", "cmd appops query-op GET_USAGE_STATS allow",
     "settings get secure limit_ad_tracking",
     "pm list packages | grep -c " + CAST + "; pm list packages -d | grep -c " + CAST,
-    "ss -ltne | grep LISTEN", "pm list packages -U", "ps -A -o UID,NAME", "pm list packages -d", "settings get global " + KEY_EXPIRY))
+    "ss -ltne | grep LISTEN", "pm list packages -U", "ps -A -o UID,NAME", "pm list packages -d", "settings get global " + KEY_EXPIRY,
+    "settings get global bluetooth_on"))
 # Well-known ports of an Android TV, to give the open doors a name. Any other port is shown as "unknown".
 PORTS = {5555: "network debugging (adb, what this remote uses)", 8008: "Cast", 8009: "Cast", 8443: "Cast",
          6465: "Android TV remote service", 6466: "Android TV remote service", 6467: "Android TV remote service"}
@@ -318,11 +373,22 @@ def reconnect():
 
 def keep_linked():
     """Every 30 seconds: a TV that is missing or offline gets one adb connect. An unauthorized TV is left alone, since
-    connecting again only raises another prompt on the TV; that one needs a person with the TV's own remote."""
+    connecting again only raises another prompt on the TV; that one needs a person with the TV's own remote.
+    A TV that answers is asked how long it has been on: after a restart the kept choices are checked (see keep_choices)."""
+    last_up = None
     while True:
         time.sleep(30)
-        if link_state() in ("none", "offline"):
+        state = link_state()
+        if state in ("none", "offline"):
             reconnect()
+        elif state == "device":
+            try:  # seconds since the TV started; a smaller number than last time means it restarted
+                up = float(adb("-s", TV, "shell", "cat /proc/uptime", timeout=5).split()[0])
+            except (subprocess.TimeoutExpired, OSError, ValueError, IndexError):
+                continue
+            if last_up is not None and up < last_up:
+                keep_choices("after a TV restart")
+            last_up = up
 
 
 def ask(question, timeout=4):
@@ -427,13 +493,13 @@ def security():
     "ports" is [[8008, "Cast", "com.google.android.apps.mediashell"], ...]: port, what it is known as, who holds it open."""
     try:
         (access, listeners, location, hotword, installers, usage, ads, cast, ports,
-         apps, programs, off, expiry) = ask(SEC_ASK, timeout=12).split("#next#")
+         apps, programs, off, expiry, bt) = ask(SEC_ASK, timeout=12).split("#next#")
         installed, disabled = (int(n) for n in cast.split())
         if saved_keys() and expiry.strip() != ("0" if saved_keys() == "never" else "604800000"):
             tv(SEC["keys/" + saved_keys()])  # a TV update or reset put the factory value back: set the saved choice again
             time.sleep(0.5)
             expiry = ask("settings get global " + KEY_EXPIRY)  # and read it back, so the panel shows what the TV now says
-    except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its thirteen parts
+    except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its fourteen parts
         return {}
 
     def services(text):  # "pkg/class:pkg2/class" or "null" -> ["pkg", "pkg2"]
@@ -460,6 +526,7 @@ def security():
             "installers": packages(installers), "usage": packages(usage), "ads_limited": ads.strip() == "1",
             "cast": "none" if not installed else "off" if disabled else "on", "unused": unused,
             "keys": "never" if expiry.strip() == "0" else "week",
+            "bt": "on" if bt.strip() == "1" else "off" if bt.strip() == "0" else "none",
             "ports": [[port, PORTS.get(port, "unknown"), doors[port]] for port in sorted(doors)]}
 
 
@@ -965,7 +1032,7 @@ new IntersectionObserver(seen => { seen[0].isIntersecting && readPrivacy(); }).o
 // worth a look. Then the network ports the TV listens on, and two switches. Everything shown comes from the TV.
 let secState = null;   // the TV's last answer
 const line = (names, what) => (names.length ? 'CHECK ' : 'ok    ') + what + ': ' + list(names);
-const SECB = ['cast', 'adl', 'ext', 'kex'];
+const SECB = ['cast', 'adl', 'ext', 'kex', 'btb'];
 const showSecurity = j => {
   const text = document.getElementById('sct');
   if (!('ports' in j)) { secState = null; noAnswer(text, readSecurity); dim(SECB, '?'); return; }
@@ -992,11 +1059,15 @@ const showSecurity = j => {
   const kex = document.getElementById('kex');
   kex.textContent = 'Key expiry: ' + (j.keys == 'never' ? 'NEVER' : '7 days');
   kex.classList.toggle('on', j.keys == 'never');
+  const btb = document.getElementById('btb');
+  btb.disabled = j.bt == 'none';
+  btb.textContent = 'Bluetooth: ' + (j.bt == 'none' ? 'not found' : j.bt == 'on' ? 'on' : 'OFF');
+  btb.classList.toggle('on', j.bt == 'off');
 };
 const readSecurity = () => { document.getElementById('sct').onclick = null; dim(SECB, '...'); return fetch('/'+T+'/security').then(r => r.json()).then(showSecurity).catch(() => showSecurity({})); };
 // A switch: ask for the opposite of what the TV last reported, then read the TV again (Cast needs a few seconds to start or stop).
 const secure = what => {
-  if (!secState || document.getElementById({cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex'}[what]).disabled) return;
+  if (!secState || document.getElementById({cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex', bt: 'btb'}[what]).disabled) return;
   press('sec/' + (what == 'ads' ? 'ads/' + (secState.ads_limited ? 'free' : 'limit') : what == 'keys' ? 'keys/' + (secState.keys == 'never' ? 'week' : 'never') : what + '/' + (secState[what] == 'on' ? 'off' : 'on')));
   setTimeout(readSecurity, what == 'ads' || what == 'keys' ? 800 : 7000);
 };
@@ -1235,7 +1306,8 @@ def page(tok, admin=False):
         '<section class=seg id=secb><button id=cast disabled onpointerdown="secure(\'cast\')">Cast</button>'
         '<button id=adl disabled onpointerdown="secure(\'ads\')">Ad personalisation</button>'
         '<button id=ext disabled onpointerdown="secure(\'unused\')">Unused services</button>'
-        '<button id=kex disabled onpointerdown="secure(\'keys\')">Key expiry</button></section>'
+        '<button id=kex disabled onpointerdown="secure(\'keys\')">Key expiry</button>'
+        '<button id=btb disabled onpointerdown="secure(\'bt\')">Bluetooth</button></section>'
         '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
         '<button id=tunebtn disabled onclick="tune(this)">Optimize now</button>'
         '<button id=rst onclick="restart(this)">Clean restart</button>'
@@ -1364,6 +1436,8 @@ class H(BaseHTTPRequestHandler):
         if name.startswith("keys/"):  # remember the choice: applied again at each start (see KEY_EXPIRY)
             with open(KEYS_FILE, "w", encoding="utf-8") as f:
                 f.write(name[5:])
+        elif kind == "sec" and name.split("/")[0] in ("unused", "bt"):  # kept: set again if the TV undoes it (see keep_choices)
+            save_choice(name)
         self.reply(200, b"ok", "text/plain")
 
     def log_message(self, *a):
@@ -1387,6 +1461,7 @@ if __name__ == "__main__":
         pass  # not fatal: tv() connects again on the first tap
     if saved_keys():  # put the saved key-expiry choice back (a TV update or reset can restore the factory 7 days)
         tv(SEC["keys/" + saved_keys()])
+    keep_choices("when the remote started")
     threading.Thread(target=keep_linked, daemon=True).start()
     while True:
         try:
