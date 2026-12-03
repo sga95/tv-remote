@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-02 (choices the TV undoes by itself)
+- Security panel: a **Bluetooth** switch (`cmd bluetooth_manager disable` / `enable`). Its state is read with the panel (`settings get global bluetooth_on`, a fourteenth part of the same read-only question).
+- Kept choices: the last press of the Unused services and Bluetooth switches is saved in `choices.txt`. Every 30 seconds the link keeper reads the TV's uptime; when it goes down (the TV restarted) and when the remote starts, the remote compares the TV with the kept choices, records each one the TV undid in the owner panel and in `tv-changes.log`, and sets it again. Reason: on 2026-12-02 the tested TV restarted at night and turned Bluetooth on again and re-enabled its demo app by itself. Both files stay local (not in the allowlist).
+- Tests: Bluetooth state and switch, one kept choice per switch, undone choices set again and written down, nothing sent when nothing changed, restart noticed only when the uptime goes down. README: Security panel details.
+
 ## 2026-12-01 (link warning, reconnect, key expiry repair)
 - New red bar at the top of the page when adb cannot use the TV (`unauthorized`, `offline`, not connected), with what to do and a **Reconnect TV** button. New read-only `/link` answer and one fixed action `link/reconnect` (`adb connect`, never `kill-server`). Found on 2026-11-29/30: after the TV froze, the remote looked broken while the real cause was a lost adb link.
 - The remote reconnects by itself every 30 seconds when the TV is `offline` or not connected, on every system (the traffic watch is still Windows only). An `unauthorized` TV is left alone: connecting again only raises another prompt.
