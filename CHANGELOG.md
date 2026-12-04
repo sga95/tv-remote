@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0 (2026-12-04)
+- Release of everything below since 1.2.0 (link warning and reconnect, key expiry switch and repair, Unused services and Bluetooth switches, kept choices, loading state, how the missing fixes arrive, the standard-library check), so the Raspberry Pi runbooks in `docs/agents/` can install it: they always take the latest release.
+- Checked with Free My TV 2.0.0 (released 2026-12-01): the package is still `io.freemytv` and still has a `LEANBACK_LAUNCHER` entry, so the launcher button and the rule that never force-stops it work unchanged. New in 2.0: it updates itself from its GitHub releases (permission to install apps) and can connect paired Bluetooth speakers. So the check shows `CHECK` on "apps allowed to install apps" for it, on purpose, and the Bluetooth switch set to off also turns off its speakers row. README: one line in the check bullet.
 ## 2026-12-02 (choices the TV undoes by itself)
 - Security panel: a **Bluetooth** switch (`cmd bluetooth_manager disable` / `enable`). Its state is read with the panel (`settings get global bluetooth_on`, a fourteenth part of the same read-only question).
 - Kept choices: the last press of the Unused services and Bluetooth switches is saved in `choices.txt`. Every 30 seconds the link keeper reads the TV's uptime; when it goes down (the TV restarted) and when the remote starts, the remote compares the TV with the kept choices, records each one the TV undid in the owner panel and in `tv-changes.log`, and sets it again. Reason: on 2026-12-02 the tested TV restarted at night and turned Bluetooth on again and re-enabled its demo app by itself. Both files stay local (not in the allowlist).
