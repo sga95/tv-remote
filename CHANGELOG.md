@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-05 (current screens in the README)
+- `docs/layouts.jpg` is rebuilt from real screens of release 1.3.0 (it showed an older interface). New section "The remote, part by part" with six real screens in `docs/parts/` and three short layers for each part (in short, under the hood, did you know). The screens were run against a stand-in TV, so the figures on them are examples. `.gitignore` allowlist: `docs/parts/*.png`. Documentation only.
+
 ## 2026-12-05 (Free My TV version in the check)
 - Security panel check: when Free My TV is installed, a line shows its version (`dumpsys package io.freemytv`, one more part of the same read-only question, fifteen now). Nothing shows when it is not installed. The remote still never contacts the internet, so it does not look for newer releases; the update steps are in the README section on Free My TV.
 - Tests: the version is parsed, and is empty when the app is missing.

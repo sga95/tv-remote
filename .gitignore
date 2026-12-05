@@ -13,6 +13,8 @@
 !make_cve_data.py
 !docs/
 !docs/layouts.jpg
+!docs/parts/
+!docs/parts/*.png
 !docs/setups/
 !docs/setups/*.svg
 !docs/proofs/
