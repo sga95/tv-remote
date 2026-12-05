@@ -237,10 +237,10 @@ def keep_choices(why):
         except OSError:
             pass
         tv(SEC[choice])
-# The read-only question, in fourteen parts separated by "#next#": accessibility services, apps that read notifications,
+# The read-only question, in fifteen parts separated by "#next#": accessibility services, apps that read notifications,
 # location, voice hotword, apps allowed to install apps, apps allowed to read usage, the advertising request,
 # the Cast receiver (installed? disabled?), the network ports the TV listens on with the user id that owns each,
-# two lists that turn a user id into a name: the installed apps and the running programs, the disabled apps, the key expiry, Bluetooth.
+# two lists that turn a user id into a name: the installed apps and the running programs, the disabled apps, the key expiry, Bluetooth, the version of the home screen app (Free My TV) if it is installed.
 SEC_ASK = "; echo '#next#'; ".join((
     "settings get secure enabled_accessibility_services", "settings get secure enabled_notification_listeners",
     "settings get secure location_mode", "settings get global hotword_detection_enabled",
@@ -248,7 +248,7 @@ SEC_ASK = "; echo '#next#'; ".join((
     "settings get secure limit_ad_tracking",
     "pm list packages | grep -c " + CAST + "; pm list packages -d | grep -c " + CAST,
     "ss -ltne | grep LISTEN", "pm list packages -U", "ps -A -o UID,NAME", "pm list packages -d", "settings get global " + KEY_EXPIRY,
-    "settings get global bluetooth_on"))
+    "settings get global bluetooth_on", "dumpsys package " + LAUNCHER + " | grep -m1 versionName"))
 # Well-known ports of an Android TV, to give the open doors a name. Any other port is shown as "unknown".
 PORTS = {5555: "network debugging (adb, what this remote uses)", 8008: "Cast", 8009: "Cast", 8443: "Cast",
          6465: "Android TV remote service", 6466: "Android TV remote service", 6467: "Android TV remote service"}
@@ -493,13 +493,13 @@ def security():
     "ports" is [[8008, "Cast", "com.google.android.apps.mediashell"], ...]: port, what it is known as, who holds it open."""
     try:
         (access, listeners, location, hotword, installers, usage, ads, cast, ports,
-         apps, programs, off, expiry, bt) = ask(SEC_ASK, timeout=12).split("#next#")
+         apps, programs, off, expiry, bt, home) = ask(SEC_ASK, timeout=12).split("#next#")
         installed, disabled = (int(n) for n in cast.split())
         if saved_keys() and expiry.strip() != ("0" if saved_keys() == "never" else "604800000"):
             tv(SEC["keys/" + saved_keys()])  # a TV update or reset put the factory value back: set the saved choice again
             time.sleep(0.5)
             expiry = ask("settings get global " + KEY_EXPIRY)  # and read it back, so the panel shows what the TV now says
-    except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its fourteen parts
+    except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its fifteen parts
         return {}
 
     def services(text):  # "pkg/class:pkg2/class" or "null" -> ["pkg", "pkg2"]
@@ -527,6 +527,7 @@ def security():
             "cast": "none" if not installed else "off" if disabled else "on", "unused": unused,
             "keys": "never" if expiry.strip() == "0" else "week",
             "bt": "on" if bt.strip() == "1" else "off" if bt.strip() == "0" else "none",
+            "home_version": home.strip().partition("=")[2].strip(),  # "" when Free My TV is not installed
             "ports": [[port, PORTS.get(port, "unknown"), doors[port]] for port in sorted(doors)]}
 
 
@@ -1044,6 +1045,7 @@ const showSecurity = j => {
     + '\\n' + line(j.usage, 'Apps that see what you use')
     + '\\n' + (j.location_on ? 'CHECK Location: on' : 'ok    Location: off')
     + '\\n' + (j.hotword_on ? 'CHECK Voice hotword: listening' : 'ok    Voice hotword: off')
+    + (j.home_version ? '\\nok    Free My TV (home screen app): version ' + j.home_version : '')
     + '\\nOpen doors on the home network:'
     + (j.ports.length ? j.ports.map(p => '\\n  ' + p[0] + '  ' + p[1] + ', held open by ' + p[2]).join('') : ' none');
   const cast = document.getElementById('cast'), ads = document.getElementById('adl');

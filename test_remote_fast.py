@@ -116,18 +116,19 @@ ns["adb"] = lambda *a, **k: "\n#next#\n".join((
     "LISTEN 0 0 0.0.0.0:8008 0.0.0.0:* uid:10050 ino:1 sk:0\nLISTEN 0 0 *:5555 *:* uid:2000 ino:2 sk:0\n"
     "LISTEN 0 0 127.0.0.1:4000 0.0.0.0:* uid:10050 ino:3 sk:0\nLISTEN 0 0 *:40000 *:* uid:19998 ino:4 sk:0\nLISTEN 0 0 *:41000 *:* ino:5 sk:0\n",
     "package:com.example.cast uid:10050\npackage:com.netflix.ninja uid:10070\n",
-    "UID NAME\n 2000 adbd\n19998 some@1.0-daemon\n10050 com.example.cast\n", "", "null", "0"))
+    "UID NAME\n 2000 adbd\n19998 some@1.0-daemon\n10050 com.example.cast\n", "", "null", "0", "    versionName=2.0\n"))
 assert ns["security"]() == {"accessibility": [], "listeners": ["com.example.launcher"], "location_on": False, "hotword_on": False,
-                            "installers": [], "usage": [], "ads_limited": False, "cast": "on", "unused": "none", "keys": "week", "bt": "off",
+                            "installers": [], "usage": [], "ads_limited": False, "cast": "on", "unused": "none", "keys": "week", "bt": "off", "home_version": "2.0",
                             "ports": [[5555, "network debugging (adb, what this remote uses)", "adbd"], [8008, "Cast", "com.example.cast"],
                                       [40000, "unknown", "some@1.0-daemon"], [41000, "unknown", "the system"]]}, "security report is parsed from the TV's answer"
 ns["adb"] = lambda *a, **k: "garbage"
 # Unused services: "on" while one of the TV's unused services is enabled, "off" when all the ones it has are disabled.
 def sec_answer(installed, disabled):
-    return "\n#next#\n".join(["null", "null", "0", "0", "", "", "null", "0\n0", "", installed, "UID NAME\n", disabled, "null", "1"])
+    return "\n#next#\n".join(["null", "null", "0", "0", "", "", "null", "0\n0", "", installed, "UID NAME\n", disabled, "null", "1", ""])
 ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:fusion.android.tv.demo uid:10002\n",
                                        "package:com.android.adservices.api\n")
 assert ns["security"]()["unused"] == "on", "one unused service still enabled"
+assert ns["security"]()["home_version"] == "", "no Free My TV on the TV: no version, no line"
 ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:fusion.android.tv.demo uid:10002\n",
                                        "package:com.android.adservices.api\npackage:fusion.android.tv.demo\n")
 assert ns["security"]()["unused"] == "off", "all unused services the TV has are disabled"
@@ -135,7 +136,7 @@ assert post("/" + TOKEN + "/sec/unused/off", cookie="dev=" + cookie)[0] == 200 a
     and sent[-1].endswith("; do pm disable-user --user 0 $p; done"), "unused services switch disables, never uninstalls"
 assert post("/" + TOKEN + "/sec/unused/on", cookie="dev=" + cookie)[0] == 200 and sent[-1].endswith("; do pm enable $p; done")
 # Key expiry: "never" only when the TV reports 0 (null = factory 7 days); the choice is saved; commands come from a fixed table.
-ns["adb"] = lambda *a, **k: sec_answer("", "").rsplit("null", 1)[0] + "0\n#next#\n1"
+ns["adb"] = lambda *a, **k: sec_answer("", "").rsplit("null", 1)[0] + "0\n#next#\n1\n#next#\n"
 assert ns["security"]()["keys"] == "never", "0 means accepted keys never expire"
 assert post("/" + TOKEN + "/sec/keys/never", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "settings put global adb_allowed_connection_time 0"
 assert open(ns["KEYS_FILE"]).read() == "never", "the choice is saved for the next start"
