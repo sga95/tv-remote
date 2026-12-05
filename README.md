@@ -47,6 +47,58 @@ One small Python file. Nothing leaves your home network.
 
 TV brands in detail: [Which TVs](#which-tvs). Each setup is drawn below. Start with the check marks, and run `python setup.py --check` if you are unsure: it tells you what is wrong on your side.
 
+## The remote, part by part
+
+One phone page, six parts to know. Each one comes in three layers: the short version, what happens under the hood, and one thing most people never notice. The pictures are real screens of release 1.3.0, run against a stand-in for the TV, so every figure on them (memory, ports, counters) is an example, not a measurement of a real television.
+
+<p align="center"><img src="docs/parts/remote-whole.png" alt="The whole remote page on a phone: six app buttons, a touchpad, the back, home and menu keys, volume, power, play, input and channel keys, and four sound presets" width="300"></p>
+
+### Same remote, four faces
+
+- **In short.** Touch for every day, Future for the neon look, 90s for people who love buttons, Simple for anyone at a glance.
+- **Under the hood.** The choice is kept on the phone itself. The server stores nothing about it.
+- **Did you know.** Simple was shaped by a short review of remote usability sources: few large keys and a physical-style D-pad are what people get on with best.
+
+### Six buttons open the apps
+
+<p align="center"><img src="docs/parts/apps.png" alt="The row of app buttons: Netflix, Prime, YouTube, Spotify, Twitch and Free My TV, each with a coloured line" width="300"></p>
+
+- **In short.** A coloured line marks each app. One tap opens it on the TV.
+- **Under the hood.** Only apps really installed on the TV show up. Opening one closes the others in the list, to free the TV's small memory.
+- **Did you know.** Nothing runs in the background, by design. The remote starts only when a button is pressed.
+
+### A touchpad replaces the arrow keys
+
+<p align="center"><img src="docs/parts/touchpad.png" alt="The touchpad: a dotted surface with arrows at the four edges and a circle in the middle" width="300"></p>
+
+- **In short.** Swipe to move around the TV menus. Tap to choose OK.
+- **Under the hood.** Hold the finger pushed in one direction and it keeps scrolling, faster the further it is pushed.
+- **Did you know.** Swipes lock to one direction, and a small step back does not press the opposite key, so a shaky thumb does not go the wrong way.
+
+### The volume bar, with safety limits
+
+<p align="center"><img src="docs/parts/volume.png" alt="The volume control of the Future layout: a bar filled with light and the number 28 above it" width="300"></p>
+
+- **In short.** Drag a bar instead of pressing a key again and again. The number follows the finger.
+- **Under the hood.** The tested TV ignores a direct "set volume" and only obeys the volume key. So the page presses the key up to 5 times per request, about 8 steps per second, and always heads for the newest number.
+- **Did you know.** Highest volume is 50 by day and 30 from 22:00 to 07:00. The phone's own clock decides: no time or place is sent to any service.
+
+### Privacy and security, one tap away
+
+<p align="center"><img src="docs/parts/privacy-switches.png" alt="Privacy switches of the remote: buttons that block the microphone and camera for every app" width="300"></p>
+
+- **In short.** Block the microphone or camera for every app, close unused doors, see which apps hold which permission.
+- **Under the hood.** They use Android's own system-wide blocks, and the page always shows the state the TV reports back, never an assumed one.
+- **Did you know.** A list of known Android fixes the TV lacks is counted offline from the official bulletins. Nothing is looked up online.
+
+### A small panel shows what is going on
+
+<p align="center"><img src="docs/parts/status.png" alt="The status panel: lines of text such as TV adb port reachable, taps 0, wrong tokens 0, lockouts 0" width="300"></p>
+
+- **In short.** Is the TV reachable? How many taps? Any wrong tries? Is the traffic clean?
+- **Under the hood.** Taps, speed, wrong-secret attempts, lockouts and suspicious events are counted live, next to the remote.
+- **Did you know.** The counters live in memory only. Close the program and they are gone. Nothing about what is watched is recorded.
+
 ## Which TVs
 
 | | |
@@ -583,7 +635,7 @@ Covers closed-by-default, pairing, forged cookie, allowlisted keys only, number 
 | `make_cve_data.py` | Rebuilds `cve_data.json` from the official bulletins (for maintainers; the only file that goes online; not in the download). |
 | `LICENSE` | GNU Affero General Public License v3. |
 | `SECURITY.md` | How to report a security problem. |
-| `docs/layouts.jpg`, `docs/setups/*.svg` | The pictures on this page. |
+| `docs/layouts.jpg`, `docs/parts/*.png`, `docs/setups/*.svg` | The pictures on this page. |
 | `.github/workflows/release.yml` | Publishes a release from one manual run (for maintainers; not in the download). |
 | `SHA256SUMS` | Only in the download: the hash of every file inside, checked by `setup.py`. |
 
