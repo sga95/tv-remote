@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-05 (Free My TV version in the check)
+- Security panel check: when Free My TV is installed, a line shows its version (`dumpsys package io.freemytv`, one more part of the same read-only question, fifteen now). Nothing shows when it is not installed. The remote still never contacts the internet, so it does not look for newer releases; the update steps are in the README section on Free My TV.
+- Tests: the version is parsed, and is empty when the app is missing.
+
 ## 2026-12-05 (Free My TV documented)
 - README: new section "Optional: the Free My TV home screen". It says the remote works without it (its button only shows when the app is installed), where to get it, how to check the SHA-256 against the release page, the update command, the debugging switch it needs and the Google Play Protect "Harmful app blocked" dialog. Checked against the code: `io.freemytv` appears only in the app button list and in the rule that never force-stops it. Documentation only, no change to the remote or the download.
 
