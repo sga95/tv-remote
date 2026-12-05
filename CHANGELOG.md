@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-05 (Free My TV documented)
+- README: new section "Optional: the Free My TV home screen". It says the remote works without it (its button only shows when the app is installed), where to get it, how to check the SHA-256 against the release page, the update command, the debugging switch it needs and the Google Play Protect "Harmful app blocked" dialog. Checked against the code: `io.freemytv` appears only in the app button list and in the rule that never force-stops it. Documentation only, no change to the remote or the download.
+
 ## 1.3.0 (2026-12-04)
 - Release of everything below since 1.2.0 (link warning and reconnect, key expiry switch and repair, Unused services and Bluetooth switches, kept choices, loading state, how the missing fixes arrive, the standard-library check), so the Raspberry Pi runbooks in `docs/agents/` can install it: they always take the latest release.
 - Checked with Free My TV 2.0.0 (released 2026-12-01): the package is still `io.freemytv` and still has a `LEANBACK_LAUNCHER` entry, so the launcher button and the rule that never force-stops it work unchanged. New in 2.0: it updates itself from its GitHub releases (permission to install apps) and can connect paired Bluetooth speakers. So the check shows `CHECK` on "apps allowed to install apps" for it, on purpose, and the Bluetooth switch set to off also turns off its speakers row. README: one line in the check bullet.
