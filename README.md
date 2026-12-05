@@ -409,6 +409,20 @@ A powerline adapter pair carries Ethernet over the electrical wiring. It is a pl
 
 </details>
 
+## Optional: the Free My TV home screen
+
+**You do not need it.** The remote talks to the TV only through adb, so every key, the volume bar, the Privacy, Security and Optimize panels and the app buttons work on a stock Android TV. The one place Free My TV appears in the code is its own button (package `io.freemytv`): a button shows only for an app that is really installed, so without Free My TV that button is simply not there. When it is installed, the remote never force-stops it.
+
+[Free My TV](https://github.com/simbasjungles/free-my-tv) (MIT) is a free replacement home screen for Android TV. This project is not affiliated with it. Checked against version 2.0.0.
+
+**Install or update it** (once per TV, from the computer that runs the remote):
+
+1. Download `FreeMyTV.apk` from the [releases page](https://github.com/simbasjungles/free-my-tv/releases). The page shows a SHA-256 next to the file. Check it yourself: `Get-FileHash FreeMyTV.apk` on Windows, `sha256sum FreeMyTV.apk` elsewhere. For 2.0.0 the value is `16a2ad867e9ef9d579f3cd13ccf1a37cba23d4e085c0cf3c9e134b61dec6fcf3`. **If not equal:** delete the file and do not install it.
+2. With the TV connected through adb: `adb install -r FreeMyTV.apk`. An update keeps its data. Android refuses an update signed with a different key, so a file that is not from the project cannot replace an installed copy.
+3. On the TV, keep **USB debugging** on: the app uses the TV's own adb for some functions (the Original mode and its boot check).
+
+**Google Play Protect.** An install through adb can show "Harmful app blocked: Free My TV". The file is the real release (hash and signature match); Google flags apps that hold an accessibility service and install other apps. Choosing "Install anyway" holds for that file, and a new version can ask again. Do not give Free My TV the "install unknown apps" permission: update it with the steps above, so every file passes a hash check. The remote's check marks it `CHECK` under "apps allowed to install apps" while that permission is on. Research and countermeasures: *link to be added when the Play Protect study is published*.
+
 ## When something does not work
 
 First run `python setup.py --check`. It looks at everything below that it can see and tells you what to do. It changes nothing.
