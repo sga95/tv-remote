@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.0-beta.3 (2026-12-06)
+- The page shows the release in use, one small line at the bottom of both pages (`tv-remote 1.4.0-beta.3`). `make_package.py` writes `version.txt` into the download (listed in `SHA256SUMS`), `remote_fast.py` reads it at start; a copy without the file, or with text that does not look like a version, shows nothing. Tests: no file no line, one line on each page. README: file table. Pre-release.
+
 ## 1.4.0-beta.2 (2026-12-06)
 - The pairing link is now `sga95-tvremote://` instead of `tvremote://`. Found on the first try on an iPhone: `tvremote://` already belongs to Apple's own remote app, so **Open in the app** opened that one. The remote, both apps, their self-checks and the README change together; an app built before this change does not read the new link. Pre-release, like 1.4.0-beta.
 

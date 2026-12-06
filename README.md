@@ -677,6 +677,7 @@ Covers closed-by-default, pairing, forged cookie, allowlisted keys only, number 
 | `ios/` | The optional iPhone app: one Swift file, the link checker, `build.sh`, two small Python helpers for the icon and `Info.plist`. No Xcode project, no library. Not in the download. |
 | `.github/workflows/android.yml`, `ios.yml` | Build the apps on a pull request (nothing published) or by hand (file attached to a draft release). No third-party action. |
 | `SHA256SUMS` | Only in the download: the hash of every file inside, checked by `setup.py`. |
+| `version.txt` | Only in the download: the release number, shown at the bottom of the page. |
 
 Files that exist only on your computer, next to the script:
 

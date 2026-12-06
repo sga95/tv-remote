@@ -297,6 +297,12 @@ pg = ns["page"]("x", True, link)
 assert pg.count(f'<a id=app href="{link}">Open in the app</a>') == 1 and len(re.findall(r"<a\b", pg)) == 1, "the owner page has exactly one link"
 pg = pg.replace(f'<a id=app href="{link}">', "")
 assert not re.search(outside, pg, re.I), "no outside address, no other link, no form in the page"
+# The page shows the release it came from (version.txt, written by make_package.py), on both pages; no file, no line.
+assert ns["VERSION"] == "" and "id=ver>" not in ns["page"]("x", True), "a copy without version.txt shows no version"
+ns["VERSION"] = "1.4.0-beta.3"
+assert all(ns["page"]("x", adm).count("<p id=ver>tv-remote 1.4.0-beta.3</p>") == 1 for adm in (False, True)), "the version is shown once on each page"
+ns["VERSION"] = ""
+assert 're.fullmatch(r"[0-9A-Za-z.-]{1,24}", VERSION)' in src, "a version.txt that does not look like a version is ignored"
 # A panel never stays on "Asking the TV...": a request that fails on the way is shown like a TV that did not answer.
 for show in ("showPrivacy", "showSecurity", "showHealth"):
     assert f".then({show}).catch(() => {show}({{}}))" in pg, show + " shows a failed request as no answer"

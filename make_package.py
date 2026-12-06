@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Build the one-file download. Run: python make_package.py <version>   (for example 1.0.0)
 Output in dist/: tv-remote-<version>.zip and tv-remote-<version>.zip.sha256.
-The zip holds the program, the tests, the guided setup, the docs and SHA256SUMS (what setup.py checks).
+The zip holds the program, the tests, the guided setup, the docs, version.txt (shown on the page) and SHA256SUMS (what setup.py checks).
 It is reproducible: same files in, same zip and same SHA-256 out. Secrets, certificates and settings are never included."""
 import hashlib, os, sys, zipfile
 
@@ -26,6 +26,8 @@ for f in FILES:
             if bad in data:
                 sys.exit(f"STOP: {f} contains {bad!r}, remove it before publishing")
     blobs[f] = data
+# The page shows which release it is: remote_fast.py reads this file. It exists only in the download.
+blobs["version.txt"] = (version + "\n").encode()
 # SHA256SUMS lists the hash of every file inside; setup.py checks it before configuring anything.
 sums = "".join(f"{hashlib.sha256(b).hexdigest()} *{n}\n" for n, b in sorted(blobs.items())).encode()
 blobs["SHA256SUMS"] = sums

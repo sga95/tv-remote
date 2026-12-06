@@ -338,6 +338,14 @@ FAILS = {}  # client address -> (wrong secrets in a row, time the count or the l
 
 # The phone apps (android/ and ios/) are paired by one link on the owner page. It carries what the app needs to
 # find this server and to recognise it: the address, both secrets and the fingerprint of the certificate.
+# The release this copy came from: make_package.py writes version.txt into the download. A copy taken straight from
+# the repository has no such file and shows no version. Anything that does not look like a version is ignored.
+try:
+    VERSION = open(os.path.join(_dir, "version.txt"), encoding="utf-8").read().strip()
+except OSError:
+    VERSION = ""
+if not re.fullmatch(r"[0-9A-Za-z.-]{1,24}", VERSION):
+    VERSION = ""
 PIN = ""  # set once at start from cert.pem; while it is empty the owner page shows no link
 
 
@@ -749,6 +757,7 @@ footer{max-width:440px;margin:0 auto;padding-top:24px;display:grid;gap:12px}
 
 /* Buttons and icons */
 button{font:inherit;color:var(--tx);background:var(--s);border:1px solid var(--bd);border-radius:20px;height:56px;display:flex;align-items:center;justify-content:center;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .08s,background .15s}
+#ver{margin:0;text-align:center;color:var(--mu);font-size:13px}
 #app{color:var(--tx);background:var(--s);border:1px solid var(--bd);border-radius:20px;height:56px;display:flex;align-items:center;justify-content:center;text-decoration:none}
 button:active{transform:scale(.95);background:var(--s2)}
 button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
@@ -1331,7 +1340,8 @@ def page(tok, admin=False, app=""):
         '<button id=tunebtn disabled onclick="tune(this)">Optimize now</button>'
         '<button id=rst onclick="restart(this)">Clean restart</button>'
         + (f'<a id=app href="{app}">Open in the app</a>' if admin and app else "")
-        + ("<pre id=st></pre>" if admin else "") + '</footer>')
+        + ("<pre id=st></pre>" if admin else "")
+        + (f'<p id=ver>tv-remote {VERSION}</p>' if VERSION else "") + '</footer>')
     script = JS.replace("@TOK@", tok).replace("@LIMITS@", json.dumps(VOL_LIMITS)) + (STATS_JS if admin else "")
     return ('<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
             '<meta name=color-scheme content=dark><meta name=theme-color content="#0a0a0f"><meta name=apple-mobile-web-app-capable content=yes>'
