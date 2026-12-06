@@ -290,7 +290,7 @@ pem = ns["ssl"].DER_cert_to_PEM_cert(b"first certificate") + ns["ssl"].DER_cert_
 ns["PIN"] = ns["cert_pin"](pem)
 assert ns["PIN"] == ns["hashlib"].sha256(b"first certificate").hexdigest(), "the fingerprint is the SHA-256 of the first certificate, as it travels (DER)"
 link = ns["app_link"](("192.0.2.7", 8765))
-assert link == f"tvremote://192.0.2.7:8765/{ADMIN}?t={TOKEN}&pin={ns['PIN']}", "the app link holds the listening address, both secrets and the fingerprint"
+assert link == f"sga95-tvremote://192.0.2.7:8765/{ADMIN}?t={TOKEN}&pin={ns['PIN']}", "the app link holds the listening address, both secrets and the fingerprint"
 assert '"Host"' not in src and "headers.get('Host'" not in src, "the address in the link is never taken from what a visitor sent"
 assert not re.search(outside, ns["page"]("x", False, link), re.I), "the plain remote never shows the app link"
 pg = ns["page"]("x", True, link)

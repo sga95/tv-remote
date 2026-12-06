@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 /**
  * The pairing link shown on the owner page of the remote:
- * tvremote://HOST:PORT/ADMIN?t=TOKEN&pin=PIN
+ * sga95-tvremote://HOST:PORT/ADMIN?t=TOKEN&pin=PIN
  *
  * Plain Java, no Android class, so LinkTest can run it on any computer.
  * A link is accepted only in exactly this shape. Anything else gives null: there is no "nearly right".
@@ -19,7 +19,7 @@ final class Link {
     final String pin;    // SHA-256 of the server certificate (DER), 64 lowercase hex characters
 
     private static final Pattern SHAPE = Pattern.compile(
-            "tvremote://(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3}):(\\d{1,5})"
+            "sga95-tvremote://(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3}):(\\d{1,5})"
             + "/([A-Za-z0-9_-]{8,128})\\?t=([A-Za-z0-9_-]{8,128})&pin=([0-9a-f]{64})");
 
     private Link(String host, int port, String admin, String token, String pin) {
