@@ -461,6 +461,39 @@ A powerline adapter pair carries Ethernet over the electrical wiring. It is a pl
 
 </details>
 
+## Optional: the phone app
+
+**You do not need it.** The remote is a page and works in any browser. The app is a thin shell around that same page, for Android and for iPhone: an icon on the home screen, no address bar, no certificate warning, and on Android the phone's volume keys move the TV volume. It has no code of its own for the TV: every button is the page the remote serves.
+
+What the app does and does not do:
+
+- It talks to **one address only: your remote**, on the home network. No analytics, no account inside the app, no library: only the system web view (Android System WebView, Apple WebKit).
+- It accepts **only the certificate it was paired with**. The pairing link carries the SHA-256 of the remote's certificate; a different certificate stops the app with a message, and nothing is sent.
+- It is paired from the owner page: the footer has one link, **Open in the app**. That link holds both secrets and the certificate hash, so treat it like the owner link. The app asks before pairing, shows only the address, opens the owner address once to get the pairing cookie and then keeps the plain link only.
+- The source is in `android/` and `ios/`. Both are built without Gradle and without an Xcode project, by one script each (`build.sh`).
+
+**Limits, said plainly.** The apps are new and are **built by the workflows but not yet tested on a real phone**. The pairing lasts 90 days like in the browser: after that, tap **Open in the app** again. Any app on the phone can register the `tvremote` link type; the app therefore asks before pairing and shows the address, and on Android the system asks which app should open the link when there are two. A new certificate on the remote (once a year, or a new LAN address) needs a new pairing. On iPhone the volume keys are not available to apps, so they keep changing the phone's own volume. The system web view belongs to Google or Apple and follows the phone's own settings for crash reports; the app switches off the web view's usage statistics and Safe Browsing lookups on Android and the fraud warning lookups on iPhone.
+
+**A declared exception.** The remote itself needs nothing but Python. The apps cannot be built that way: Android needs Google's Android SDK and iPhone needs Apple's Xcode, both proprietary and free of charge. There is no community-run alternative that produces an installable app, so this exception is declared here. Neither tool is needed to use the remote.
+
+### Android (10 or later)
+
+**Do:** build the APK (`bash android/build.sh` on Linux, or the "Android app" workflow), copy it to the computer that has adb, connect the phone with USB debugging on, and run `adb install tv-remote.apk`. Then open the owner page in the phone's browser and tap **Open in the app**.
+
+**You should see:** "Pair with this remote?" with the address of your remote, then the remote itself.
+
+**If not:** "The remote does not answer" shows a number in brackets: note it. "The remote did not accept this phone": pair again from the owner page; the app never retries by itself, because five refusals lock the phone out for five minutes.
+
+### iPhone (iOS 15 or later), with SideStore
+
+Apple allows an app outside the App Store only when it is signed with an Apple account. [SideStore](https://sidestore.io) (AGPL-3.0, community project, not affiliated) does that on the phone with a free Apple account. **This needs an Apple ID**: the remote's "no account" promise holds for the remote and inside the app, not for Apple's signing. With a free account the app must be refreshed in SideStore every 7 days, at most 3 such apps can be active (SideStore itself counts as one), and Apple allows 10 new app identifiers per 7 days.
+
+**Do:** install SideStore by its own guide. Get `TVRemote-<version>-unsigned.ipa` (the "iPhone app" workflow builds it), check its SHA-256, open it in SideStore. Then open the owner page in the phone's browser and tap **Open in the app**. If the browser does not open the app (some browsers do not open app links): press and hold the link, copy it, open the app and tap **Paste the pairing link**.
+
+**You should see:** "Pair with this remote?" with the address of your remote, then a question from iOS about devices on the local network (allow it), then the remote.
+
+**If not:** the message on screen ends with a name and a number in brackets, for example `(NSURLErrorDomain -1009)`: note it. Local network refused: Settings, Privacy and Security, Local Network, switch the app on.
+
 ## Optional: the Free My TV home screen
 
 **You do not need it.** The remote talks to the TV only through adb, so every key, the volume bar, the Privacy, Security and Optimize panels and the app buttons work on a stock Android TV. The one place Free My TV appears in the code is its own button (package `io.freemytv`): a button shows only for an app that is really installed, so without Free My TV that button is simply not there. When it is installed, the remote never force-stops it.
@@ -533,6 +566,7 @@ flowchart TD
 - The 90s D-pad sends one step per press (no hold to repeat).
 - No cap on simultaneous LAN connections.
 - Self-signed certificate (the browser warns, trust on first use).
+- The owner page holds the **Open in the app** link with both secrets and the certificate hash: whoever can read the owner page already has the owner secret, so nothing new is exposed, but do not share a copy of that link.
 - A paired phone that is unlocked can use the remote.
 - The first key after the TV was off can be lost.
 - The certificate is tied to the laptop's LAN address and has a one-year life.
@@ -584,6 +618,8 @@ Every promise above, and the check behind it (`python test_remote_fast.py`). "No
 | No third-party package: every script of the project imports only Python's standard library, so there is nothing to install with pip and no package name that could be invented or squatted | standard-library check over every `.py` file (Python 3.10 or later) | tested |
 | No way to call out except adb to the TV (code) | import list, no dynamic code, only adb/tasklist/netstat started, only the TV address dialled, tripwire at run time | tested, see limits below |
 | The page cannot load from or send to anywhere else; strict headers | page checks and exact CSP check | tested |
+| The page holds no link, except one on the owner page: **Open in the app**, a `tvremote://` address built from the server's own address and secrets, never from the request | exact-link, one-link and no-`Host` checks | tested |
+| The apps accept only the paired certificate and only the remote's address | link self-checks run at every build (`android/test/LinkTest.java`, `ios/SelfTest.swift`); the rest is read in the code | built, not tested on a phone |
 | In real use, the remote and adb talk only to the phone and the TV | ten-minute traffic capture on the machine that runs it, release 1.2.0 ([result](docs/proofs/capture-2026-11-18.md)) | measured once, see limits below |
 | On the Raspberry Pi setup, the remote's user cannot send anything except to its clients and the TV | firewall rule by socket owner, with one deliberate attempt refused and counted ([result](docs/proofs/outbound-rule-2026-11-18.md)) | tested once on one machine, see limits there |
 | TLS mandatory, never plain HTTP, TLS 1.2 minimum | none | not tested |
@@ -637,6 +673,9 @@ Covers closed-by-default, pairing, forged cookie, allowlisted keys only, number 
 | `SECURITY.md` | How to report a security problem. |
 | `docs/layouts.jpg`, `docs/parts/*.png`, `docs/setups/*.svg` | The pictures on this page. |
 | `.github/workflows/release.yml` | Publishes a release from one manual run (for maintainers; not in the download). |
+| `android/` | The optional Android app: one activity, a link checker, `build.sh`. No Gradle, no library. Not in the download. |
+| `ios/` | The optional iPhone app: one Swift file, the link checker, `build.sh`, two small Python helpers for the icon and `Info.plist`. No Xcode project, no library. Not in the download. |
+| `.github/workflows/android.yml`, `ios.yml` | Build the apps on a pull request (nothing published) or by hand (file attached to a draft release). No third-party action. |
 | `SHA256SUMS` | Only in the download: the hash of every file inside, checked by `setup.py`. |
 
 Files that exist only on your computer, next to the script:

@@ -10,7 +10,7 @@ This is a small project kept by one person: reports are read on a best-effort ba
 
 ## What is in scope
 
-The code in this repository: the server (`remote_fast.py`), the guided setup (`setup.py`) and the package builder (`make_package.py`). In particular anything that lets a device without the secret or the paired cookie control the TV, anything that makes the program contact a host other than the TV, and anything that leaks a secret.
+The code in this repository: the server (`remote_fast.py`), the guided setup (`setup.py`), the package builder (`make_package.py`) and the optional phone apps (`android/`, `ios/`). In particular anything that lets a device without the secret or the paired cookie control the TV, anything that makes the program contact a host other than the TV, and anything that leaks a secret.
 
 ## What is not in scope
 

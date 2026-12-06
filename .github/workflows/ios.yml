@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Build the iPhone app with ios/build.sh (swiftc, no Xcode project, no library, no third-party action).
+# On a pull request that touches ios/: self-check, build, print the SHA-256. Nothing is published.
+# By hand (Actions tab, "iPhone app", "Run workflow"): the same, then the unsigned .ipa is attached to a DRAFT release
+# that only the maintainer sees. A draft is never "the latest release", so the download of the remote does not change.
+name: iPhone app
+on:
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "App version, for example 0.1.0"
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    steps:
+      - name: Build
+        run: |
+          set -eu
+          VERSION="${VERSION:-0.0.0}"
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must look like 0.1.0"; exit 1; }
+          git init --quiet src
+          cd src
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+          bash ios/build.sh "$VERSION" "$GITHUB_RUN_NUMBER"
+  draft:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - name: Build
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          VERSION="${VERSION:-0.0.0}"
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must look like 0.1.0"; exit 1; }
+          git init --quiet src
+          cd src
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+          bash ios/build.sh "$VERSION" "$GITHUB_RUN_NUMBER"
+          IPA="ios/out/TVRemote-$VERSION-unsigned.ipa"
+          SUM=$(shasum -a 256 "$IPA" | cut -d' ' -f1)
+          printf 'Test build of the iPhone app, not a release of the remote. Install it with SideStore (see the README).\n\nIPA SHA-256: %s\n' "$SUM" > notes.md
+          gh release create "ios-$VERSION-$GITHUB_RUN_NUMBER" "$IPA" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "iPhone app $VERSION (draft)" --notes-file notes.md --draft --latest=false
