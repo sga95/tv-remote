@@ -696,11 +696,16 @@ The secret files and the key are never committed or published. The code holds no
 
 For the maintainer. A release takes five steps and no computer at home: everything happens on GitHub, also from a phone. The guide above always links to the latest release, so no text needs a new number.
 
+There are two kinds of release, and the page shows which one is running, at the bottom:
+
+- **stable**: the maintainer has used it for weeks, every day, on his own setup. It is the latest release, the one the guide and the Raspberry Pi runbooks install.
+- **beta**: ideas that are in the code but that the maintainer has not tested yet. It is a pre-release, never the latest: nobody gets it without choosing it.
+
 **Step 1. Refresh the list of known fixes (only if a new Android bulletin is out).** Run `python make_cve_data.py` and merge the changed `cve_data.json`. **You should see:** a newer date in the Optimize panel after the release. **If not:** the script stops without writing when the bulletin site cannot be read; release with the old list and try again next time.
 
 **Step 2. Name the release in the changelog.** Add a `## <version> (<date>)` heading at the top of `CHANGELOG.md`, for example `## 1.2.0 (2026-11-14)`, with one line on what it holds, and merge it. **If not:** without that heading step 3 stops with "CHANGELOG.md has no heading".
 
-**Step 3. Run the release.** On github.com/sga95/tv-remote open **Actions**, **Release**, **Run workflow**, type the version (three numbers, for example `1.2.0`) and confirm. It runs the tests, builds the zip with `make_package.py`, creates the tag `v<version>` and publishes the release as the latest one: this is the **stable** release. A version that ends in `-beta` (for example `1.4.0-beta`, then `1.4.0-beta.2`) is published as a **pre-release** instead: it is never the latest, so the guide and the Raspberry Pi runbooks keep the last full release, and whoever wants to try it takes the zip and its SHA-256 from that release page by hand. **You should see:** a green check after about a minute. **If not:** open the run and read the last red line: a failed test, a version that is not three numbers (with or without `-beta`), or a version already published. Nothing is published when a step fails.
+**Step 3. Run the release.** On github.com/sga95/tv-remote open **Actions**, **Release**, **Run workflow**, type the version (three numbers, for example `1.2.0`) and confirm. It runs the tests, builds the zip with `make_package.py`, creates the tag `v<version>` and publishes the release as the latest one: this is the **stable** release, so run it with three numbers only for a version used daily for weeks. A version that ends in `-beta` (for example `1.4.0-beta`, then `1.4.0-beta.2`) is published as a **pre-release** instead: it is never the latest, so the guide and the Raspberry Pi runbooks keep the last full release, and whoever wants to try it takes the zip and its SHA-256 from that release page by hand. **You should see:** a green check after about a minute. **If not:** open the run and read the last red line: a failed test, a version that is not three numbers (with or without `-beta`), or a version already published. Nothing is published when a step fails.
 
 **Step 4. Check the result.** Open github.com/sga95/tv-remote/releases/latest. **You should see:** `tv-remote-<version>.zip` and, in the text, its size and SHA-256. To check it yourself, run `python make_package.py <version>` on the same commit: the build is reproducible, so the hash is identical.
 
