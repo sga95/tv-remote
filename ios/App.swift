@@ -161,7 +161,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
 
     // MARK: pairing
 
-    /// Any app can open a tvremote link, so nothing happens without a tap on "Pair".
+    /// Any app can open a sga95-tvremote link, so nothing happens without a tap on "Pair".
     func offer(_ text: String) {
         guard presentedViewController == nil else { return }
         guard let link = Logic.parse(text) else {

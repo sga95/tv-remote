@@ -349,7 +349,7 @@ def cert_pin(pem):
 
 def app_link(address):
     """The pairing link for the apps. `address` is the (address, port) this server listens on, never what a visitor sent."""
-    return f"tvremote://{address[0]}:{address[1]}/{ADMIN}?t={TOKEN}&pin={PIN}" if PIN else ""
+    return f"sga95-tvremote://{address[0]}:{address[1]}/{ADMIN}?t={TOKEN}&pin={PIN}" if PIN else ""
 
 # ============================================================ 4. Talking to the TV
 # Health counters for the owner panel: memory only, never written to disk, no history of keys.

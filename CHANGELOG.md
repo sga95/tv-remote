@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.0-beta.2 (2026-12-06)
+- The pairing link is now `sga95-tvremote://` instead of `tvremote://`. Found on the first try on an iPhone: `tvremote://` already belongs to Apple's own remote app, so **Open in the app** opened that one. The remote, both apps, their self-checks and the README change together; an app built before this change does not read the new link. Pre-release, like 1.4.0-beta.
+
 ## 1.4.0-beta (2026-12-06)
 - Beta of the phone apps and of the **Open in the app** link (entry below). It is a pre-release: `releases/latest` stays 1.3.0, so the guide and the Raspberry Pi runbooks do not pick it up by themselves. To try it, take the zip and the SHA-256 from the release page of `v1.4.0-beta` by hand. The apps are built, not yet tested on a real phone.
 - Release workflow: a version ending in `-beta` (also `-beta.2`) is published with `--prerelease --latest=false`; any other version as before. README: "Publishing a release", step 3.

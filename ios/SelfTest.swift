@@ -12,7 +12,7 @@ enum SelfTest {
         }
         let a = "AAAAAAAAAAAAAAAAAAAAAA", t = "TTTTTTTTTTTTTTTT_-tttt"
         let p = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        let good = "tvremote://192.168.1.20:8765/\(a)?t=\(t)&pin=\(p)"
+        let good = "sga95-tvremote://192.168.1.20:8765/\(a)?t=\(t)&pin=\(p)"
         let want = PairLink(pairing: Pairing(host: "192.168.1.20", port: 8765, token: t, pin: p), admin: a)
         check(Logic.parse(good) == want, "a good link is read")
         check(Logic.parse(good.replacingOccurrences(of: "192.168.1.20", with: "10.0.0.7")) != nil, "10.x is a home network")
@@ -20,6 +20,7 @@ enum SelfTest {
         let bad: [(String, String)] = [
             ("", "empty"),
             (good.replacingOccurrences(of: "tvremote", with: "https"), "other scheme"),
+            (good.replacingOccurrences(of: "sga95-tvremote", with: "tvremote"), "the plain name belongs to another app"),
             (good.replacingOccurrences(of: "192.168.1.20", with: "8.8.8.8"), "not a home network"),
             (good.replacingOccurrences(of: "192.168.1.20", with: "172.32.0.1"), "172.32 is not a home network"),
             (good.replacingOccurrences(of: "192.168.1.20", with: "192.168.1.256"), "number above 255"),

@@ -13,7 +13,7 @@ final class LinkTest {
     }
 
     public static void main(String[] args) {
-        String good = "tvremote://192.168.1.20:8765/" + A + "?t=" + T + "&pin=" + P;
+        String good = "sga95-tvremote://192.168.1.20:8765/" + A + "?t=" + T + "&pin=" + P;
         Link l = Link.parse(good);
         if (l == null || !l.host.equals("192.168.1.20") || l.port != 8765 || !l.admin.equals(A) || !l.token.equals(T) || !l.pin.equals(P)) {
             throw new AssertionError("a good link was refused or misread");
@@ -24,6 +24,7 @@ final class LinkTest {
         no(null);
         no("");
         no(good.replace("tvremote", "https"));
+        no(good.replace("sga95-tvremote", "tvremote"));          // the plain name belongs to another app
         no(good.replace("192.168.1.20", "8.8.8.8"));             // not a home network
         no(good.replace("192.168.1.20", "172.32.0.1"));
         no(good.replace("192.168.1.20", "192.168.1.256"));

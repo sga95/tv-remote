@@ -28,12 +28,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- The pairing link shown on the owner page: tvremote://<host>:<port>/<ADMIN>?t=<TOKEN>&pin=<PIN> -->
+            <!-- The pairing link shown on the owner page: sga95-tvremote://<host>:<port>/<ADMIN>?t=<TOKEN>&pin=<PIN> -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="tvremote" />
+                <data android:scheme="sga95-tvremote" />
             </intent-filter>
         </activity>
     </application>

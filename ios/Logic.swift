@@ -19,10 +19,10 @@ struct PairLink: Equatable {
 
 enum Logic {
     private static let shape = try? NSRegularExpression(pattern:
-        "^tvremote://([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3}):([0-9]{1,5})"
+        "^sga95-tvremote://([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3}):([0-9]{1,5})"
         + "/([A-Za-z0-9_-]{8,128})\\?t=([A-Za-z0-9_-]{8,128})&pin=([0-9a-f]{64})$")
 
-    /// The pairing link shown on the owner page: tvremote://HOST:PORT/ADMIN?t=TOKEN&pin=PIN
+    /// The pairing link shown on the owner page: sga95-tvremote://HOST:PORT/ADMIN?t=TOKEN&pin=PIN
     /// Accepted only in exactly this shape. Anything else gives nil: there is no "nearly right".
     static func parse(_ text: String) -> PairLink? {
         let whole = NSRange(location: 0, length: (text as NSString).length)

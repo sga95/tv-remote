@@ -182,7 +182,7 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- pairing
 
-    /** Returns true if the intent was a tvremote link (valid or not). Any app can send one, so nothing happens without a tap on "Pair". */
+    /** Returns true if the intent was a sga95-tvremote link (valid or not). Any app can send one, so nothing happens without a tap on "Pair". */
     private boolean offerPairing(Intent intent) {
         Uri uri = intent == null ? null : intent.getData();
         if (uri == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
