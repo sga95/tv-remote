@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0-beta (2026-12-06)
+- Beta of the phone apps and of the **Open in the app** link (entry below). It is a pre-release: `releases/latest` stays 1.3.0, so the guide and the Raspberry Pi runbooks do not pick it up by themselves. To try it, take the zip and the SHA-256 from the release page of `v1.4.0-beta` by hand. The apps are built, not yet tested on a real phone.
+- Release workflow: a version ending in `-beta` (also `-beta.2`) is published with `--prerelease --latest=false`; any other version as before. README: "Publishing a release", step 3.
+
 ## 2026-12-06 (phone apps)
 - New optional apps for Android (`android/`, Java, minimum Android 10) and iPhone (`ios/`, Swift, minimum iOS 15, installed with SideStore): a thin shell around the page the remote already serves. One address only (the paired remote), only the paired certificate (SHA-256 pin), no library, no analytics, no account inside the app. Android: the phone's volume keys send Vol+ and Vol-. Built by one script each, without Gradle or an Xcode project; workflows `android.yml` and `ios.yml` build on pull requests (nothing published) and by hand (draft release), with no third-party action. **Built, not yet tested on a real phone.**
 - Server: the owner page footer has one link, **Open in the app** (`tvremote://<address>:<port>/<owner secret>?t=<remote secret>&pin=<certificate SHA-256>`), built from the server's own address, never from the request. The plain page has none. The test that forbade any link now checks exactly this one, on purpose.
