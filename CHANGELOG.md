@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-06 (phone apps)
+- New optional apps for Android (`android/`, Java, minimum Android 10) and iPhone (`ios/`, Swift, minimum iOS 15, installed with SideStore): a thin shell around the page the remote already serves. One address only (the paired remote), only the paired certificate (SHA-256 pin), no library, no analytics, no account inside the app. Android: the phone's volume keys send Vol+ and Vol-. Built by one script each, without Gradle or an Xcode project; workflows `android.yml` and `ios.yml` build on pull requests (nothing published) and by hand (draft release), with no third-party action. **Built, not yet tested on a real phone.**
+- Server: the owner page footer has one link, **Open in the app** (`tvremote://<address>:<port>/<owner secret>?t=<remote secret>&pin=<certificate SHA-256>`), built from the server's own address, never from the request. The plain page has none. The test that forbade any link now checks exactly this one, on purpose.
+- README: section "Optional: the phone app" with limits and the declared exception (Android SDK and Xcode are proprietary), Known limits, Checked claims, file table. `.gitignore` allowlist: `android/`, `ios/`, the two workflows. Not changed: the download (`make_package.py`), the standard-library check (it reads the top folder; `ios/mkplist.py` and `ios/mkicon.py` are standard library only too).
+
 ## 2026-12-05 (current screens in the README)
 - `docs/layouts.jpg` is rebuilt from real screens of release 1.3.0 (it showed an older interface). New section "The remote, part by part" with six real screens in `docs/parts/` and three short layers for each part (in short, under the hood, did you know). The screens were run against a stand-in TV, so the figures on them are examples. `.gitignore` allowlist: `docs/parts/*.png`. Documentation only.
 

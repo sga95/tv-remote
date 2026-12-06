@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.sga95.tvremote;
+
+/** Self-check for Link. Run by build.sh with plain java: no test library. The addresses are examples. */
+final class LinkTest {
+    private static final String A = "AAAAAAAAAAAAAAAAAAAAAA", T = "TTTTTTTTTTTTTTTT_-tttt";
+    private static final String P = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    private static void no(String link) {
+        if (Link.parse(link) != null) {
+            throw new AssertionError("accepted: " + link);
+        }
+    }
+
+    public static void main(String[] args) {
+        String good = "tvremote://192.168.1.20:8765/" + A + "?t=" + T + "&pin=" + P;
+        Link l = Link.parse(good);
+        if (l == null || !l.host.equals("192.168.1.20") || l.port != 8765 || !l.admin.equals(A) || !l.token.equals(T) || !l.pin.equals(P)) {
+            throw new AssertionError("a good link was refused or misread");
+        }
+        if (Link.parse(good.replace("192.168.1.20", "10.0.0.7")) == null || Link.parse(good.replace("192.168.1.20", "172.31.255.1")) == null) {
+            throw new AssertionError("a home-network address was refused");
+        }
+        no(null);
+        no("");
+        no(good.replace("tvremote", "https"));
+        no(good.replace("192.168.1.20", "8.8.8.8"));             // not a home network
+        no(good.replace("192.168.1.20", "172.32.0.1"));
+        no(good.replace("192.168.1.20", "192.168.1.256"));
+        no(good.replace("192.168.1.20", "192.168.01.20"));
+        no(good.replace("192.168.1.20", "example.org"));         // names are never looked up
+        no(good.replace("192.168.1.20", "user@192.168.1.20"));
+        no(good.replace(":8765", ":0"));
+        no(good.replace(":8765", ":65536"));
+        no(good.replace(":8765", ""));
+        no(good.replace(A, "short"));
+        no(good.replace(A, A + "/x"));
+        no(good.replace(P, P.toUpperCase()));
+        no(good.replace(P, P.substring(1)));
+        no(good + "&x=1");
+        no(good + "#x");
+        no(good + "\n");
+        no(good.replace(A, A + "%41"));
+        no(" " + good);
+        no(good.replace("?t=", "?pin=" + P + "&t="));
+        System.out.println("LinkTest: all checks passed");
+    }
+}

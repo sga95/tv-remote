@@ -336,6 +336,21 @@ def cookie_ok(headers):
 
 FAILS = {}  # client address -> (wrong secrets in a row, time the count or the lockout ends)
 
+# The phone apps (android/ and ios/) are paired by one link on the owner page. It carries what the app needs to
+# find this server and to recognise it: the address, both secrets and the fingerprint of the certificate.
+PIN = ""  # set once at start from cert.pem; while it is empty the owner page shows no link
+
+
+def cert_pin(pem):
+    """SHA-256 of the first certificate of a PEM text, as 64 hex characters: what the apps compare on every connection."""
+    first = re.search(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", pem, re.S).group(0)
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(first)).hexdigest()
+
+
+def app_link(address):
+    """The pairing link for the apps. `address` is the (address, port) this server listens on, never what a visitor sent."""
+    return f"tvremote://{address[0]}:{address[1]}/{ADMIN}?t={TOKEN}&pin={PIN}" if PIN else ""
+
 # ============================================================ 4. Talking to the TV
 # Health counters for the owner panel: memory only, never written to disk, no history of keys.
 ST = {"start": time.time(), "taps": 0, "restarts": 0, "ms_sum": 0.0, "ms_max": 0.0, "bad": 0, "locks": 0, "last_bad": ""}
@@ -734,6 +749,7 @@ footer{max-width:440px;margin:0 auto;padding-top:24px;display:grid;gap:12px}
 
 /* Buttons and icons */
 button{font:inherit;color:var(--tx);background:var(--s);border:1px solid var(--bd);border-radius:20px;height:56px;display:flex;align-items:center;justify-content:center;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .08s,background .15s}
+#app{color:var(--tx);background:var(--s);border:1px solid var(--bd);border-radius:20px;height:56px;display:flex;align-items:center;justify-content:center;text-decoration:none}
 button:active{transform:scale(.95);background:var(--s2)}
 button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 button:disabled{opacity:.4}  /* nothing to act on (for example: no camera found) */
@@ -1269,8 +1285,9 @@ showStats(); setInterval(showStats, 5000);
 """
 
 
-def page(tok, admin=False):
-    """Build the whole page. `tok` is the secret the page will use for its own requests; `admin` adds the status panel.
+def page(tok, admin=False, app=""):
+    """Build the whole page. `tok` is the secret the page will use for its own requests; `admin` adds the status panel
+    and, when `app` is given, the one link of the page: "Open in the app" (see app_link).
     Every name written into the page comes from the tables in this file, never from a visitor."""
     def key(name, cls=""):  # a button with an icon; it acts on touch-down, not on release, to feel instant
         return f'<button class="{cls}" onpointerdown="k(\'{name}\')" aria-label="{name}">{ICONS[name]}</button>'
@@ -1313,6 +1330,7 @@ def page(tok, admin=False):
         '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
         '<button id=tunebtn disabled onclick="tune(this)">Optimize now</button>'
         '<button id=rst onclick="restart(this)">Clean restart</button>'
+        + (f'<a id=app href="{app}">Open in the app</a>' if admin and app else "")
         + ("<pre id=st></pre>" if admin else "") + '</footer>')
     script = JS.replace("@TOK@", tok).replace("@LIMITS@", json.dumps(VOL_LIMITS)) + (STATS_JS if admin else "")
     return ('<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
@@ -1391,7 +1409,8 @@ class H(BaseHTTPRequestHandler):
                 DEVS.append(_h(cookie))
                 del DEVS[:-10]  # keep the newest 10 phones
                 save_devs()
-            self.reply(200, page(ADMIN if self.admin else TOKEN, self.admin).encode("utf-8"), cookie=cookie)
+            link = app_link(self.server.server_address) if self.admin else ""
+            self.reply(200, page(ADMIN if self.admin else TOKEN, self.admin, link).encode("utf-8"), cookie=cookie)
         elif rest == "vol":
             self.reply(200, json.dumps(vol_get()).encode(), "application/json")
         elif rest == "tv":
@@ -1477,6 +1496,7 @@ if __name__ == "__main__":
     cert, key = os.path.join(_dir, "cert.pem"), os.path.join(_dir, "key.pem")
     if not (os.path.exists(cert) and os.path.exists(key)):
         sys.exit("cert.pem and key.pem are missing: the remote never serves plain HTTP")
+    PIN = cert_pin(open(cert).read())  # read once: this is the certificate served until the next start
     srv = S((ip, PORT), H)  # bound to the home-network address only, never to every address
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2

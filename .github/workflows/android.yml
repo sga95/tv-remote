@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Build the Android app with android/build.sh (no Gradle, no library, no third-party action).
+# On a pull request that touches android/: build, self-check, print the SHA-256. Nothing is published.
+# By hand (Actions tab, "Android app", "Run workflow"): the same, then the APK is attached to a DRAFT release
+# that only the maintainer sees. A draft is never "the latest release", so the download of the remote does not change.
+# Signing: with the repository secrets ANDROID_KEYSTORE_B64 (a PKCS12 keystore, base64) and ANDROID_KS_PASS the APK is
+# signed with that key; without them with a throwaway key, and then a later build cannot update the installed app.
+name: Android app
+on:
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "App version, for example 0.1.0"
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build
+        run: |
+          set -eu
+          VERSION="${VERSION:-0.0.0}"
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must look like 0.1.0"; exit 1; }
+          git init --quiet src
+          cd src
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+          export JAVA_HOME="$JAVA_HOME_17_X64" PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          VERSION_NAME="$VERSION" VERSION_CODE="$GITHUB_RUN_NUMBER" bash android/build.sh
+  draft:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Build
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
+        run: |
+          set -eu
+          VERSION="${VERSION:-0.0.0}"
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must look like 0.1.0"; exit 1; }
+          git init --quiet src
+          cd src
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+          export JAVA_HOME="$JAVA_HOME_17_X64" PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            export KEYSTORE="$RUNNER_TEMP/release.p12"
+          else
+            unset KS_PASS
+          fi
+          VERSION_NAME="$VERSION" VERSION_CODE="$GITHUB_RUN_NUMBER" bash android/build.sh
+          rm -f "$RUNNER_TEMP/release.p12"
+          APK="android/out/tv-remote-android-$VERSION.apk"
+          mv android/out/tv-remote.apk "$APK"
+          SUM=$(sha256sum "$APK" | cut -d' ' -f1)
+          printf 'Test build of the Android app, not a release of the remote.\n\nAPK SHA-256: %s\n' "$SUM" > notes.md
+          gh release create "android-$VERSION-$GITHUB_RUN_NUMBER" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Android app $VERSION (draft)" --notes-file notes.md --draft --latest=false

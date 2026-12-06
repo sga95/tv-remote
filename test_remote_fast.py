@@ -30,6 +30,8 @@ ns["tv"] = sent.append  # nothing is sent to a TV
 
 
 class F(H):
+    server = type("Srv", (), {"server_address": ("192.0.2.7", 8765)})  # where the stand-in server "listens"
+
     def __init__(self, path, cookie="", ip="192.168.0.9"):
         self.client_address, self.path, self.headers, self.out = (ip, 1), path, ({"Cookie": cookie} if cookie else {}), None
 
@@ -281,8 +283,20 @@ for name, what in tried:
         assert (what[0] if isinstance(what, tuple) else what) == TVA.split(":")[0], "unexpected address: %s %r" % (name, what)
 
 # The page cannot load from, or send to, anywhere but the server it came from.
-pg = ns["page"]("x", True)
-assert not re.search(r"[a-z][a-z0-9+.-]*://|\b(src|href|action)\s*=", pg, re.I), "no outside address, no link, no form in the page"
+# One exception, on the owner page only: the link that pairs the phone app (android/, ios/) with this very server.
+outside = r"[a-z][a-z0-9+.-]*://|\b(src|href|action)\s*="
+assert ns["app_link"](("192.0.2.7", 8765)) == "" and "<a" not in ns["page"]("x", True), "no certificate fingerprint yet: no link"
+pem = ns["ssl"].DER_cert_to_PEM_cert(b"first certificate") + ns["ssl"].DER_cert_to_PEM_cert(b"second")
+ns["PIN"] = ns["cert_pin"](pem)
+assert ns["PIN"] == ns["hashlib"].sha256(b"first certificate").hexdigest(), "the fingerprint is the SHA-256 of the first certificate, as it travels (DER)"
+link = ns["app_link"](("192.0.2.7", 8765))
+assert link == f"tvremote://192.0.2.7:8765/{ADMIN}?t={TOKEN}&pin={ns['PIN']}", "the app link holds the listening address, both secrets and the fingerprint"
+assert '"Host"' not in src and "headers.get('Host'" not in src, "the address in the link is never taken from what a visitor sent"
+assert not re.search(outside, ns["page"]("x", False, link), re.I), "the plain remote never shows the app link"
+pg = ns["page"]("x", True, link)
+assert pg.count(f'<a id=app href="{link}">Open in the app</a>') == 1 and len(re.findall(r"<a\b", pg)) == 1, "the owner page has exactly one link"
+pg = pg.replace(f'<a id=app href="{link}">', "")
+assert not re.search(outside, pg, re.I), "no outside address, no other link, no form in the page"
 # A panel never stays on "Asking the TV...": a request that fails on the way is shown like a TV that did not answer.
 for show in ("showPrivacy", "showSecurity", "showHealth"):
     assert f".then({show}).catch(() => {show}({{}}))" in pg, show + " shows a failed request as no answer"
