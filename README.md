@@ -677,7 +677,7 @@ Covers closed-by-default, pairing, forged cookie, allowlisted keys only, number 
 | `ios/` | The optional iPhone app: one Swift file, the link checker, `build.sh`, two small Python helpers for the icon and `Info.plist`. No Xcode project, no library. Not in the download. |
 | `.github/workflows/android.yml`, `ios.yml` | Build the apps on a pull request (nothing published) or by hand (file attached to a draft release). No third-party action. |
 | `SHA256SUMS` | Only in the download: the hash of every file inside, checked by `setup.py`. |
-| `version.txt` | Only in the download: the release number, shown at the bottom of the page. |
+| `version.txt` | Only in the download: the release number, shown at the bottom of the page with its kind (`stable` for the latest release, `beta` for a pre-release). |
 
 Files that exist only on your computer, next to the script:
 
@@ -700,7 +700,7 @@ For the maintainer. A release takes five steps and no computer at home: everythi
 
 **Step 2. Name the release in the changelog.** Add a `## <version> (<date>)` heading at the top of `CHANGELOG.md`, for example `## 1.2.0 (2026-11-14)`, with one line on what it holds, and merge it. **If not:** without that heading step 3 stops with "CHANGELOG.md has no heading".
 
-**Step 3. Run the release.** On github.com/sga95/tv-remote open **Actions**, **Release**, **Run workflow**, type the version (three numbers, for example `1.2.0`) and confirm. It runs the tests, builds the zip with `make_package.py`, creates the tag `v<version>` and publishes the release as the latest one. A version that ends in `-beta` (for example `1.4.0-beta`, then `1.4.0-beta.2`) is published as a **pre-release** instead: it is never the latest, so the guide and the Raspberry Pi runbooks keep the last full release, and whoever wants to try it takes the zip and its SHA-256 from that release page by hand. **You should see:** a green check after about a minute. **If not:** open the run and read the last red line: a failed test, a version that is not three numbers (with or without `-beta`), or a version already published. Nothing is published when a step fails.
+**Step 3. Run the release.** On github.com/sga95/tv-remote open **Actions**, **Release**, **Run workflow**, type the version (three numbers, for example `1.2.0`) and confirm. It runs the tests, builds the zip with `make_package.py`, creates the tag `v<version>` and publishes the release as the latest one: this is the **stable** release. A version that ends in `-beta` (for example `1.4.0-beta`, then `1.4.0-beta.2`) is published as a **pre-release** instead: it is never the latest, so the guide and the Raspberry Pi runbooks keep the last full release, and whoever wants to try it takes the zip and its SHA-256 from that release page by hand. **You should see:** a green check after about a minute. **If not:** open the run and read the last red line: a failed test, a version that is not three numbers (with or without `-beta`), or a version already published. Nothing is published when a step fails.
 
 **Step 4. Check the result.** Open github.com/sga95/tv-remote/releases/latest. **You should see:** `tv-remote-<version>.zip` and, in the text, its size and SHA-256. To check it yourself, run `python make_package.py <version>` on the same commit: the build is reproducible, so the hash is identical.
 

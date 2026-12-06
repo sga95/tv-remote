@@ -346,6 +346,8 @@ except OSError:
     VERSION = ""
 if not re.fullmatch(r"[0-9A-Za-z.-]{1,24}", VERSION):
     VERSION = ""
+# Two kinds of release: "beta" (a pre-release, the number ends in -beta) and "stable" (the latest one, three numbers).
+CHANNEL = "" if not VERSION else "beta" if "-beta" in VERSION else "stable"
 PIN = ""  # set once at start from cert.pem; while it is empty the owner page shows no link
 
 
@@ -1341,7 +1343,7 @@ def page(tok, admin=False, app=""):
         '<button id=rst onclick="restart(this)">Clean restart</button>'
         + (f'<a id=app href="{app}">Open in the app</a>' if admin and app else "")
         + ("<pre id=st></pre>" if admin else "")
-        + (f'<p id=ver>tv-remote {VERSION}</p>' if VERSION else "") + '</footer>')
+        + (f'<p id=ver>tv-remote {VERSION} {CHANNEL}</p>' if VERSION else "") + '</footer>')
     script = JS.replace("@TOK@", tok).replace("@LIMITS@", json.dumps(VOL_LIMITS)) + (STATS_JS if admin else "")
     return ('<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
             '<meta name=color-scheme content=dark><meta name=theme-color content="#0a0a0f"><meta name=apple-mobile-web-app-capable content=yes>'
