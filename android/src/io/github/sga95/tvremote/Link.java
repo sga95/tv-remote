@@ -18,8 +18,9 @@ final class Link {
     final String token;  // the secret of the plain remote
     final String pin;    // SHA-256 of the server certificate (DER), 64 lowercase hex characters
 
+    // [0-9] and not \d: on Android \d also takes the digits of other scripts.
     private static final Pattern SHAPE = Pattern.compile(
-            "sga95-tvremote://(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3}):(\\d{1,5})"
+            "sga95-tvremote://([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3}):([0-9]{1,5})"
             + "/([A-Za-z0-9_-]{8,128})\\?t=([A-Za-z0-9_-]{8,128})&pin=([0-9a-f]{64})");
 
     private Link(String host, int port, String admin, String token, String pin) {
@@ -31,7 +32,7 @@ final class Link {
     }
 
     static Link parse(String text) {
-        if (text == null || text.length() > 300) {
+        if (text == null || text.length() > 400) {   // the longest link of this shape has 367 characters
             return null;
         }
         Matcher m = SHAPE.matcher(text);

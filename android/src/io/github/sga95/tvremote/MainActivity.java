@@ -13,6 +13,7 @@ import android.net.http.SslCertificate;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -21,7 +22,6 @@ import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
-import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -45,14 +45,24 @@ public final class MainActivity extends Activity {
     private static final String PAIR_AGAIN = "The remote did not accept this phone.\n\n"
             + "The pairing lasts 90 days, or the remote got new secrets. "
             + "Open the owner page of the remote in the browser of this phone and tap \"Open in the app\".";
-    private static final String BAD_LINK = "This link is not a pairing link of the remote. Nothing was changed.";
+    private static final String BAD_LINK = "This is not a pairing link of the remote. Nothing was changed.";
     private static final String BAD_CERT = "The remote answered with a different certificate than the one it was paired with, "
             + "so nothing was sent to it.\n\nIf you made a new certificate on the remote, open its owner page in the browser "
             + "of this phone and tap \"Open in the app\". If you did not, another device may be answering at that address.";
     private static final String UNREACHABLE = "The remote does not answer. Is this phone on the home Wi-Fi, and is the remote running?";
 
+    private static final String KEPT = "\n\nThe earlier pairing was kept.";
+    private static final String TRY_AGAIN = "Try again";
+    private static final String OPEN_REMOTE = "Open the remote";
+
     private static final String PREFS = "remote";
     private static final int BACKGROUND = 0xff0a0a0f;   // the page's own background colour
+    private static final int WAIT_MS = 15000;           // how long the app waits for the page before it says so
+
+    // What is on screen.
+    private static final int MESSAGE = 0;   // a plain message, nothing is being loaded
+    private static final int WAITING = 1;   // "Connecting..." or "Pairing...": a load is on its way
+    private static final int PAGE = 2;      // the page of the remote
 
     /** What the app keeps about the remote. Immutable, so the WebView worker threads can read it safely. */
     private static final class Remote {
@@ -60,11 +70,13 @@ public final class MainActivity extends Activity {
         final int port;
         final String token;
         final byte[] pin;   // SHA-256 of the server certificate in DER form
+        final String path;  // "/" and the one secret the WebView may ask for: the owner's while pairing, the token afterwards
 
-        Remote(String host, int port, String token, String pinHex) {
+        Remote(String host, int port, String token, String pinHex, String secret) {
             this.host = host;
             this.port = port;
             this.token = token;
+            this.path = "/" + secret;
             this.pin = new byte[32];
             for (int i = 0; i < 32; i++) {
                 pin[i] = (byte) Integer.parseInt(pinHex.substring(2 * i, 2 * i + 2), 16);
@@ -83,7 +95,16 @@ public final class MainActivity extends Activity {
     private TextView note;
     private Button retry;
     private Link pairing;             // not null while the owner address is being opened, once
-    private boolean failed;           // the current main-frame load ended in an error
+    private Link again;               // a pairing that got no answer: "Try again" repeats it. In memory only.
+    private int screen = MESSAGE;
+    private boolean started;          // the app is on screen
+    private boolean reopen;           // the page stopped while the app was in the background: open it at the next start
+    private long reopened = -60000;   // when the app last opened the page again by itself
+    private final Runnable tooLong = () -> {
+        if (screen == WAITING) {
+            fail(UNREACHABLE + "\n\n(no answer in " + WAIT_MS / 1000 + " s)", true);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle state) {
@@ -100,8 +121,15 @@ public final class MainActivity extends Activity {
         note.setTextColor(0xffe8e8ee);
         note.setTextSize(17);
         retry = new Button(this);
-        retry.setText("Try again");
-        retry.setOnClickListener(view -> open());
+        retry.setOnClickListener(view -> {
+            Link link = again;
+            if (link != null) {
+                pair(link);
+            } else {
+                newWebView();   // whatever the failed load still reports is ignored
+                open();
+            }
+        });
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
@@ -114,8 +142,11 @@ public final class MainActivity extends Activity {
         setContentView(root);
         newWebView();
         remote = load();
-        if (!offerPairing(getIntent())) {
-            open();
+        open();
+        // Android keeps the link that started the app in its own record of the app. When the screen is rebuilt, or the
+        // app is opened again from the recent apps, that is an old link: it is not offered a second time.
+        if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            offerPairing(getIntent());
         }
     }
 
@@ -158,6 +189,7 @@ public final class MainActivity extends Activity {
         // Without a WebChromeClient every confirm() of the page is answered "cancel" and nothing shows.
         // The stock one shows the platform dialog, which the page needs for "Clean restart".
         web.setWebChromeClient(new WebChromeClient());
+        web.setVisibility(View.INVISIBLE);            // shown once its page has arrived
         root.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
@@ -168,13 +200,36 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        web.resumeTimers();
+        web.onResume();
+        if (reopen) {
+            open();
+        } else if (screen == WAITING) {
+            root.postDelayed(tooLong, WAIT_MS);   // the wait counts only while the app is on screen
+        }
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();   // write the pairing cookie to storage now
     }
 
     @Override
+    protected void onStop() {
+        started = false;
+        root.removeCallbacks(tooLong);
+        web.onPause();
+        web.pauseTimers();   // nothing runs in the background: the page stops asking the remote every 20 seconds
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
+        root.removeCallbacks(tooLong);
         root.removeView(web);
         web.destroy();
         super.onDestroy();
@@ -182,13 +237,13 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- pairing
 
-    /** Returns true if the intent was a sga95-tvremote link (valid or not). Any app can send one, so nothing happens without a tap on "Pair". */
-    private boolean offerPairing(Intent intent) {
+    /** Any app can send a sga95-tvremote link, so nothing happens without a tap on "Pair". */
+    private void offerPairing(Intent intent) {
         Uri uri = intent == null ? null : intent.getData();
         if (uri == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
-            return false;
+            return;
         }
-        setIntent(new Intent(Intent.ACTION_MAIN));   // forget the link: a restart of the screen must not offer it again
+        setIntent(new Intent(Intent.ACTION_MAIN));   // forget the link: a rebuilt screen must not offer it again
         final Link link = Link.parse(uri.toString());
         if (link == null) {
             new AlertDialog.Builder(this).setMessage(BAD_LINK).setPositiveButton("OK", null).show();
@@ -201,36 +256,18 @@ public final class MainActivity extends Activity {
                     .setPositiveButton("Pair", (dialog, which) -> pair(link))
                     .show();
         }
-        if (remote == null) {
-            show(NOT_PAIRED, false);
-        } else if (pairing == null && !failed && web.getUrl() == null) {
-            open();   // the app was started by the link while already paired: show the remote behind the question
-        }
-        return true;
     }
 
-    private void pair(final Link link) {
-        forget();
-        final Remote r = new Remote(link.host, link.port, link.token, link.pin);
-        remote = r;                                       // in memory only until the remote has answered
-        web.stopLoading();
-        web.clearSslPreferences();                        // forget every earlier "this certificate is fine"
-        show("Pairing...", false);
-        CookieManager.getInstance().removeAllCookies(new ValueCallback<Boolean>() {
-            @Override
-            public void onReceiveValue(Boolean removed) {
-                pairing = link;
-                failed = false;
-                // The owner address is opened once and is never written anywhere: the remote answers with the pairing cookie.
-                web.loadUrl(r.origin() + "/" + link.admin);
-            }
-        });
-    }
-
-    private void forget() {
-        remote = null;
-        pairing = null;
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().apply();
+    /** Open the owner address, once. The pairing saved before stays as it is until the remote has answered. */
+    private void pair(Link link) {
+        again = null;
+        newWebView();                                 // whatever the page behind the question still reports is ignored
+        web.clearSslPreferences();                    // forget every earlier "this certificate is fine"
+        Remote r = new Remote(link.host, link.port, link.token, link.pin, link.admin);
+        remote = r;                                   // in memory only until the remote has answered
+        pairing = link;
+        // The owner address is never written anywhere: the remote answers it with the pairing cookie.
+        start(r.origin() + r.path, "Pairing...");
     }
 
     private Remote load() {
@@ -241,46 +278,77 @@ public final class MainActivity extends Activity {
         if (host == null || token == null || pin == null || !pin.matches("[0-9a-f]{64}")) {
             return null;
         }
-        return new Remote(host, p.getInt("port", 0), token, pin);
+        return new Remote(host, p.getInt("port", 0), token, pin, token);
     }
 
-    /** Load the remote. Called at start and by "Try again", never by the app on its own after a refusal. */
+    /** Load the remote. Called at start and by a tap, never by the app on its own after a refusal. */
     private void open() {
         Remote r = remote;
+        again = null;
         if (r == null) {
-            show(NOT_PAIRED, false);
+            screen = MESSAGE;
+            show(NOT_PAIRED, null);
             return;
         }
-        failed = false;
-        show(null, false);
-        web.loadUrl(r.origin() + "/" + r.token);
+        start(r.origin() + r.path, "Connecting...");
     }
 
-    /** null = show the page; otherwise a plain native message instead of it. */
-    private void show(String text, boolean canRetry) {
+    /** The page stays hidden behind the text until it has arrived, and the wait has an end. */
+    private void start(String url, String text) {
+        screen = WAITING;
+        reopen = false;
+        show(text, null);
+        root.removeCallbacks(tooLong);
+        if (started) {
+            root.postDelayed(tooLong, WAIT_MS);
+        }
+        web.loadUrl(url);
+    }
+
+    /** text null = show the page; otherwise a plain native message instead of it. button null = no button under it. */
+    private void show(String text, String button) {
         note.setText(text == null ? "" : text);
-        retry.setVisibility(canRetry ? View.VISIBLE : View.GONE);
+        retry.setText(button == null ? "" : button);
+        retry.setVisibility(button == null ? View.GONE : View.VISIBLE);
         panel.setVisibility(text == null ? View.GONE : View.VISIBLE);
         web.setVisibility(text == null ? View.VISIBLE : View.INVISIBLE);
     }
 
-    /** The load failed: say why, and stop. A refused pairing leaves the app unpaired. */
+    /** The load failed: say why, and stop. A pairing that did not get through leaves the one saved before as it was. */
     private void fail(String text, boolean canRetry) {
-        failed = true;
-        if (pairing != null) {
-            forget();
-            canRetry = false;
+        if (screen == MESSAGE) {
+            return;                                   // one message for one load
+        }
+        screen = MESSAGE;
+        root.removeCallbacks(tooLong);
+        String button = canRetry ? TRY_AGAIN : null;
+        Link link = pairing;
+        if (link != null) {
+            pairing = null;
+            remote = load();                          // back to the pairing saved before, if there is one
+            if (canRetry) {
+                again = link;                         // "Try again" asks the owner address once more
+            } else if (remote != null) {
+                text += KEPT;
+                button = OPEN_REMOTE;
+            }
         }
         web.stopLoading();
-        web.loadUrl("about:blank");   // nothing of the remote stays on screen behind the message
-        show(text, canRetry);
+        web.loadUrl("about:blank");                   // nothing of the remote stays behind the message, and its page stops asking
+        show(text, button);
     }
 
     // ---------------------------------------------------------------- the only address the WebView may reach
 
+    /** True for an address on the remote and under the one secret in use. Nothing else is ever asked for. */
     private boolean isRemote(Uri u) {
         Remote r = remote;
-        return r != null && u != null && "https".equals(u.getScheme()) && r.host.equals(u.getHost()) && u.getPort() == r.port;
+        if (r == null || u == null || !"https".equals(u.getScheme()) || !r.host.equals(u.getHost())
+                || (u.getPort() == -1 ? 443 : u.getPort()) != r.port) {   // an address on port 443 is written without it
+            return false;
+        }
+        String path = u.getPath();
+        return path != null && (path.equals(r.path) || path.startsWith(r.path + "/"));
     }
 
     private boolean pinMatches(SslCertificate presented) {
@@ -295,27 +363,46 @@ public final class MainActivity extends Activity {
     }
 
     private final class Client extends WebViewClient {
+        // Every load that starts with a tap gets a new WebView, so "view != web" means: a report of an old load.
 
         @Override
         public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
             // The remote's own certificate is not signed by anyone the phone knows, so every first connection lands here.
             // Go on only to the remote, and only if it shows exactly the certificate it was paired with. Decided at once:
             // no question is asked while the connection waits.
-            if (isRemote(Uri.parse(error.getUrl())) && pinMatches(error.getCertificate())) {
+            if (view == web && screen != MESSAGE && isRemote(Uri.parse(error.getUrl())) && pinMatches(error.getCertificate())) {
                 handler.proceed();
-            } else {
-                handler.cancel();
-                fail(BAD_CERT, false);
+                return;
+            }
+            handler.cancel();
+            if (view == web) {
+                // The pairing is kept: on another Wi-Fi a different device may simply sit at the same address.
+                fail(BAD_CERT, pairing == null);
             }
         }
 
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-            // The page's process was killed or crashed: this WebView is dead. Make a new one and wait for a tap.
-            // Returning true keeps the app alive.
+            // The page's process was killed (Android does that to apps in the background) or crashed: this WebView is
+            // dead. Returning true keeps the app alive.
+            if (view != web) {
+                return true;
+            }
+            boolean page = screen == PAGE;
+            long now = SystemClock.elapsedRealtime();
             newWebView();
-            failed = true;
-            show("The page stopped.", remote != null);
+            if (page && now - reopened > 60000) {     // open the page again without a tap, but never in a loop
+                reopened = now;
+                if (started) {
+                    open();
+                } else {
+                    screen = MESSAGE;
+                    show("Connecting...", null);
+                    reopen = true;                    // at the next start: nothing is loaded in the background
+                }
+            } else {
+                fail("The page stopped.", true);
+            }
             return true;
         }
 
@@ -330,46 +417,59 @@ public final class MainActivity extends Activity {
             if (isRemote(u) || "about".equals(u.getScheme())) {
                 return null;                      // let the WebView load it
             }
-            // Anything else (another address, plain http) gets an empty local answer: nothing is sent.
+            // Anything else (another address, plain http, an address on the remote outside the secret such as the
+            // /favicon.ico a WebView asks for by itself) gets an empty local answer: nothing is sent.
             return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", null, new ByteArrayInputStream(new byte[0]));
         }
 
         @Override
         public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
             // The remote answers the same empty 404 to everything it refuses, and counts each one: five lock this phone
-            // out for five minutes. So the app never asks again by itself.
-            if (request.isForMainFrame() && !failed) {
+            // out for five minutes. So the app never asks again by itself. The page asks the remote every 20 seconds:
+            // once the pairing has ended those are refusals too, so the first one stops the page.
+            Remote r = remote;
+            Uri u = request.getUrl();
+            if (view != web || r == null || !isRemote(u)) {
+                return;
+            }
+            if (request.isForMainFrame() || (response.getStatusCode() == 404 && (r.path + "/link").equals(u.getPath()))) {
                 fail(PAIR_AGAIN, false);
             }
         }
 
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-            if (request.isForMainFrame() && !failed) {   // remote switched off, other Wi-Fi
+            if (view == web && request.isForMainFrame()) {   // remote switched off, other Wi-Fi
+                // The number tells which rule stopped the load, so one photo of this screen is enough to find out.
                 fail(UNREACHABLE + "\n\n(" + error.getErrorCode() + ")", true);
             }
         }
 
         @Override
         public void onPageFinished(WebView view, String url) {
-            if (failed || !isRemote(Uri.parse(url))) {
-                return;
+            Remote r = remote;
+            Uri u = Uri.parse(url);
+            if (view != web || screen != WAITING || r == null || !isRemote(u) || !r.path.equals(u.getPath())) {
+                return;                           // not the page the app is waiting for
             }
             // A certificate the phone trusts by itself never reaches onReceivedSslError, so the pin is checked here too.
             if (!pinMatches(view.getCertificate())) {
-                forget();
-                fail(BAD_CERT, false);
+                fail(BAD_CERT, pairing == null);
                 return;
             }
             Link link = pairing;
-            if (link != null) {                   // the owner page arrived, so the cookie is set
+            if (link != null) {                   // the owner page arrived, so the cookie is set: only now is the pairing saved
                 pairing = null;
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("host", link.host).putInt("port", link.port)
                         .putString("token", link.token).putString("pin", link.pin).apply();
                 CookieManager.getInstance().flush();
+                remote = new Remote(link.host, link.port, link.token, link.pin, link.token);
                 open();                           // from now on only the plain remote is ever loaded
             } else {
+                root.removeCallbacks(tooLong);
                 view.clearHistory();              // the owner address does not stay in the back list
+                screen = PAGE;
+                show(null, null);
             }
         }
     }
@@ -380,7 +480,7 @@ public final class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {   // sees every key before any view does
         int code = event.getKeyCode();
         boolean volume = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN;
-        if (!volume || remote == null || failed || pairing != null) {
+        if (!volume || screen != PAGE) {   // while a message or the wait is on screen the keys stay with the phone
             return super.dispatchKeyEvent(event);
         }
         // Same as a tap on the page's own Vol+ or Vol- button. Held down, the phone repeats the key:

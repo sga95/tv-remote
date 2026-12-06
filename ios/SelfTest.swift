@@ -39,10 +39,15 @@ enum SelfTest {
             (good + "#x", "fragment"),
             (good + "\n", "line break at the end"),
             (" " + good, "space in front"),
+            (good.replacingOccurrences(of: "192.168.1.20", with: "192.168.1.\u{0662}\u{0660}"), "digits of another script"),
+            (good + String(repeating: "&", count: 400), "too long"),
         ]
         for (link, name) in bad {
             check(Logic.parse(link) == nil, "refused: " + name)
         }
+        let longest = "sga95-tvremote://192.168.100.200:65535/" + String(repeating: "A", count: 128)
+            + "?t=" + String(repeating: "T", count: 128) + "&pin=" + p
+        check(longest.count == 367 && Logic.parse(longest) != nil, "the longest link of the right shape is read")
         // Published test vector: SHA-256 of the three bytes "abc".
         check(Logic.pin(ofDER: Data("abc".utf8)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 known answer")
         let pairing = want.pairing
@@ -52,6 +57,10 @@ enum SelfTest {
         check(!Logic.isRemote(URL(string: "https://192.168.1.20:8766/x")!, pairing), "another port is not")
         check(!Logic.isRemote(URL(string: "https://192.168.1.21:8765/x")!, pairing), "another address is not")
         check(!Logic.isRemote(URL(string: "https://u@192.168.1.20:8765/x")!, pairing), "a user part is not")
+        check(!Logic.isRemote(URL(string: "https://192.168.1.20/x")!, pairing), "no port means 443, not the remote's port")
+        let on443 = Pairing(host: "192.168.1.20", port: 443, token: t, pin: p)
+        check(Logic.isRemote(URL(string: "https://192.168.1.20/x")!, on443), "a remote on port 443, written without the port")
+        check(Logic.isRemote(URL(string: "https://192.168.1.20:443/x")!, on443), "a remote on port 443, written with the port")
         if failed > 0 { exit(1) }
         print("SelfTest: all checks passed")
     }

@@ -44,6 +44,13 @@ final class LinkTest {
         no(good.replace(A, A + "%41"));
         no(" " + good);
         no(good.replace("?t=", "?pin=" + P + "&t="));
+        no(good.replace("192.168.1.20", "192.168.1.\u0662\u0660"));   // digits of another script
+        no(good.replace(":8765", ":\u0668\u0667\u0666\u0665"));
+        String longest = "sga95-tvremote://192.168.100.200:65535/" + "A".repeat(128) + "?t=" + "T".repeat(128) + "&pin=" + P;
+        if (longest.length() != 367 || Link.parse(longest) == null) {
+            throw new AssertionError("the longest link of the right shape was refused");
+        }
+        no(good + "&".repeat(400));
         System.out.println("LinkTest: all checks passed");
     }
 }

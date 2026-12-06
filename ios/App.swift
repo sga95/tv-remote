@@ -9,6 +9,12 @@ import WebKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // The Keychain outlives the app. A pairing left there by an earlier install has lost its cookie, so it is
+        // removed at the first start of a new install.
+        if !UserDefaults.standard.bool(forKey: "installed") {
+            Store.clear()
+            UserDefaults.standard.set(true, forKey: "installed")
+        }
         return true
     }
 
@@ -39,6 +45,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {   // the link was tapped while the app was open
         if let url = URLContexts.first?.url { remote.offer(url.absoluteString) }
     }
+
+    func sceneDidEnterBackground(_ scene: UIScene) { remote.left() }
+
+    func sceneWillEnterForeground(_ scene: UIScene) { remote.back() }
 }
 
 final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
@@ -51,7 +61,19 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private static let badCertificate = "The remote answered with a different certificate than the one it was paired with, "
         + "so nothing was sent to it.\n\nIf you made a new certificate on the remote, open its owner page in the browser "
         + "of this phone and tap \"Open in the app\". If you did not, another device may be answering at that address."
-    private static let unreachable = "The remote does not answer. Is this phone on the home Wi-Fi, and is the remote running?"
+    private static let unreachable = "The remote does not answer. Is this phone on the home Wi-Fi, and is the remote running?\n\n"
+        + "If the iPhone asked whether this app may find devices on your local network, allow it "
+        + "(Settings, Privacy & Security, Local Network), then try again."
+    private static let kept = "\n\nThe earlier pairing was kept."
+    private static let tryAgain = "Try again"
+    private static let openTheRemote = "Open the remote"
+    private static let wait = 15   // seconds the app waits for the page before it says so
+
+    private enum Screen {
+        case message   // a plain message, nothing is being loaded
+        case waiting   // "Connecting..." or "Pairing...": a load is on its way
+        case page      // the page of the remote
+    }
 
     private let pageColor = UIColor(red: 10 / 255, green: 10 / 255, blue: 15 / 255, alpha: 1)   // the page's own background
     private let note = UILabel()
@@ -59,10 +81,14 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private let paste = UIButton(type: .system)
     private let panel = UIStackView()
     private var webView: WKWebView?
+    private var screen = Screen.message
     private var pairing: Pairing? = Store.load()
     private var pending: PairLink?        // not nil while the owner address is being opened, once
+    private var again: PairLink?          // a pairing that got no answer: "Try again" repeats it. In memory only.
     private var wrongCertificate = false  // the remote showed another certificate during the current load
-    private var failed = false            // the current load ended in an error that is already on screen
+    private var away: Date?               // since when the app is off the screen
+    private var reopen = false            // the page stopped while the app was off the screen: open it when it is back
+    private var reopened = Date.distantPast   // when the app last opened the page again by itself
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -72,9 +98,9 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         note.numberOfLines = 0
         note.textAlignment = .center
         note.textColor = UIColor(white: 0.92, alpha: 1)
-        note.font = UIFont.preferredFont(forTextStyle: .body)
-        retry.setTitle("Try again", for: .normal)
-        retry.addTarget(self, action: #selector(openRemote), for: .touchUpInside)
+        // The text follows the size chosen in Settings up to a limit, so that the longest message still fits.
+        note.font = UIFont.systemFont(ofSize: min(UIFont.preferredFont(forTextStyle: .body).pointSize, 22))
+        retry.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
         paste.setTitle("Paste the pairing link", for: .normal)
         paste.addTarget(self, action: #selector(pasteLink), for: .touchUpInside)
         panel.axis = .vertical
@@ -87,6 +113,8 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         view.addSubview(panel)
         NSLayoutConstraint.activate([
             panel.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
+            panel.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+            panel.bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
             panel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 32),
             panel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -32),
         ])
@@ -122,41 +150,99 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         return web
     }
 
-    /// nil = show the page; otherwise a plain message instead of it.
-    private func show(_ text: String?, canRetry: Bool = false) {
+    /// text nil = show the page; otherwise a plain message instead of it. button nil = no button under it.
+    private func show(_ text: String?, button: String? = nil) {
         note.text = text
         panel.isHidden = text == nil
-        retry.isHidden = !canRetry
-        paste.isHidden = text == nil || pending != nil
+        retry.setTitle(button, for: .normal)
+        retry.isHidden = button == nil
+        paste.isHidden = text == nil || screen == .waiting
         webView?.isHidden = text != nil
     }
 
-    /// Load the remote. Called at start and by "Try again", never by the app on its own after a refusal.
-    @objc private func openRemote() {
+    /// Load the remote. Called at start and by a tap, never by the app on its own after a refusal.
+    private func openRemote() {
+        again = nil
         guard let pairing = pairing, let url = Logic.url(pairing, secret: pairing.token) else {
+            screen = .message
             show(Self.notPaired)
             return
         }
-        failed = false
+        start(url, "Connecting...")
+    }
+
+    /// The page stays hidden behind the text until it has arrived, and the wait has an end.
+    private func start(_ url: URL, _ text: String) {
+        screen = .waiting
+        reopen = false
         wrongCertificate = false
         let web = newWebView()
-        show(nil)
+        show(text)
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(tooLong), object: nil)
+        if away == nil {
+            perform(#selector(tooLong), with: nil, afterDelay: TimeInterval(Self.wait))
+        }
         web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
     }
 
-    /// The load failed: say why, and stop. A refused pairing leaves the app unpaired.
-    private func fail(_ text: String, canRetry: Bool) {
-        guard !failed else { return }
-        failed = true
-        var canRetry = canRetry
-        if pending != nil {
-            pending = nil
-            pairing = nil
-            Store.clear()
-            canRetry = false
+    @objc private func tooLong() {
+        guard screen == .waiting else { return }
+        fail(Self.unreachable + "\n\n(no answer in \(Self.wait) s)", canRetry: true)
+    }
+
+    @objc private func retryTapped() {
+        if let link = again {
+            pair(link)
+        } else {
+            openRemote()
         }
-        _ = newWebView()   // nothing of the remote stays behind the message
-        show(text, canRetry: canRetry && pairing != nil)
+    }
+
+    /// The load failed: say why, and stop. A pairing that did not get through leaves the one saved before as it was.
+    private func fail(_ text: String, canRetry: Bool) {
+        guard screen != .message else { return }   // one message for one load
+        screen = .message
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(tooLong), object: nil)
+        var text = text
+        var button: String? = canRetry ? Self.tryAgain : nil
+        if let link = pending {
+            pending = nil
+            pairing = Store.load()   // back to the pairing saved before, if there is one
+            if canRetry {
+                again = link         // "Try again" asks the owner address once more
+            } else if pairing != nil {
+                text += Self.kept
+                button = Self.openTheRemote
+            }
+        }
+        _ = newWebView()   // nothing of the remote stays behind the message, and its page stops asking
+        show(text, button: button)
+    }
+
+    // MARK: leaving and coming back
+
+    /// The app left the screen.
+    func left() {
+        away = Date()
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(tooLong), object: nil)
+    }
+
+    /// The app is on screen again.
+    func back() {
+        guard let since = away else { return }
+        away = nil
+        switch screen {
+        case .waiting:
+            perform(#selector(tooLong), with: nil, afterDelay: TimeInterval(Self.wait))   // the wait counts only on screen
+        case .page:
+            // After a long time away the pairing may have ended. The page would then ask the remote every 20 seconds and
+            // be refused each time, until the remote locks this phone out. One fresh load finds out with one request.
+            if reopen || Date().timeIntervalSince(since) > 600 {
+                openRemote()
+            }
+        case .message:
+            break
+        }
     }
 
     // MARK: pairing
@@ -183,19 +269,15 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         offer((UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// Open the owner address, once. The pairing saved before stays as it is until the remote has answered.
     private func pair(_ link: PairLink) {
         guard let ownerAddress = Logic.url(link.pairing, secret: link.admin) else { return }
-        Store.clear()
+        again = nil
         pairing = link.pairing   // in memory only until the remote has answered
         pending = link
-        failed = false
-        wrongCertificate = false
-        let web = newWebView()   // stays hidden: the owner page is never shown in the app
-        show("Pairing...")
-        WKWebsiteDataStore.default().removeData(ofTypes: [WKWebsiteDataTypeCookies], modifiedSince: .distantPast) {
-            // The owner address is opened once and is never written anywhere: the remote answers with the pairing cookie.
-            web.load(URLRequest(url: ownerAddress, cachePolicy: .reloadIgnoringLocalCacheData))
-        }
+        // The owner address is never written anywhere: the remote answers it with the pairing cookie.
+        // Its page stays hidden: the owner page is never shown in the app.
+        start(ownerAddress, "Pairing...")
     }
 
     // MARK: WKNavigationDelegate
@@ -245,8 +327,14 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard !failed, let link = pending else { return }
-        pending = nil            // the owner page arrived, so the cookie is set
+        guard screen == .waiting else { return }
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(tooLong), object: nil)
+        guard let link = pending else {
+            screen = .page
+            show(nil)
+            return
+        }
+        pending = nil            // the owner page arrived, so the cookie is set: only now is the pairing saved
         if !Store.save(link.pairing) {
             pairing = nil
             fail("The pairing could not be saved on this phone.", canRetry: false)
@@ -265,9 +353,8 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
 
     private func loadFailed(_ error: any Error) {
         if wrongCertificate {
-            pairing = nil
-            Store.clear()
-            fail(Self.badCertificate, canRetry: false)
+            // The pairing is kept: on another Wi-Fi a different device may simply sit at the same address.
+            fail(Self.badCertificate, canRetry: pending == nil)
         } else {
             // The number tells which rule stopped the load, so one photo of this screen is enough to find out.
             fail(Self.unreachable + "\n\n(\((error as NSError).domain) \((error as NSError).code))", canRetry: true)
@@ -275,14 +362,25 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        fail("The page stopped.", canRetry: true)
+        // iOS stops the page's process when it wants the memory, mostly while the app is off the screen.
+        let now = Date()
+        if screen == .page, now.timeIntervalSince(reopened) > 60 {   // open the page again without a tap, but never in a loop
+            reopened = now
+            if away == nil {
+                openRemote()
+            } else {
+                reopen = true
+            }
+        } else {
+            fail("The page stopped.", canRetry: true)
+        }
     }
 
     // MARK: WKUIDelegate: the page asks "are you sure?" before "Clean restart"
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
-        guard presentedViewController == nil else {
+        guard presentedViewController == nil, view.window != nil else {   // the question cannot be shown: the answer is no
             completionHandler(false)
             return
         }
