@@ -19,9 +19,10 @@ final class Link {
     final String pin;    // SHA-256 of the server certificate (DER), 64 lowercase hex characters
 
     // [0-9] and not \d: on Android \d also takes the digits of other scripts.
-    private static final Pattern SHAPE = Pattern.compile(
+    static final String SHAPE_TEXT =   // read by LinkTest too
             "sga95-tvremote://([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3}):([0-9]{1,5})"
-            + "/([A-Za-z0-9_-]{8,128})\\?t=([A-Za-z0-9_-]{8,128})&pin=([0-9a-f]{64})");
+            + "/([A-Za-z0-9_-]{8,128})\\?t=([A-Za-z0-9_-]{8,128})&pin=([0-9a-f]{64})";
+    private static final Pattern SHAPE = Pattern.compile(SHAPE_TEXT);
 
     private Link(String host, int port, String admin, String token, String pin) {
         this.host = host;

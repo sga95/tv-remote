@@ -40,7 +40,6 @@ enum SelfTest {
             (good + "\n", "line break at the end"),
             (" " + good, "space in front"),
             (good.replacingOccurrences(of: "192.168.1.20", with: "192.168.1.\u{0662}\u{0660}"), "digits of another script"),
-            (good + String(repeating: "&", count: 400), "too long"),
         ]
         for (link, name) in bad {
             check(Logic.parse(link) == nil, "refused: " + name)

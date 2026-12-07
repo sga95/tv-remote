@@ -46,8 +46,8 @@ public final class MainActivity extends Activity {
             + "The pairing lasts 90 days, or the remote got new secrets. Open the owner page of the remote "
             + "in the browser of this phone (reload it if it is already open) and tap \"Open in the app\".";
     private static final String BAD_LINK = "This is not a pairing link of the remote. Nothing was changed.";
-    private static final String BAD_CERT = "The remote answered with a different certificate than the one it was paired with, "
-            + "so nothing was sent to it.\n\nIf you made a new certificate on the remote, open its owner page in the browser "
+    private static final String BAD_CERT = "The remote answered with a different certificate than the one it was paired with";
+    private static final String BAD_CERT_NEXT = "\n\nIf you made a new certificate on the remote, open its owner page in the browser "
             + "of this phone and tap \"Open in the app\". If you did not, another device may be answering at that address.";
     private static final String UNREACHABLE = "The remote does not answer. Is this phone on the home Wi-Fi, and is the remote running?";
 
@@ -95,7 +95,7 @@ public final class MainActivity extends Activity {
     private TextView note;
     private Button retry;
     private Link pairing;             // not null while the owner address is being opened, once
-    private Link again;               // a pairing that got no answer: "Try again" repeats it. In memory only.
+    private Link again;               // a first pairing that got no answer: "Try again" repeats it. In memory only.
     private int screen = MESSAGE;
     private boolean started;          // the app is on screen
     private boolean reopen;           // the page stopped while the app was in the background: open it at the next start
@@ -145,7 +145,7 @@ public final class MainActivity extends Activity {
         open();
         // Android keeps the link that started the app in its own record of the app. When the screen is rebuilt, or the
         // app is opened again from the recent apps, that is an old link: it is not offered a second time.
-        if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+        if (state == null) {
             offerPairing(getIntent());
         }
     }
@@ -206,6 +206,7 @@ public final class MainActivity extends Activity {
         web.resumeTimers();
         web.onResume();
         if (reopen) {
+            reopened = SystemClock.elapsedRealtime();
             open();
         } else if (screen == WAITING) {
             root.postDelayed(tooLong, WAIT_MS);   // the wait counts only while the app is on screen
@@ -223,7 +224,7 @@ public final class MainActivity extends Activity {
         started = false;
         root.removeCallbacks(tooLong);
         web.onPause();
-        web.pauseTimers();   // nothing runs in the background: the page stops asking the remote every 20 seconds
+        web.pauseTimers();   // the page's timers stop: off the screen it no longer asks the remote every 20 seconds
         super.onStop();
     }
 
@@ -240,7 +241,8 @@ public final class MainActivity extends Activity {
     /** Any app can send a sga95-tvremote link, so nothing happens without a tap on "Pair". */
     private void offerPairing(Intent intent) {
         Uri uri = intent == null ? null : intent.getData();
-        if (uri == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
+        if (uri == null || !Intent.ACTION_VIEW.equals(intent.getAction())
+                || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {   // from the recent apps: an old link
             return;
         }
         setIntent(new Intent(Intent.ACTION_MAIN));   // forget the link: a rebuilt screen must not offer it again
@@ -290,7 +292,7 @@ public final class MainActivity extends Activity {
         return new Remote(host, p.getInt("port", 0), token, pin, token);
     }
 
-    /** Load the remote. Called at start and by a tap, never by the app on its own after a refusal. */
+    /** Load the remote. Never called by the app on its own after a refusal. */
     private void open() {
         Remote r = remote;
         again = null;
@@ -335,11 +337,11 @@ public final class MainActivity extends Activity {
         if (link != null) {
             pairing = null;
             remote = load();                          // back to the pairing saved before, if there is one
-            if (canRetry) {
-                again = link;                         // "Try again" asks the owner address once more
-            } else if (remote != null) {
+            if (remote != null) {
                 text += KEPT;
-                button = OPEN_REMOTE;
+                button = OPEN_REMOTE;                 // the way back to the remote this phone already has
+            } else if (canRetry) {
+                again = link;                         // "Try again" asks the owner address once more
             }
         }
         web.stopLoading();
@@ -386,7 +388,7 @@ public final class MainActivity extends Activity {
             handler.cancel();
             if (view == web) {
                 // The pairing is kept: on another Wi-Fi a different device may simply sit at the same address.
-                fail(BAD_CERT, pairing == null);
+                fail(BAD_CERT + ", so nothing was sent to it." + BAD_CERT_NEXT, pairing == null);
             }
         }
 
@@ -407,7 +409,7 @@ public final class MainActivity extends Activity {
                 } else {
                     screen = MESSAGE;
                     show("Connecting...", null);
-                    reopen = true;                    // at the next start: nothing is loaded in the background
+                    reopen = true;                    // opened at the next start, not now
                 }
             } else {
                 fail("The page stopped.", true);
@@ -462,8 +464,9 @@ public final class MainActivity extends Activity {
                 return;                           // not the page the app is waiting for
             }
             // A certificate the phone trusts by itself never reaches onReceivedSslError, so the pin is checked here too.
+            // By now the request has been sent, so this message does not say that nothing was.
             if (!pinMatches(view.getCertificate())) {
-                fail(BAD_CERT, pairing == null);
+                fail(BAD_CERT + "." + BAD_CERT_NEXT, pairing == null);
                 return;
             }
             Link link = pairing;
@@ -476,7 +479,7 @@ public final class MainActivity extends Activity {
                 open();                           // from now on only the plain remote is ever loaded
             } else {
                 root.removeCallbacks(tooLong);
-                view.clearHistory();              // the owner address does not stay in the back list
+                view.clearHistory();              // once the remote is shown, the owner address is not in the back list
                 screen = PAGE;
                 show(null, null);
             }

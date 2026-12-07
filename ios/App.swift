@@ -10,8 +10,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         // The Keychain outlives the app. A pairing left there by an earlier install has lost its cookie, so it is
-        // removed at the first start of a new install.
-        if !UserDefaults.standard.bool(forKey: "installed") {
+        // removed at the first start of a new install. Only on an unlocked phone: on a locked one the mark of an
+        // earlier start may not be readable, and a good pairing would be taken for an old one.
+        if application.isProtectedDataAvailable, !UserDefaults.standard.bool(forKey: "installed") {
             Store.clear()
             UserDefaults.standard.set(true, forKey: "installed")
         }
@@ -48,7 +49,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidEnterBackground(_ scene: UIScene) { remote.left() }
 
-    func sceneWillEnterForeground(_ scene: UIScene) { remote.back() }
+    // Not sceneWillEnterForeground: a web view made before the app is in front may be taken for one in the background.
+    func sceneDidBecomeActive(_ scene: UIScene) { remote.back() }
 }
 
 final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
@@ -84,7 +86,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private var screen = Screen.message
     private var pairing: Pairing? = Store.load()
     private var pending: PairLink?        // not nil while the owner address is being opened, once
-    private var again: PairLink?          // a pairing that got no answer: "Try again" repeats it. In memory only.
+    private var again: PairLink?          // a first pairing that got no answer: "Try again" repeats it. In memory only.
     private var wrongCertificate = false  // the remote showed another certificate during the current load
     private var away: Date?               // since when the app is off the screen
     private var reopen = false            // the page stopped while the app was off the screen: open it when it is back
@@ -98,8 +100,12 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         note.numberOfLines = 0
         note.textAlignment = .center
         note.textColor = UIColor(white: 0.92, alpha: 1)
-        // The text follows the size chosen in Settings up to a limit, so that the longest message still fits.
+        // The text follows the size chosen in Settings up to a limit. Where the room is still short (a small phone),
+        // the text gives way and gets smaller: the buttons keep their size.
         note.font = UIFont.systemFont(ofSize: min(UIFont.preferredFont(forTextStyle: .body).pointSize, 22))
+        note.adjustsFontSizeToFitWidth = true
+        note.minimumScaleFactor = 0.6
+        note.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         retry.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
         paste.setTitle("Paste the pairing link", for: .normal)
         paste.addTarget(self, action: #selector(pasteLink), for: .touchUpInside)
@@ -160,7 +166,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         webView?.isHidden = text != nil
     }
 
-    /// Load the remote. Called at start and by a tap, never by the app on its own after a refusal.
+    /// Load the remote. Never called by the app on its own after a refusal.
     private func openRemote() {
         again = nil
         guard let pairing = pairing, let url = Logic.url(pairing, secret: pairing.token) else {
@@ -208,11 +214,11 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         if let link = pending {
             pending = nil
             pairing = Store.load()   // back to the pairing saved before, if there is one
-            if canRetry {
-                again = link         // "Try again" asks the owner address once more
-            } else if pairing != nil {
+            if pairing != nil {
                 text += Self.kept
-                button = Self.openTheRemote
+                button = Self.openTheRemote   // the way back to the remote this phone already has
+            } else if canRetry {
+                again = link                  // "Try again" asks the owner address once more
             }
         }
         _ = newWebView()   // nothing of the remote stays behind the message, and its page stops asking
@@ -237,6 +243,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         case .page:
             // After a long time away the pairing may have ended. The page would then ask the remote every 20 seconds and
             // be refused each time, until the remote locks this phone out. One fresh load finds out with one request.
+            if reopen { reopened = Date() }
             if reopen || Date().timeIntervalSince(since) > 600 {
                 openRemote()
             }
@@ -345,12 +352,12 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
             show(nil)
             return
         }
-        pending = nil            // the owner page arrived, so the cookie is set: only now is the pairing saved
+        // The owner page arrived, so the cookie is set: only now is the pairing saved.
         if !Store.save(link.pairing) {
-            pairing = nil
-            fail("The pairing could not be saved on this phone.", canRetry: false)
+            fail("The pairing could not be saved on this phone.", canRetry: false)   // goes back to the one saved before
             return
         }
+        pending = nil
         openRemote()             // a new web view: from now on only the plain remote is ever loaded
     }
 
@@ -419,7 +426,10 @@ enum Store {
 
     static func save(_ pairing: Pairing) -> Bool {
         guard let data = try? JSONEncoder().encode(pairing) else { return false }
-        clear()
+        // Changed in place, not removed and written again: if this fails, the pairing saved before is still there.
+        let change: [String: Any] = [kSecValueData as String: data]
+        let status = SecItemUpdate(item as CFDictionary, change as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
         var add = item
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
