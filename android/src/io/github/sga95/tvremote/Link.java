@@ -6,7 +6,8 @@ import java.util.regex.Pattern;
 
 /**
  * The pairing link shown on the owner page of the remote:
- * sga95-tvremote://HOST:PORT/ADMIN?t=TOKEN&pin=PIN
+ * sga95-tvremote://HOST:PORT/TICKET?t=TOKEN&pin=PIN
+ * TICKET is a one-time pairing ticket; an older remote puts its owner secret in that place.
  *
  * Plain Java, no Android class, so LinkTest can run it on any computer.
  * A link is accepted only in exactly this shape. Anything else gives null: there is no "nearly right".
@@ -14,7 +15,7 @@ import java.util.regex.Pattern;
 final class Link {
     final String host;   // a home-network IPv4 address written as numbers: no name is ever looked up
     final int port;
-    final String admin;  // the owner secret: used once to pair, never stored
+    final String admin;  // the pairing ticket (or the owner secret of an older remote): used once to pair, never stored
     final String token;  // the secret of the plain remote
     final String pin;    // SHA-256 of the server certificate (DER), 64 lowercase hex characters
 
