@@ -45,10 +45,13 @@ public final class MainActivity extends Activity {
     private static final String PAIR_AGAIN = "The remote did not accept this phone.\n\n"
             + "The pairing lasts 90 days, or the remote got new secrets. Open the owner page of the remote "
             + "in the browser of this phone (reload it if it is already open) and tap \"Open in the app\".";
+    private static final String LINK_REFUSED = "The remote did not accept this pairing link: it may be old or already used.\n\n"
+            + "Reload the owner page of the remote in the browser of this phone and tap \"Open in the app\" again.";
     private static final String BAD_LINK = "This is not a pairing link of the remote. Nothing was changed.";
     private static final String BAD_CERT = "The remote answered with a different certificate than the one it was paired with";
     private static final String BAD_CERT_NEXT = "\n\nIf you made a new certificate on the remote, open its owner page in the browser "
-            + "of this phone and tap \"Open in the app\". If you did not, another device may be answering at that address.";
+            + "of this phone (reload it if it is already open) and tap \"Open in the app\". If you did not, another device may be "
+            + "answering at that address.";
     private static final String UNREACHABLE = "The remote does not answer. Is this phone on the home Wi-Fi, and is the remote running?";
 
     private static final String KEPT = "\n\nThe earlier pairing was kept.";
@@ -94,8 +97,9 @@ public final class MainActivity extends Activity {
     private LinearLayout panel;       // the native message shown instead of the page
     private TextView note;
     private Button retry;
+    private Button saved;             // under "Try again" for a pairing: opens the remote this phone already has
     private Link pairing;             // not null while the owner address is being opened, once
-    private Link again;               // a first pairing that got no answer: "Try again" repeats it. In memory only.
+    private Link again;               // a pairing that got no answer: "Try again" repeats it. In memory only.
     private int screen = MESSAGE;
     private boolean started;          // the app is on screen
     private boolean reopen;           // the page stopped while the app was in the background: open it at the next start
@@ -138,6 +142,15 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         below.topMargin = 48;
         panel.addView(retry, below);
+        saved = new Button(this);
+        saved.setText(OPEN_REMOTE);
+        saved.setOnClickListener(view -> {
+            newWebView();
+            open();                                   // forgets the link that got no answer
+        });
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        under.topMargin = 24;
+        panel.addView(saved, under);
         root.addView(panel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         newWebView();
@@ -168,6 +181,9 @@ public final class MainActivity extends Activity {
             web.destroy();
         }
         web = new WebView(this);
+        // Forget every earlier "this certificate is fine": the WebView keeps them for all its pages, and with one left
+        // from a pairing that failed it would go on to that certificate again without asking the app.
+        web.clearSslPreferences();
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);                 // the page is a script
         s.setDomStorageEnabled(true);                 // the page keeps the chosen layout on the phone
@@ -273,7 +289,6 @@ public final class MainActivity extends Activity {
     private void pair(Link link) {
         again = null;
         newWebView();                                 // whatever the page behind the question still reports is ignored
-        web.clearSslPreferences();                    // forget every earlier "this certificate is fine"
         Remote r = new Remote(link.host, link.port, link.token, link.pin, link.admin);
         remote = r;                                   // in memory only until the remote has answered
         pairing = link;
@@ -321,6 +336,7 @@ public final class MainActivity extends Activity {
         note.setText(text == null ? "" : text);
         retry.setText(button == null ? "" : button);
         retry.setVisibility(button == null ? View.GONE : View.VISIBLE);
+        saved.setVisibility(text != null && again != null && remote != null ? View.VISIBLE : View.GONE);
         panel.setVisibility(text == null ? View.GONE : View.VISIBLE);
         web.setVisibility(text == null ? View.VISIBLE : View.INVISIBLE);
     }
@@ -337,11 +353,14 @@ public final class MainActivity extends Activity {
         if (link != null) {
             pairing = null;
             remote = load();                          // back to the pairing saved before, if there is one
-            if (remote != null) {
-                text += KEPT;
-                button = OPEN_REMOTE;                 // the way back to the remote this phone already has
-            } else if (canRetry) {
+            if (canRetry) {
                 again = link;                         // "Try again" asks the owner address once more
+            }
+            if (remote != null) {
+                text += KEPT;                         // with "Try again" a second button opens it, see show()
+                if (!canRetry) {
+                    button = OPEN_REMOTE;             // nothing to repeat: the one button opens the remote this phone has
+                }
             }
         }
         web.stopLoading();
@@ -444,7 +463,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             if (request.isForMainFrame() || (response.getStatusCode() == 404 && (r.path + "/link").equals(u.getPath()))) {
-                fail(PAIR_AGAIN, false);
+                fail(pairing != null ? LINK_REFUSED : PAIR_AGAIN, false);
             }
         }
 

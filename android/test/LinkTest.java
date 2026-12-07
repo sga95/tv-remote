@@ -52,8 +52,23 @@ final class LinkTest {
         // On the computer that runs this check \d is ASCII only, so the two lines above pass with \d as well. On Android
         // \d takes every script. The pattern is read once more the way Android reads it, and must still refuse them.
         Pattern asAndroid = Pattern.compile(Link.SHAPE_TEXT, Pattern.UNICODE_CHARACTER_CLASS);
-        if (!asAndroid.matcher(good).matches() || asAndroid.matcher(otherDigits).matches()) {
-            throw new AssertionError("the pattern takes digits of another script on Android");
+        if (!asAndroid.matcher(good).matches()) {
+            throw new AssertionError("the pattern read the Android way refuses a good link");
+        }
+        String[] others = {
+            good.replace("192.168.1.20", "\u0661\u0669\u0662.168.1.20"),
+            good.replace("192.168.1.20", "192.\u0661\u0666\u0668.1.20"),
+            good.replace("192.168.1.20", "192.168.\u0661.20"),
+            otherDigits,
+            good.replace(":8765", ":\u0668\u0667\u0666\u0665"),
+            good.replace(P, "\u0660" + P.substring(1)),
+            good.replace(A, "\u00e9" + A.substring(1)),
+            good.replace(T, "\u00e9" + T.substring(1)),
+        };
+        for (String other : others) {
+            if (asAndroid.matcher(other).matches()) {
+                throw new AssertionError("the pattern takes characters of another script on Android");
+            }
         }
         String longest = "sga95-tvremote://192.168.100.200:65535/" + "A".repeat(128) + "?t=" + "T".repeat(128) + "&pin=" + P;
         if (longest.length() != 367 || Link.parse(longest) == null) {
