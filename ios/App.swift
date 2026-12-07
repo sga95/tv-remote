@@ -89,7 +89,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private var webView: WKWebView?
     private var screen = Screen.message
     private var pairing: Pairing? = Store.load()
-    private var pending: PairLink?        // not nil while the owner address is being opened, once
+    private var pending: PairLink?        // not nil while the pairing address is being opened, once
     private var again: PairLink?          // a pairing that got no answer: "Try again" repeats it. In memory only.
     private var wrongCertificate = false  // the remote showed another certificate during the current load
     private var away: Date?               // since when the app is off the screen
@@ -135,7 +135,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
 
     // MARK: the web view
 
-    /// A fresh web view. The old one is thrown away, so nothing of an earlier page (or of the owner address) stays in memory.
+    /// A fresh web view. The old one is thrown away, so nothing of an earlier page (or of the pairing address) stays in memory.
     private func newWebView() -> WKWebView {
         webView?.navigationDelegate = nil
         webView?.uiDelegate = nil
@@ -225,7 +225,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         if let link = pending {
             pending = nil
             pairing = Store.load()   // back to the pairing saved before, if there is one
-            if canRetry { again = link }      // "Try again" asks the owner address once more
+            if canRetry { again = link }      // "Try again" asks the pairing address once more
             if pairing != nil {
                 text += Self.kept             // with "Try again" a second button opens it, see show()
                 if !canRetry { button = Self.openTheRemote }   // nothing to repeat: the one button opens the remote this phone has
@@ -297,15 +297,15 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         offer(text)
     }
 
-    /// Open the owner address, once. The pairing saved before stays as it is until the remote has answered.
+    /// Open the pairing address, once. The pairing saved before stays as it is until the remote has answered.
     private func pair(_ link: PairLink) {
-        guard let ownerAddress = Logic.url(link.pairing, secret: link.admin) else { return }
+        guard let pairingAddress = Logic.url(link.pairing, secret: link.admin) else { return }
         again = nil
         pairing = link.pairing   // in memory only until the remote has answered
         pending = link
-        // The owner address is never written anywhere: the remote answers it with the pairing cookie.
-        // Its page stays hidden: the owner page is never shown in the app.
-        start(ownerAddress, "Pairing...")
+        // The pairing address is never written anywhere: the remote answers it with the pairing cookie.
+        // Its page stays hidden: the answer to a pairing is never shown in the app.
+        start(pairingAddress, "Pairing...")
     }
 
     // MARK: WKNavigationDelegate
@@ -362,7 +362,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
             show(nil)
             return
         }
-        // The owner page arrived, so the cookie is set: only now is the pairing saved.
+        // The pairing answer arrived, so the cookie is set: only now is the pairing saved.
         if !Store.save(link.pairing) {
             fail("The pairing could not be saved on this phone.", canRetry: false)   // goes back to the one saved before
             return

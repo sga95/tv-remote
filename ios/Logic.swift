@@ -4,7 +4,7 @@
 import CryptoKit
 import Foundation
 
-/// What the app keeps about the remote. The owner secret is not in here: it is used once and never stored.
+/// What the app keeps about the remote. The pairing ticket of the link is not in here: it is used once and never stored.
 struct Pairing: Codable, Equatable {
     let host: String   // a home-network IPv4 address written as numbers: no name is ever looked up
     let port: Int
@@ -14,7 +14,7 @@ struct Pairing: Codable, Equatable {
 
 struct PairLink: Equatable {
     let pairing: Pairing
-    let admin: String  // the owner secret
+    let admin: String  // the one-time pairing ticket, or the owner secret of an older remote
 }
 
 enum Logic {
@@ -22,7 +22,7 @@ enum Logic {
         "^sga95-tvremote://([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3}):([0-9]{1,5})"
         + "/([A-Za-z0-9_-]{8,128})\\?t=([A-Za-z0-9_-]{8,128})&pin=([0-9a-f]{64})$")
 
-    /// The pairing link shown on the owner page: sga95-tvremote://HOST:PORT/ADMIN?t=TOKEN&pin=PIN
+    /// The pairing link shown on the owner page: sga95-tvremote://HOST:PORT/TICKET?t=TOKEN&pin=PIN
     /// Accepted only in exactly this shape. Anything else gives nil: there is no "nearly right".
     static func parse(_ text: String) -> PairLink? {
         let whole = NSRange(location: 0, length: (text as NSString).length)

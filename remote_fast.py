@@ -20,7 +20,8 @@ The file reads top to bottom in this order:
 Safety rules this file keeps (each one is checked by test_remote_fast.py where it can be):
 - It listens on the computer's home-network address only, and serves home-network clients only.
 - It is closed by default: no TV address, no certificate or no paired phone means no remote.
-- Every request needs a secret in its address. Secrets are compared in constant time and never logged.
+- Every request needs a secret in its address, or the one-time pairing ticket made for its sender.
+  Secrets are compared in constant time and never logged.
 - Whatever the phone sends is only ever used to look a command up in the fixed lists of section 2.
   Nothing typed or sent by a visitor becomes part of a command.
 - adb is started with a list of arguments, never through a shell on this computer.
@@ -304,7 +305,8 @@ def _h(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-# Pairing: the owner address gives the phone a random cookie (256 bits, it carries no data).
+# Pairing: the owner address, or the one-time ticket of the app link, gives the phone a random cookie
+# (256 bits, it carries no data).
 # The server keeps only the SHA-256 hash of each cookie in device.txt (one per line, newest 10), never the cookie.
 # So a leaked TOKEN alone is useless, and a stolen device.txt cannot be turned back into a cookie.
 _devfile = os.path.join(_dir, "device.txt")
@@ -319,6 +321,15 @@ def save_devs():
 
 if DEVS:
     save_devs()  # writes back the hashed form, in case the line above converted an old file
+
+
+def new_device():
+    """Pair one more phone. Returns its new cookie; only the hash is kept, with the newest 10."""
+    cookie = secrets.token_urlsafe(32)
+    DEVS.append(_h(cookie))
+    del DEVS[:-10]  # keep the newest 10 phones
+    save_devs()
+    return cookie
 
 
 def cookie_ok(headers):
@@ -337,7 +348,9 @@ def cookie_ok(headers):
 FAILS = {}  # client address -> (wrong secrets in a row, time the count or the lockout ends)
 
 # The phone apps (android/ and ios/) are paired by one link on the owner page. It carries what the app needs to
-# find this server and to recognise it: the address, both secrets and the fingerprint of the certificate.
+# find this server and to recognise it: the address, a pairing ticket, the secret of the plain remote and the
+# fingerprint of the certificate. The owner secret is never in the link: a phone may keep a tapped link in its own
+# records, so what the link holds must be worth nothing a moment later.
 # The release this copy came from: make_package.py writes version.txt into the download. A copy taken straight from
 # the repository has no such file and shows no version. Anything that does not look like a version is ignored.
 try:
@@ -357,13 +370,41 @@ def cert_pin(pem):
     return hashlib.sha256(ssl.PEM_cert_to_DER_cert(first)).hexdigest()
 
 
-def app_link(address):
+TICKETS = {}  # client address -> (pairing ticket, time it ends): memory only, gone at the next start
+TICKET_LOCK = threading.Lock()  # every request has its own thread: a ticket is made, and taken, under this lock
+
+
+def new_ticket(ip):
+    """A fresh pairing ticket for the address the owner page is sent to: good for one pairing, from that address,
+    within 10 minutes. It replaces the ticket that address had before."""
+    now = time.time()
+    ticket = secrets.token_urlsafe(16)
+    with TICKET_LOCK:
+        for old, (_, end) in list(TICKETS.items()):
+            if end <= now:
+                del TICKETS[old]
+        TICKETS[ip] = (ticket, now + 600)
+    return ticket
+
+
+def take_ticket(ip, ticket, end):
+    """Use a ticket up. True once, and only while it is still the one this address holds: a new owner page
+    sent in the same instant keeps its own, new ticket."""
+    with TICKET_LOCK:
+        if TICKETS.get(ip) != (ticket, end):
+            return False
+        del TICKETS[ip]
+        return True
+
+
+def app_link(address, ticket):
     """The pairing link for the apps. `address` is the (address, port) this server listens on, never what a visitor sent."""
-    return f"sga95-tvremote://{address[0]}:{address[1]}/{ADMIN}?t={TOKEN}&pin={PIN}" if PIN else ""
+    return f"sga95-tvremote://{address[0]}:{address[1]}/{ticket}?t={TOKEN}&pin={PIN}" if PIN else ""
 
 # ============================================================ 4. Talking to the TV
 # Health counters for the owner panel: memory only, never written to disk, no history of keys.
-ST = {"start": time.time(), "taps": 0, "restarts": 0, "ms_sum": 0.0, "ms_max": 0.0, "bad": 0, "locks": 0, "last_bad": ""}
+ST = {"start": time.time(), "taps": 0, "restarts": 0, "ms_sum": 0.0, "ms_max": 0.0, "bad": 0, "locks": 0, "last_bad": "",
+      "paired": 0, "last_pair": ""}
 _sh, _lock = None, threading.Lock()  # the one long-lived `adb shell`, and a lock so two taps never write into it at once
 
 
@@ -706,6 +747,7 @@ def stats():
             "uptime": f"{uptime // 3600}h {uptime % 3600 // 60}m", "taps": ST["taps"],
             "write time avg/max": f"{ST['ms_sum'] / taps:.1f} / {ST['ms_max']:.1f} ms", "shell restarts": ST["restarts"],
             "wrong tokens": ST["bad"], "lockouts": ST["locks"], "last wrong token": ST["last_bad"] or "never",
+            "app pairings by ticket": ST["paired"], "last app pairing": ST["last_pair"] or "never",
             "locked now": sum(1 for count, until in FAILS.values() if count >= 5 and until > time.time()),
             "traffic watch": traffic,
             "live records": "\n  " + "\n  ".join(" ".join(e) for e in list(EV)[:8]) if EV else "none"}
@@ -1377,9 +1419,10 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def allowed(self, path):
+    def allowed(self, path, may_pair=False):
         """The gate every request passes. Returns the part of the address after the secret, or None (= answer 404).
-        Also sets self.admin. A refusal looks the same whatever the reason, so it reveals nothing."""
+        Also sets self.admin and self.ticket. A refusal looks the same whatever the reason, so it reveals nothing."""
+        self.ticket = False
         ip = self.client_address[0]
         if not ipaddress.ip_address(ip).is_private:  # home-network addresses only
             ev("INBOUND from non-LAN address", ip)
@@ -1393,9 +1436,21 @@ class H(BaseHTTPRequestHandler):
         # Both comparisons always run, each in constant time: the answer time does not tell which secret was closer.
         user = hmac.compare_digest(secret.encode(), TOKEN.encode())
         admin = hmac.compare_digest(secret.encode(), ADMIN.encode())
+        ticket, end = TICKETS.get(ip, ("", 0))
+        by_ticket = hmac.compare_digest(secret.encode(), ticket.encode()) and ticket != "" and time.time() < end
         if count >= 5 and not admin:
             ev("request while locked out", ip)  # 5 wrong secrets = locked for 5 minutes; the owner secret still gets in
             return None
+        # The app pairing: the ticket this very address was given, once, and only as a GET of the bare address.
+        if by_ticket and may_pair and rest == "" and take_ticket(ip, ticket, end):
+            self.admin, self.ticket = False, True
+            FAILS.pop(ip, None)
+            # Counted and recorded for the owner panel, so a pairing the owner did not make stands out.
+            # The count stays when later records push this one out of the list.
+            ST["paired"] += 1
+            ST["last_pair"] = time.strftime("%H:%M:%S ") + ip
+            ev("app paired with a ticket", ip)
+            return rest
         if admin or (user and cookie_ok(self.headers)):  # the plain remote also needs a paired phone
             self.admin = admin
             FAILS.pop(ip, None)
@@ -1413,15 +1468,14 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         """GET only reads: the page, the volume level, the owner's status numbers."""
-        rest = self.allowed(self.path)
-        if rest == "":
+        rest = self.allowed(self.path, may_pair=True)
+        if rest == "" and self.ticket:  # the app, pairing: it gets the cookie and nothing to read, then loads the plain remote
+            self.reply(200, b"<!doctype html><title>Paired</title>", cookie="" if cookie_ok(self.headers) else new_device())
+        elif rest == "":
             cookie = ""
             if self.admin and not cookie_ok(self.headers):  # the owner address on a new phone: pair it
-                cookie = secrets.token_urlsafe(32)
-                DEVS.append(_h(cookie))
-                del DEVS[:-10]  # keep the newest 10 phones
-                save_devs()
-            link = app_link(self.server.server_address) if self.admin else ""
+                cookie = new_device()
+            link = app_link(self.server.server_address, new_ticket(self.client_address[0])) if self.admin and PIN else ""
             self.reply(200, page(ADMIN if self.admin else TOKEN, self.admin, link).encode("utf-8"), cookie=cookie)
         elif rest == "vol":
             self.reply(200, json.dumps(vol_get()).encode(), "application/json")

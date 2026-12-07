@@ -31,7 +31,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- The pairing link shown on the owner page: sga95-tvremote://<host>:<port>/<ADMIN>?t=<TOKEN>&pin=<PIN> -->
+            <!-- The pairing link shown on the owner page: sga95-tvremote://<host>:<port>/<TICKET>?t=<TOKEN>&pin=<PIN>
+                 (a one-time pairing ticket; an older remote puts its owner secret in that place) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

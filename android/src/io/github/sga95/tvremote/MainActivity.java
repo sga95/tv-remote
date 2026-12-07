@@ -73,7 +73,7 @@ public final class MainActivity extends Activity {
         final int port;
         final String token;
         final byte[] pin;   // SHA-256 of the server certificate in DER form
-        final String path;  // "/" and the one secret the WebView may ask for: the owner's while pairing, the token afterwards
+        final String path;  // "/" and the one secret the WebView may ask for: the pairing ticket while pairing, the token afterwards
 
         Remote(String host, int port, String token, String pinHex, String secret) {
             this.host = host;
@@ -98,7 +98,7 @@ public final class MainActivity extends Activity {
     private TextView note;
     private Button retry;
     private Button saved;             // under "Try again" for a pairing: opens the remote this phone already has
-    private Link pairing;             // not null while the owner address is being opened, once
+    private Link pairing;             // not null while the pairing address is being opened, once
     private Link again;               // a pairing that got no answer: "Try again" repeats it. In memory only.
     private int screen = MESSAGE;
     private boolean started;          // the app is on screen
@@ -285,14 +285,14 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Open the owner address, once. The pairing saved before stays as it is until the remote has answered. */
+    /** Open the pairing address, once. The pairing saved before stays as it is until the remote has answered. */
     private void pair(Link link) {
         again = null;
         newWebView();                                 // whatever the page behind the question still reports is ignored
         Remote r = new Remote(link.host, link.port, link.token, link.pin, link.admin);
         remote = r;                                   // in memory only until the remote has answered
         pairing = link;
-        // The owner address is never written anywhere: the remote answers it with the pairing cookie.
+        // The pairing address is never written anywhere: the remote answers it with the pairing cookie.
         start(r.origin() + r.path, "Pairing...");
     }
 
@@ -354,7 +354,7 @@ public final class MainActivity extends Activity {
             pairing = null;
             remote = load();                          // back to the pairing saved before, if there is one
             if (canRetry) {
-                again = link;                         // "Try again" asks the owner address once more
+                again = link;                         // "Try again" asks the pairing address once more
             }
             if (remote != null) {
                 text += KEPT;                         // with "Try again" a second button opens it, see show()
@@ -489,7 +489,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             Link link = pairing;
-            if (link != null) {                   // the owner page arrived, so the cookie is set: only now is the pairing saved
+            if (link != null) {                   // the pairing answer arrived, so the cookie is set: only now is the pairing saved
                 pairing = null;
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("host", link.host).putInt("port", link.port)
                         .putString("token", link.token).putString("pin", link.pin).apply();
@@ -498,7 +498,7 @@ public final class MainActivity extends Activity {
                 open();                           // from now on only the plain remote is ever loaded
             } else {
                 root.removeCallbacks(tooLong);
-                view.clearHistory();              // once the remote is shown, the owner address is not in the back list
+                view.clearHistory();              // once the remote is shown, the pairing address is not in the back list
                 screen = PAGE;
                 show(null, null);
             }
