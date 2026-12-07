@@ -479,21 +479,23 @@ What the app does and does not do:
 
 ### Android (10 or later)
 
-**Do:** build the APK (`bash android/build.sh` on Linux, or the "Android app" workflow), copy it to the computer that has adb, connect the phone with USB debugging on, and run `adb install tv-remote.apk`. Then open the owner page in the phone's browser and tap **Open in the app**.
+**Do:** build the APK (`bash android/build.sh` on Linux, or the "Android app" workflow), copy it to the computer that has adb, connect the phone with USB debugging on, and run `adb install` with the file (`tv-remote.apk` from the script, `tv-remote-android-<version>.apk` from the workflow). Then open the owner page in the phone's browser and tap **Open in the app**. Test builds are signed with a one-time key (unless the repository holds its own key, see the workflow file): Android refuses a newer build over an older one, so run `adb uninstall io.github.sga95.tvremote` first and pair again.
 
 **You should see:** "Pair with this remote?" with the address of your remote, then the remote itself.
 
-**If not:** the app shows "Connecting..." for 15 seconds at most. "The remote does not answer" shows a number in brackets: note it, then tap **Try again**. "The remote did not accept this phone": pair again from the owner page; the app never retries by itself, because five refusals lock the phone out for five minutes.
+**If not:** the app shows "Connecting..." for 15 seconds at most. "The remote does not answer" shows a number in brackets: note it, then tap **Try again**. "The remote did not accept this phone" or "did not accept this pairing link": reload the owner page and tap **Open in the app** again; the app never retries by itself, because five refusals lock the phone out for five minutes.
 
 ### iPhone (iOS 15 or later), with SideStore
 
 Apple allows an app outside the App Store only when it is signed with an Apple account. [SideStore](https://sidestore.io) (AGPL-3.0, community project, not affiliated) does that on the phone with a free Apple account. **This needs an Apple ID**: the remote's "no account" promise holds for the remote and inside the app, not for Apple's signing. With a free account the app must be refreshed in SideStore every 7 days, at most 3 such apps can be active (SideStore itself counts as one), and Apple allows 10 new app identifiers per 7 days.
 
-**Do:** install SideStore by its own guide. Get `TVRemote-<version>-unsigned.ipa` (the "iPhone app" workflow builds it), check its SHA-256, open it in SideStore. Then open the owner page in the phone's browser and tap **Open in the app**. If the browser does not open the app (some browsers do not open app links): press and hold the link, copy it, open the app and tap **Paste the pairing link** (the app empties the clipboard once it has read the link). The first time, the iPhone may ask whether the app may find devices on your local network: allow it. If the pairing got no answer while that question was open, tap **Try again**.
+**Do:** install SideStore by its own guide. Get `TVRemote-<version>-unsigned.ipa` (the "iPhone app" workflow builds it), check its SHA-256, open it in SideStore. If it is the first app of this kind on the phone, trust your Apple ID under Settings, General, VPN & Device Management and switch on Developer Mode under Settings, Privacy & Security (the phone restarts). Then open the owner page in the phone's browser and tap **Open in the app**. If the browser does not open the app (some browsers do not open app links): press and hold the link, copy it, open the app and tap **Paste the pairing link** (the app empties the clipboard once it has read the link). The first time, the iPhone may ask whether the app may find devices on your local network: allow it. If the pairing got no answer while that question was open, tap **Try again**.
 
 **You should see:** "Pair with this remote?" with the address of your remote, then perhaps a question from iOS about devices on the local network (allow it; if no question comes, that is fine too), then the remote.
 
-**If not:** the message on screen ends with a name and a number in brackets, for example `(NSURLErrorDomain -1009)`: note it. Local network refused: Settings, Privacy and Security, Local Network, switch the app on. If the app is not in that list, the iPhone never asked and this is not the cause.
+**If not:** the message on screen ends with a name and a number in brackets, for example `(NSURLErrorDomain -1009)`: note it. Local network refused: Settings, Privacy and Security, Local Network, switch the app on. If the app is not in that list, the iPhone never asked and this is not the cause. "The remote did not accept this pairing link": reload the owner page and tap **Open in the app** again.
+
+**Other signing tools** (read in the source of SideStore 0.6.4 and of iloader on 2026-12-07, not tried on a phone). SideStore refreshes only the apps it installed itself: an app put on the phone by another tool stops opening after 7 days until that tool installs it again. The saved pairing (address, plain secret, certificate hash; not the pairing cookie) lies in the Keychain group the signing tool gives the app. After changing the tool the app does not find it and must be paired once more. A tool that signs every app with one shared group (iloader does) lets the other apps it signed with the same Apple ID read that saved pairing.
 
 ## Optional: the Free My TV home screen
 

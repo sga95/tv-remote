@@ -59,6 +59,8 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private static let pairAgain = "The remote did not accept this phone.\n\n"
         + "The pairing lasts 90 days, or the remote got new secrets. Open the owner page of the remote "
         + "in the browser of this phone (reload it if it is already open) and tap \"Open in the app\"."
+    private static let linkRefused = "The remote did not accept this pairing link: it may be old or already used.\n\n"
+        + "Reload the owner page of the remote in the browser of this phone and tap \"Open in the app\" again."
     private static let badLink = "This is not a pairing link of the remote. Nothing was changed."
     private static let badCertificate = "The remote answered with a different certificate than the one it was paired with, "
         + "so nothing was sent to it.\n\nIf you made a new certificate on the remote, open its owner page in the browser "
@@ -346,7 +348,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         if navigationResponse.isForMainFrame,
            let answer = navigationResponse.response as? HTTPURLResponse, answer.statusCode != 200 {
             decisionHandler(.cancel)
-            fail(Self.pairAgain, canRetry: false)
+            fail(pending != nil ? Self.linkRefused : Self.pairAgain, canRetry: false)
             return
         }
         decisionHandler(.allow)

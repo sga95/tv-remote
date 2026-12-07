@@ -45,6 +45,8 @@ public final class MainActivity extends Activity {
     private static final String PAIR_AGAIN = "The remote did not accept this phone.\n\n"
             + "The pairing lasts 90 days, or the remote got new secrets. Open the owner page of the remote "
             + "in the browser of this phone (reload it if it is already open) and tap \"Open in the app\".";
+    private static final String LINK_REFUSED = "The remote did not accept this pairing link: it may be old or already used.\n\n"
+            + "Reload the owner page of the remote in the browser of this phone and tap \"Open in the app\" again.";
     private static final String BAD_LINK = "This is not a pairing link of the remote. Nothing was changed.";
     private static final String BAD_CERT = "The remote answered with a different certificate than the one it was paired with";
     private static final String BAD_CERT_NEXT = "\n\nIf you made a new certificate on the remote, open its owner page in the browser "
@@ -461,7 +463,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             if (request.isForMainFrame() || (response.getStatusCode() == 404 && (r.path + "/link").equals(u.getPath()))) {
-                fail(PAIR_AGAIN, false);
+                fail(pairing != null ? LINK_REFUSED : PAIR_AGAIN, false);
             }
         }
 
