@@ -62,7 +62,8 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private static let badLink = "This is not a pairing link of the remote. Nothing was changed."
     private static let badCertificate = "The remote answered with a different certificate than the one it was paired with, "
         + "so nothing was sent to it.\n\nIf you made a new certificate on the remote, open its owner page in the browser "
-        + "of this phone and tap \"Open in the app\". If you did not, another device may be answering at that address."
+        + "of this phone (reload it if it is already open) and tap \"Open in the app\". If you did not, another device "
+        + "may be answering at that address."
     private static let unreachable = "The remote does not answer. Is this phone on the home Wi-Fi, and is the remote running?\n\n"
         + "If the iPhone asked whether this app may find devices on your local network, allow it "
         + "(Settings, Privacy & Security, Local Network), then try again."
@@ -80,13 +81,14 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private let pageColor = UIColor(red: 10 / 255, green: 10 / 255, blue: 15 / 255, alpha: 1)   // the page's own background
     private let note = UILabel()
     private let retry = UIButton(type: .system)
+    private let saved = UIButton(type: .system)   // under "Try again" for a pairing: opens the remote this phone already has
     private let paste = UIButton(type: .system)
     private let panel = UIStackView()
     private var webView: WKWebView?
     private var screen = Screen.message
     private var pairing: Pairing? = Store.load()
     private var pending: PairLink?        // not nil while the owner address is being opened, once
-    private var again: PairLink?          // a first pairing that got no answer: "Try again" repeats it. In memory only.
+    private var again: PairLink?          // a pairing that got no answer: "Try again" repeats it. In memory only.
     private var wrongCertificate = false  // the remote showed another certificate during the current load
     private var away: Date?               // since when the app is off the screen
     private var reopen = false            // the page stopped while the app was off the screen: open it when it is back
@@ -100,13 +102,14 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         note.numberOfLines = 0
         note.textAlignment = .center
         note.textColor = UIColor(white: 0.92, alpha: 1)
-        // The text follows the size chosen in Settings up to a limit. Where the room is still short (a small phone),
-        // the text gives way and gets smaller: the buttons keep their size.
-        note.font = UIFont.systemFont(ofSize: min(UIFont.preferredFont(forTextStyle: .body).pointSize, 22))
-        note.adjustsFontSizeToFitWidth = true
-        note.minimumScaleFactor = 0.6
+        // The text follows the size chosen in Settings up to a limit, a lower one on a short screen. Where the room is
+        // still short the text gives way (it is cut at the end): the buttons keep their size.
+        let limit: CGFloat = view.bounds.height < 600 ? 17 : 22
+        note.font = UIFont.systemFont(ofSize: min(UIFont.preferredFont(forTextStyle: .body).pointSize, limit))
         note.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         retry.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
+        saved.setTitle(Self.openTheRemote, for: .normal)
+        saved.addTarget(self, action: #selector(savedTapped), for: .touchUpInside)
         paste.setTitle("Paste the pairing link", for: .normal)
         paste.addTarget(self, action: #selector(pasteLink), for: .touchUpInside)
         panel.axis = .vertical
@@ -115,6 +118,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         panel.translatesAutoresizingMaskIntoConstraints = false
         panel.addArrangedSubview(note)
         panel.addArrangedSubview(retry)
+        panel.addArrangedSubview(saved)
         panel.addArrangedSubview(paste)
         view.addSubview(panel)
         NSLayoutConstraint.activate([
@@ -162,6 +166,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         panel.isHidden = text == nil
         retry.setTitle(button, for: .normal)
         retry.isHidden = button == nil
+        saved.isHidden = text == nil || again == nil || pairing == nil
         paste.isHidden = text == nil || screen == .waiting
         webView?.isHidden = text != nil
     }
@@ -196,6 +201,10 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         fail(Self.unreachable + "\n\n(no answer in \(Self.wait) s)", canRetry: true)
     }
 
+    @objc private func savedTapped() {
+        openRemote()   // forgets the link that got no answer
+    }
+
     @objc private func retryTapped() {
         if let link = again {
             pair(link)
@@ -214,11 +223,10 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         if let link = pending {
             pending = nil
             pairing = Store.load()   // back to the pairing saved before, if there is one
+            if canRetry { again = link }      // "Try again" asks the owner address once more
             if pairing != nil {
-                text += Self.kept
-                button = Self.openTheRemote   // the way back to the remote this phone already has
-            } else if canRetry {
-                again = link                  // "Try again" asks the owner address once more
+                text += Self.kept             // with "Try again" a second button opens it, see show()
+                if !canRetry { button = Self.openTheRemote }   // nothing to repeat: the one button opens the remote this phone has
             }
         }
         _ = newWebView()   // nothing of the remote stays behind the message, and its page stops asking
@@ -358,6 +366,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
             return
         }
         pending = nil
+        UserDefaults.standard.set(true, forKey: "installed")   // a pairing saved by this install is never taken for an old one
         openRemote()             // a new web view: from now on only the plain remote is ever loaded
     }
 
