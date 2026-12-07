@@ -20,7 +20,8 @@ The file reads top to bottom in this order:
 Safety rules this file keeps (each one is checked by test_remote_fast.py where it can be):
 - It listens on the computer's home-network address only, and serves home-network clients only.
 - It is closed by default: no TV address, no certificate or no paired phone means no remote.
-- Every request needs a secret in its address. Secrets are compared in constant time and never logged.
+- Every request needs a secret in its address, or the one-time pairing ticket made for its sender.
+  Secrets are compared in constant time and never logged.
 - Whatever the phone sends is only ever used to look a command up in the fixed lists of section 2.
   Nothing typed or sent by a visitor becomes part of a command.
 - adb is started with a list of arguments, never through a shell on this computer.
@@ -304,7 +305,8 @@ def _h(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-# Pairing: the owner address gives the phone a random cookie (256 bits, it carries no data).
+# Pairing: the owner address, or the one-time ticket of the app link, gives the phone a random cookie
+# (256 bits, it carries no data).
 # The server keeps only the SHA-256 hash of each cookie in device.txt (one per line, newest 10), never the cookie.
 # So a leaked TOKEN alone is useless, and a stolen device.txt cannot be turned back into a cookie.
 _devfile = os.path.join(_dir, "device.txt")
@@ -401,7 +403,8 @@ def app_link(address, ticket):
 
 # ============================================================ 4. Talking to the TV
 # Health counters for the owner panel: memory only, never written to disk, no history of keys.
-ST = {"start": time.time(), "taps": 0, "restarts": 0, "ms_sum": 0.0, "ms_max": 0.0, "bad": 0, "locks": 0, "last_bad": ""}
+ST = {"start": time.time(), "taps": 0, "restarts": 0, "ms_sum": 0.0, "ms_max": 0.0, "bad": 0, "locks": 0, "last_bad": "",
+      "paired": 0, "last_pair": ""}
 _sh, _lock = None, threading.Lock()  # the one long-lived `adb shell`, and a lock so two taps never write into it at once
 
 
@@ -744,6 +747,7 @@ def stats():
             "uptime": f"{uptime // 3600}h {uptime % 3600 // 60}m", "taps": ST["taps"],
             "write time avg/max": f"{ST['ms_sum'] / taps:.1f} / {ST['ms_max']:.1f} ms", "shell restarts": ST["restarts"],
             "wrong tokens": ST["bad"], "lockouts": ST["locks"], "last wrong token": ST["last_bad"] or "never",
+            "app pairings by ticket": ST["paired"], "last app pairing": ST["last_pair"] or "never",
             "locked now": sum(1 for count, until in FAILS.values() if count >= 5 and until > time.time()),
             "traffic watch": traffic,
             "live records": "\n  " + "\n  ".join(" ".join(e) for e in list(EV)[:8]) if EV else "none"}
@@ -1441,7 +1445,11 @@ class H(BaseHTTPRequestHandler):
         if by_ticket and may_pair and rest == "" and take_ticket(ip, ticket, end):
             self.admin, self.ticket = False, True
             FAILS.pop(ip, None)
-            ev("app paired with a ticket", ip)  # shown on the owner panel: a pairing the owner did not make stands out
+            # Counted and recorded for the owner panel, so a pairing the owner did not make stands out.
+            # The count stays when later records push this one out of the list.
+            ST["paired"] += 1
+            ST["last_pair"] = time.strftime("%H:%M:%S ") + ip
+            ev("app paired with a ticket", ip)
             return rest
         if admin or (user and cookie_ok(self.headers)):  # the plain remote also needs a paired phone
             self.admin = admin

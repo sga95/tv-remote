@@ -165,12 +165,12 @@ cd ~/tv-remote && for f in token.txt admin.txt key.pem; do [ -s $f ] && echo "OK
 
 Expect: three `OK` lines. Never `cat` these files in an agent session.
 
-In the code: section 3, Secrets and pairing. `TOKEN` (plain link) and `ADMIN` (owner link) are the first part of the address. `allowed()` compares both with `hmac.compare_digest` (constant time), always lets the owner secret through, lets the plain secret through only with a paired phone's cookie, and counts wrong secrets: five within five minutes lock that address for five minutes.
+In the code: section 3, Secrets and pairing. `TOKEN` (plain link) and `ADMIN` (owner link) are the first part of the address. `allowed()` compares both with `hmac.compare_digest` (constant time), always lets the owner secret through, lets the plain secret through only with a paired phone's cookie, and counts wrong secrets: five within five minutes lock that address for five minutes. A third first part is accepted once, by GET only: the pairing ticket of the app link, made for the address that loaded the owner page (`new_ticket`, `take_ticket`).
 
 Read it:
 
 ```sh
-sed -n '/^# =* 3. Secrets/,/^FAILS/p;/    def allowed/,/    def do_GET/p' ~/tv-remote/remote_fast.py
+sed -n '/^# =* 3. Secrets/,/^def app_link/p;/    def allowed/,/    def do_GET/p' ~/tv-remote/remote_fast.py
 ```
 
 ## Part D. Run it

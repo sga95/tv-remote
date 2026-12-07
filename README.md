@@ -14,7 +14,7 @@ One small Python file. Nothing leaves your home network.
 <table>
 <tr>
 <td width="33%" valign="top"><b>Local by design</b><br>The phone talks to your computer, the computer talks to the TV. No service in between, nothing to sign up for, nothing recorded about what you watch.</td>
-<td width="33%" valign="top"><b>Closed by default</b><br>No TV address, no certificate or no paired phone means no remote. Every request needs a secret and an encrypted connection.</td>
+<td width="33%" valign="top"><b>Closed by default</b><br>No TV address, no certificate or no paired phone means no remote. Every request needs a secret (or, to pair the app once, a ticket from the owner page) and an encrypted connection.</td>
 <td width="33%" valign="top"><b>Checked, not promised</b><br>Each claim on this page names the test behind it. Where there is no test, it says "not tested".</td>
 </tr>
 </table>
@@ -96,7 +96,7 @@ One phone page, six parts to know. Each one comes in three layers: the short ver
 <p align="center"><img src="docs/parts/status.png" alt="The status panel: lines of text such as TV adb port reachable, taps 0, wrong tokens 0, lockouts 0" width="300"></p>
 
 - **In short.** Is the TV reachable? How many taps? Any wrong tries? Is the traffic clean?
-- **Under the hood.** Taps, speed, wrong-secret attempts, lockouts and suspicious events are counted live, next to the remote.
+- **Under the hood.** Taps, speed, wrong-secret attempts, lockouts, app pairings and suspicious events are counted live, next to the remote.
 - **Did you know.** The counters live in memory only. Close the program and they are gone. Nothing about what is watched is recorded.
 
 ## Which TVs
@@ -141,7 +141,7 @@ Every layout also has, unless it hides them on purpose:
 - **Privacy panel** (in the settings, under Layout): what the TV itself reports about cameras and microphones, whether a camera and a microphone are found, two switches that block them for every app, and one button that revokes the microphone and camera permission from every app. Details below.
 - **Security panel** (in the settings, under Privacy): a read-only check of the TV's settings, the network ports it listens on, a switch for the Cast receiver, a switch that asks apps to limit ad personalisation and a switch that turns off six unused system services and a switch for the expiry of accepted adb keys. Details below.
 - **Optimize TV** (in the settings, under Security): free memory, free storage, time since the TV started and the age of its last security patch, with one button that cleans up and shows the numbers before and after. Details below.
-- **Owner view**: the same remote plus a live status panel (TV reachable, apps in memory with their size, free RAM, adb shell state, uptime, taps, send time, wrong-secret attempts, lockouts, traffic watch, live records of suspicious events). Counters live in memory only.
+- **Owner view**: the same remote plus a live status panel (TV reachable, apps in memory with their size, free RAM, adb shell state, uptime, taps, send time, wrong-secret attempts, lockouts, app pairings by ticket, traffic watch, live records: refused requests, unexpected traffic and app pairings). Counters live in memory only.
 
 <details>
 <summary><b>The Future volume bar in detail</b> (speed, safety limits, night)</summary>
@@ -439,7 +439,7 @@ What differs from Windows:
 
 <br>
 
-Delete `device.txt` and restart. Open the owner URL on the devices you want to keep.
+Delete `device.txt` and restart. Open the owner URL on the devices you want to keep; on a phone that uses the app, then tap **Open in the app** on that page.
 
 </details>
 
@@ -469,7 +469,7 @@ What the app does and does not do:
 
 - It talks to **one address only: your remote**, on the home network. No analytics, no account inside the app, no library: only the system web view (Android System WebView, Apple WebKit). On Android the app itself answers every request to another address, or to an address on the remote outside the secret, before it is sent. On iPhone the app refuses to open any other address as the page; what stops the page from loading parts from elsewhere is the remote's own security header, the same one a browser obeys. The app adds no second block there.
 - It accepts **only the certificate it was paired with**. The pairing link carries the SHA-256 of the remote's certificate; a different certificate stops the app with a message, and nothing is sent.
-- It is paired from the owner page: the footer has one link, **Open in the app**. That link holds a pairing ticket, the secret of the plain remote and the certificate hash; the owner secret is not in it. The ticket pairs one app, once, within 10 minutes, and only from the network address the owner page was sent to (normally that one phone). It opens no page and sends no key. Every load of the owner page shows a new link, and the one before stops working; a page left open does not renew its link, so load it again before you tap. The app asks before pairing, shows only the address (and says so when the phone is already paired with another address or another certificate), opens the ticket address once to get the pairing cookie and then keeps the plain link only. A pairing that does not get through (no answer, another certificate, refused) changes nothing: the one saved before stays, and the message has a button that opens it (**Open the remote**), next to **Try again** when the pairing got no answer.
+- It is paired from the owner page: the footer has one link, **Open in the app**. That link holds a pairing ticket, the secret of the plain remote and the certificate hash; the owner secret is not in it. The ticket pairs one app, once, within 10 minutes, and only from the network address the owner page was sent to (normally that one phone). It opens no page and sends no key. Every load of the owner page shows a new link, and the one that device had before stops working; a page left open does not renew its link, so load it again before you tap. The app asks before pairing, shows only the address (and says so when the phone is already paired with another address or another certificate), opens the ticket address once to get the pairing cookie and then keeps the plain link only. A pairing that does not get through (no answer, another certificate, refused) changes nothing: the one saved before stays, and the message has a button that opens it (**Open the remote**), next to **Try again** when the pairing got no answer.
 - It does nothing while it is off the screen. On Android the app stops the page's timers when it leaves the screen, so the page no longer asks the remote every 20 seconds; an iPhone suspends the app by itself.
 - The source is in `android/` and `ios/`. Both are built without Gradle and without an Xcode project, by one script each (`build.sh`).
 
@@ -483,7 +483,7 @@ What the app does and does not do:
 
 **You should see:** "Pair with this remote?" with the address of your remote, then the remote itself.
 
-**If not:** the app shows "Connecting..." for 15 seconds at most. "The remote does not answer" shows a number in brackets: note it, then tap **Try again**. "The remote did not accept this phone" or "did not accept this pairing link": the link was older than 10 minutes, already used, or from before a restart of the remote. Reload the owner page and tap **Open in the app** again; the app never retries by itself, because five refusals lock the phone out for five minutes.
+**If not:** the app shows "Connecting..." for 15 seconds at most. "The remote does not answer" shows a number in brackets: note it, then tap **Try again**. "The remote did not accept this pairing link" (an app built before that message was added says "did not accept this phone" here): the link was older than 10 minutes, already used, or from before a restart of the remote. "The remote did not accept this phone" at any other moment: the 90 days are over or the pairing was removed. In both cases reload the owner page and tap **Open in the app** again; the app never retries by itself, because five refusals lock the phone out for five minutes.
 
 ### iPhone (iOS 15 or later), with SideStore
 
@@ -543,7 +543,7 @@ flowchart TD
     S -- "remote secret" --> K{"Cookie of a paired phone?"}
     K -- yes --> OK
     K -- no --> X
-    S -- "pairing ticket of this address:<br>GET, unused, under 10 minutes" --> P["Pairing cookie for the app, nothing else"]
+    S -- "pairing ticket of this address:<br>GET of the bare address, unused, under 10 minutes" --> P["Pairing cookie for the app, nothing else"]
     S -- wrong --> X
     OK --> T{"Name found in a fixed table?"}
     T -- yes --> TV["One fixed command to the TV"]
@@ -570,7 +570,7 @@ flowchart TD
 - The 90s D-pad sends one step per press (no hold to repeat).
 - No cap on simultaneous LAN connections.
 - Self-signed certificate (the browser warns, trust on first use).
-- The owner page holds the **Open in the app** link with a one-time pairing ticket, the secret of the plain remote and the certificate hash, never the owner secret. An app on the same phone that takes the link before yours gets a pairing of the plain remote, not the owner page, and your own pairing is then refused: load the owner page again for a new link. The owner panel shows a record for every pairing by ticket (`app paired with a ticket`); if one is there that you did not make, delete `device.txt`, restart and pair your devices again (see "Unpair a device"). Tickets are kept in memory only and are gone when the remote restarts.
+- The owner page holds the **Open in the app** link with a one-time pairing ticket, the secret of the plain remote and the certificate hash, never the owner secret. An app on the same phone that takes the link before yours gets a pairing of the plain remote, not the owner page, and your own pairing is then refused: load the owner page again for a new link. The owner panel counts the pairings by ticket since the remote started (`app pairings by ticket`, and `last app pairing` with time and address) and lists each one among its 8 newest records (`app paired with a ticket`); later records push it out of that list, the count stays, and a restart sets it back to 0. If the count is higher than the pairings you made, delete `device.txt`, restart and pair your devices again (see "Unpair a device"). Tickets are kept in memory only and are gone when the remote restarts.
 - A paired phone that is unlocked can use the remote.
 - The first key after the TV was off can be lost.
 - The certificate is tied to the laptop's LAN address and has a one-year life.
@@ -623,7 +623,7 @@ Every promise above, and the check behind it (`python test_remote_fast.py`). "No
 | No way to call out except adb to the TV (code) | import list, no dynamic code, only adb/tasklist/netstat started, only the TV address dialled, tripwire at run time | tested, see limits below |
 | The page cannot load from or send to anywhere else; strict headers | page checks and exact CSP check | tested |
 | The page holds no link, except one on the owner page: **Open in the app**, a `sga95-tvremote://` address built from the server's own address, a one-time ticket and the plain secret, never from the request and never with the owner secret | exact-link, one-link and no-`Host` checks | tested |
-| The ticket in that link pairs one app once, only from the address the owner page was sent to, within 10 minutes, by GET only, and opens nothing else | ticket checks: once, other address, ended, replaced, POST, `/vol`, `/stats`, locked address, the answer holds no secret, the next request on the same connection, the record on the owner panel, the lock | tested |
+| The ticket in that link pairs one app once, only from the address the owner page was sent to, within 10 minutes, by GET only, and opens nothing else | ticket checks: once, other address, ended, replaced, POST, `/vol`, `/stats`, locked address, the answer holds no secret, the next request on the same connection, the count and the record on the owner panel, other addresses, the lock | tested |
 | The apps accept only the paired certificate and only the remote's address | link self-checks run at every build (`android/test/LinkTest.java`, `ios/SelfTest.swift`); the rest is read in the code | built, not tested on a phone |
 | In real use, the remote and adb talk only to the phone and the TV | ten-minute traffic capture on the machine that runs it, release 1.2.0 ([result](docs/proofs/capture-2026-11-18.md)) | measured once, see limits below |
 | On the Raspberry Pi setup, the remote's user cannot send anything except to its clients and the TV | firewall rule by socket owner, with one deliberate attempt refused and counted ([result](docs/proofs/outbound-rule-2026-11-18.md)) | tested once on one machine, see limits there |

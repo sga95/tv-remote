@@ -73,7 +73,7 @@ public final class MainActivity extends Activity {
         final int port;
         final String token;
         final byte[] pin;   // SHA-256 of the server certificate in DER form
-        final String path;  // "/" and the one secret the WebView may ask for: the owner's while pairing, the token afterwards
+        final String path;  // "/" and the one secret the WebView may ask for: the pairing ticket while pairing, the token afterwards
 
         Remote(String host, int port, String token, String pinHex, String secret) {
             this.host = host;
@@ -489,7 +489,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             Link link = pairing;
-            if (link != null) {                   // the owner page arrived, so the cookie is set: only now is the pairing saved
+            if (link != null) {                   // the pairing answer arrived, so the cookie is set: only now is the pairing saved
                 pairing = null;
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("host", link.host).putInt("port", link.port)
                         .putString("token", link.token).putString("pin", link.pin).apply();

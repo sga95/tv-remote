@@ -1,6 +1,8 @@
 """Self-check for remote_fast.py. Run: python test_remote_fast.py
 Works on a temporary copy with its own secrets, so your real token, owner and pairing files are never touched."""
-import ast, io, os, re, shutil, subprocess, sys, tempfile
+import ast, faulthandler, io, os, re, shutil, subprocess, sys, tempfile
+
+faulthandler.dump_traceback_later(300, exit=True)  # a check that hangs (a lock taken twice) ends the run with a traceback
 
 # Tripwire, on for the whole run (including the import of remote_fast.py): every attempt to open a connection,
 # resolve a name or start a program is recorded and then refused, so this test never contacts or launches anything.
@@ -314,6 +316,7 @@ def ticket_of(ip):
 ticket_of(other)  # the other address holds a ticket of its own
 t1 = ticket_of(phone)
 assert 590 < ns["TICKETS"][phone][1] - ns["time"].time() <= 600, "a ticket lasts 10 minutes"
+assert len(t1) == 22 and "    ticket = secrets.token_urlsafe(16)\n" in src, "a ticket is 16 bytes from the system's generator of secrets, never a number that can be guessed"
 assert post("/" + t1 + "/key/OK", ip=phone)[0] == 404 and get("/" + t1 + "/vol", ip=phone)[0] == 404, "a ticket sends no key and reads nothing"
 assert post("/" + t1, ip=phone)[0] == 404, "and it pairs by GET only"
 assert get("/" + t1, ip=other)[0] == 404, "a ticket works only from the address it was given to, even if the other address has one too"
@@ -335,9 +338,13 @@ ticket_of(other)
 assert phone not in ns["TICKETS"], "ended tickets are forgotten when the next one is made"
 # One connection carries several requests (keep-alive): the pairing must not stick to the next one.
 t5 = ticket_of(phone)
+pairings = ns["ST"]["paired"]
 f = F("/" + t5, ip=phone)
 f.do_GET()
-assert f.out[0] == 200 and ns["EV"][0][1:] == ("app paired with a ticket", phone), "a pairing by ticket is shown on the owner panel"
+panel = ns["stats"]()
+assert f.out[0] == 200 and ns["EV"][0][1:] == ("app paired with a ticket", phone), "a pairing by ticket is recorded"
+assert "app paired with a ticket " + phone in panel["live records"], "and the owner panel lists it among its newest records"
+assert panel["app pairings by ticket"] == pairings + 1 and panel["last app pairing"].endswith(" " + phone), "and counts it, with the time and the address of the last one"
 assert f.ticket and not f.admin, "and it is never taken for the owner"
 f.path, f.headers = "/" + TOKEN, {"Cookie": "dev=" + f.out[1]}
 f.do_GET()
@@ -353,28 +360,79 @@ assert phone in ns["FAILS"] and get("/" + t6, ip=phone)[0] == 200 and phone not 
 t7, before = ticket_of(phone), ns["TICKETS"][phone]
 t8 = ticket_of(phone)
 assert not ns["take_ticket"](phone, *before) and ns["TICKETS"][phone][0] == t8, "a ticket replaced in the same instant is refused, and the new one stays"
-assert ns["take_ticket"](phone, *ns["TICKETS"][phone]) and phone not in ns["TICKETS"], "the ticket that is still the stored one is taken, once"
+last = ns["TICKETS"][phone]
+assert ns["take_ticket"](phone, *last) and phone not in ns["TICKETS"], "the ticket that is still the stored one is taken, once"
+assert not ns["take_ticket"](phone, *last), "and a second take of the same ticket is refused, also when nothing is stored any more"
 
 
 class Counted:
-    """Stands in for the lock: counts how often it is held."""
-    held = 0
+    """Stands in for the lock: counts how often it is taken, and knows whether it is held right now."""
+    held = inside = 0
 
     def __enter__(self):
         Counted.held += 1
+        Counted.inside += 1
 
     def __exit__(self, *why):
-        pass
+        Counted.inside -= 1
 
 
+class Watched(dict):
+    """Stands in for the ticket store: it may be changed only while the lock is held."""
+
+    def __setitem__(self, key, value):
+        assert Counted.inside == 1, "a ticket is stored only while the lock is held"
+        dict.__setitem__(self, key, value)
+
+    def __delitem__(self, key):
+        assert Counted.inside == 1, "a ticket is deleted only while the lock is held"
+        dict.__delitem__(self, key)
+
+    def pop(self, *key):
+        assert Counted.inside == 1, "a ticket is deleted only while the lock is held"
+        return dict.pop(self, *key)
+
+    def clear(self):
+        assert Counted.inside == 1, "tickets are deleted only while the lock is held"
+        dict.clear(self)
+
+
+assert type(ns["TICKET_LOCK"]) is type(ns["threading"].Lock()), "the lock has one holder at a time"
 lock, ns["TICKET_LOCK"] = ns["TICKET_LOCK"], Counted()
+ns["TICKETS"] = Watched(ns["TICKETS"])
 t9 = ticket_of(phone)
 assert Counted.held == 1 and get("/" + t9, ip=phone)[0] == 200 and Counted.held == 2, "making a ticket and taking it both hold the lock"
-ns["TICKET_LOCK"] = lock
+ns["TICKET_LOCK"], ns["TICKETS"] = lock, dict(ns["TICKETS"])
 t10 = ticket_of(phone)
 for _ in range(5):
     get("/wrong", ip=phone)
 assert get("/" + t10, ip=phone)[0] == 404, "a locked address cannot pair with a ticket either"
+assert ns["TICKETS"][phone][0] == t10, "and the refusal does not use the ticket up"
+# What a ticket of one address does to the others, and what other requests do to a ticket.
+ta = ticket_of(other)
+ns["TICKETS"][other] = (ta, ns["time"].time() + 1)
+paired = get("/" + ADMIN, ip=phone)[1]
+tb = ticket_of(phone)
+assert ns["TICKETS"].get(other, ("",))[0] == ta, "a new ticket for one address leaves the ticket of every other address alone, to its last second"
+assert get("/" + TOKEN, ip=phone, cookie="dev=" + paired)[0] == 200 and ns["TICKETS"][phone][0] == tb, "the plain remote page makes no ticket and leaves the stored one alone"
+assert get("/", ip="192.168.0.99")[0] == 404 and get("//", ip=phone)[0] == 404 and post("/", ip=phone)[0] == 404, "the empty address is never a ticket"
+f = F("/" + tb, ip=other)
+f.headers = {"X-Forwarded-For": phone, "Forwarded": "for=" + phone, "X-Real-IP": phone}
+f.do_GET()
+assert f.out[0] == 404, "the address is the one of the connection, never one a header names"
+ns["FAILS"].clear(), ns["EV"].clear(), get("/wrong", ip=other), ns["EV"].clear()
+pairings = ns["ST"]["paired"]
+assert post("/" + tb, ip=phone)[0] == 404 and ns["FAILS"][phone][0] == 1 and [e[1] for e in ns["EV"]] == ["wrong token"], "a ticket used the wrong way is one more wrong secret"
+assert ns["ST"]["paired"] == pairings, "and no pairing is counted or recorded for it"
+assert get("/" + tb, ip=phone)[0] == 200 and other in ns["FAILS"], "a pairing clears the count of its own address only"
+for _ in range(9):
+    get("/wrong", ip=other)
+panel = ns["stats"]()
+assert "app paired" not in panel["live records"] and panel["live records"].count("\n") == 8, "the panel lists the 8 newest records: later ones push a pairing out of the list"
+assert panel["app pairings by ticket"] == pairings + 1 and panel["last app pairing"].endswith(" " + phone), "the count and the last pairing stay on the panel all the same"
+ns["DEVS"][:] = []
+made = [ns["new_device"]() for _ in range(11)]
+assert len(ns["DEVS"]) == 10 and ns["_h"](made[0]) not in ns["DEVS"] and ns["_h"](made[1]) in ns["DEVS"], "the newest 10 phones are kept, the oldest is forgotten"
 ns["FAILS"].pop(phone, None), ns["FAILS"].pop(other, None), ns["TICKETS"].clear()
 # The page shows the release it came from (version.txt, written by make_package.py), on both pages; no file, no line.
 assert ns["VERSION"] == "" and "id=ver>" not in ns["page"]("x", True), "a copy without version.txt shows no version"

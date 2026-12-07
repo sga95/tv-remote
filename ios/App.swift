@@ -299,13 +299,13 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
 
     /// Open the pairing address, once. The pairing saved before stays as it is until the remote has answered.
     private func pair(_ link: PairLink) {
-        guard let ownerAddress = Logic.url(link.pairing, secret: link.admin) else { return }
+        guard let pairingAddress = Logic.url(link.pairing, secret: link.admin) else { return }
         again = nil
         pairing = link.pairing   // in memory only until the remote has answered
         pending = link
         // The pairing address is never written anywhere: the remote answers it with the pairing cookie.
-        // Its page stays hidden: the owner page is never shown in the app.
-        start(ownerAddress, "Pairing...")
+        // Its page stays hidden: the answer to a pairing is never shown in the app.
+        start(pairingAddress, "Pairing...")
     }
 
     // MARK: WKNavigationDelegate
@@ -362,7 +362,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
             show(nil)
             return
         }
-        // The owner page arrived, so the cookie is set: only now is the pairing saved.
+        // The pairing answer arrived, so the cookie is set: only now is the pairing saved.
         if !Store.save(link.pairing) {
             fail("The pairing could not be saved on this phone.", canRetry: false)   // goes back to the one saved before
             return
