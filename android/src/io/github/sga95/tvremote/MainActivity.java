@@ -43,8 +43,8 @@ public final class MainActivity extends Activity {
     private static final String NOT_PAIRED = "This phone is not paired with the remote.\n\n"
             + "Open the owner page of the remote in the browser of this phone and tap \"Open in the app\".";
     private static final String PAIR_AGAIN = "The remote did not accept this phone.\n\n"
-            + "The pairing lasts 90 days, or the remote got new secrets. "
-            + "Open the owner page of the remote in the browser of this phone and tap \"Open in the app\".";
+            + "The pairing lasts 90 days, or the remote got new secrets. Open the owner page of the remote "
+            + "in the browser of this phone (reload it if it is already open) and tap \"Open in the app\".";
     private static final String BAD_LINK = "This is not a pairing link of the remote. Nothing was changed.";
     private static final String BAD_CERT = "The remote answered with a different certificate than the one it was paired with, "
             + "so nothing was sent to it.\n\nIf you made a new certificate on the remote, open its owner page in the browser "
@@ -248,10 +248,19 @@ public final class MainActivity extends Activity {
         if (link == null) {
             new AlertDialog.Builder(this).setMessage(BAD_LINK).setPositiveButton("OK", null).show();
         } else {
+            // Few people know the address of their remote by heart, so the question says when the link is for
+            // another address or another certificate than the pairing this phone has now.
+            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+            String host = p.getString("host", null);
+            int port = p.getInt("port", 0);
+            boolean other = host != null && !(host.equals(link.host) && port == link.port && link.pin.equals(p.getString("pin", null)));
             new AlertDialog.Builder(this)
                     .setTitle("Pair with this remote?")
                     .setMessage(link.host + ":" + link.port + "\n\nPair only if you just tapped \"Open in the app\" "
-                            + "on the owner page of your own remote. This replaces any earlier pairing.")   // the secrets are never shown
+                            + "on the owner page of your own remote. " + (other
+                            ? "This phone is paired with " + host + ":" + port + " now. The link is for another address or "
+                            + "another certificate: go on only if you changed the remote yourself."
+                            : "This replaces any earlier pairing."))   // the secrets are never shown
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Pair", (dialog, which) -> pair(link))
                     .show();
@@ -417,8 +426,8 @@ public final class MainActivity extends Activity {
             if (isRemote(u) || "about".equals(u.getScheme())) {
                 return null;                      // let the WebView load it
             }
-            // Anything else (another address, plain http, an address on the remote outside the secret such as the
-            // /favicon.ico a WebView asks for by itself) gets an empty local answer: nothing is sent.
+            // Anything else (another address, plain http, an address on the remote outside the secret) gets an empty
+            // local answer: nothing is sent, so nothing can be counted by the remote as a refusal.
             return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", null, new ByteArrayInputStream(new byte[0]));
         }
 

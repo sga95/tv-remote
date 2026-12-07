@@ -55,8 +55,8 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private static let notPaired = "This phone is not paired with the remote.\n\n"
         + "Open the owner page of the remote in the browser of this phone and tap \"Open in the app\"."
     private static let pairAgain = "The remote did not accept this phone.\n\n"
-        + "The pairing lasts 90 days, or the remote got new secrets. "
-        + "Open the owner page of the remote in the browser of this phone and tap \"Open in the app\"."
+        + "The pairing lasts 90 days, or the remote got new secrets. Open the owner page of the remote "
+        + "in the browser of this phone (reload it if it is already open) and tap \"Open in the app\"."
     private static let badLink = "This is not a pairing link of the remote. Nothing was changed."
     private static let badCertificate = "The remote answered with a different certificate than the one it was paired with, "
         + "so nothing was sent to it.\n\nIf you made a new certificate on the remote, open its owner page in the browser "
@@ -256,8 +256,15 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
             present(alert, animated: true)
             return
         }
+        // Few people know the address of their remote by heart, so the question says when the link is for
+        // another address or another certificate than the pairing this phone has now.
+        var last = "This replaces any earlier pairing."
+        if let saved = Store.load(), saved.host != link.pairing.host || saved.port != link.pairing.port || saved.pin != link.pairing.pin {
+            last = "This phone is paired with \(saved.host):\(saved.port) now. The link is for another address or "
+                + "another certificate: go on only if you changed the remote yourself."
+        }
         let message = "\(link.pairing.host):\(link.pairing.port)\n\nPair only if you just tapped \"Open in the app\" "
-            + "on the owner page of your own remote. This replaces any earlier pairing."   // the secrets are never shown
+            + "on the owner page of your own remote. " + last   // the secrets are never shown
         let alert = UIAlertController(title: "Pair with this remote?", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
         alert.addAction(UIAlertAction(title: "Pair", style: .default) { [weak self] _ in self?.pair(link) })
@@ -266,7 +273,11 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
 
     /// A second way in, for a browser that does not open the link: copy the link on the owner page, then paste it here.
     @objc private func pasteLink() {
-        offer((UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        let text = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if Logic.parse(text) != nil {
+            UIPasteboard.general.items = []   // the link holds secrets: once read, it does not stay in the clipboard
+        }
+        offer(text)
     }
 
     /// Open the owner address, once. The pairing saved before stays as it is until the remote has answered.
