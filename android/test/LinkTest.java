@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.sga95.tvremote;
 
+import java.util.regex.Pattern;
+
 /** Self-check for Link. Run by build.sh with plain java: no test library. The addresses are examples. */
 final class LinkTest {
     private static final String A = "AAAAAAAAAAAAAAAAAAAAAA", T = "TTTTTTTTTTTTTTTT_-tttt";
@@ -44,6 +46,19 @@ final class LinkTest {
         no(good.replace(A, A + "%41"));
         no(" " + good);
         no(good.replace("?t=", "?pin=" + P + "&t="));
+        String otherDigits = good.replace("192.168.1.20", "192.168.1.\u0662\u0660");   // digits of another script
+        no(otherDigits);
+        no(good.replace(":8765", ":\u0668\u0667\u0666\u0665"));
+        // On the computer that runs this check \d is ASCII only, so the two lines above pass with \d as well. On Android
+        // \d takes every script. The pattern is read once more the way Android reads it, and must still refuse them.
+        Pattern asAndroid = Pattern.compile(Link.SHAPE_TEXT, Pattern.UNICODE_CHARACTER_CLASS);
+        if (!asAndroid.matcher(good).matches() || asAndroid.matcher(otherDigits).matches()) {
+            throw new AssertionError("the pattern takes digits of another script on Android");
+        }
+        String longest = "sga95-tvremote://192.168.100.200:65535/" + "A".repeat(128) + "?t=" + "T".repeat(128) + "&pin=" + P;
+        if (longest.length() != 367 || Link.parse(longest) == null) {
+            throw new AssertionError("the longest link of the right shape was refused");
+        }
         System.out.println("LinkTest: all checks passed");
     }
 }

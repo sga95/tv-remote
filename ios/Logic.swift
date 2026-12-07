@@ -26,7 +26,7 @@ enum Logic {
     /// Accepted only in exactly this shape. Anything else gives nil: there is no "nearly right".
     static func parse(_ text: String) -> PairLink? {
         let whole = NSRange(location: 0, length: (text as NSString).length)
-        guard whole.length <= 500, let shape = shape,
+        guard whole.length <= 400, let shape = shape,   // the longest link of this shape has 367 characters
               let m = shape.firstMatch(in: text, options: [], range: whole),
               m.range == whole else { return nil }   // the whole text, not even a line break after it
         func part(_ i: Int) -> String { (text as NSString).substring(with: m.range(at: i)) }
@@ -53,9 +53,9 @@ enum Logic {
         URL(string: "https://\(p.host):\(p.port)/\(secret)")
     }
 
-    /// True only for addresses of the paired remote.
+    /// True only for addresses of the paired remote. An address on port 443 is written without the port.
     static func isRemote(_ url: URL, _ p: Pairing) -> Bool {
         guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
-        return c.scheme == "https" && c.host == p.host && c.port == p.port && c.user == nil && c.password == nil
+        return c.scheme == "https" && c.host == p.host && (c.port ?? 443) == p.port && c.user == nil && c.password == nil
     }
 }
