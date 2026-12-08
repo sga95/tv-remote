@@ -45,7 +45,7 @@ One small Python file. Nothing leaves your home network.
 | More than one TV with one copy of the remote | ❌ | One TV per copy. |
 | Samsung (Tizen), LG (webOS), Roku, Hisense VIDAA | ❌ | They have no adb, the only way this remote talks to a TV. |
 
-TV brands in detail: [Which TVs](#which-tvs). Each setup is drawn below. Start with the check marks, and run `python setup.py --check` if you are unsure: it tells you what is wrong on your side.
+TV brands in detail: [Which TVs](#which-tvs). Each setup is drawn below. Not sure? Before downloading the remote, run `precheck.py` (Step 3): it looks at this computer, the network and the TVs, changes nothing, and says READY or what is missing. After the setup, `python setup.py --check` tells you what is wrong on your side.
 
 ## The remote, part by part
 
@@ -295,9 +295,17 @@ python --version
 
 **If not:** "python is not recognised": run the Python installer again, choose Modify or Repair, and make sure "Add python.exe to PATH" is ticked; then close and reopen PowerShell. An error on adb: check the folder is exactly `C:\platform-tools` and that `adb.exe` is inside it.
 
-### Step 3. Download the remote and check it is the real one
+### Step 3. Check that it will work here, then download the remote and check it is the real one
 
-**Do:** open github.com/sga95/tv-remote/releases/latest and download `tv-remote-<version>.zip`. On the same page copy the **SHA-256** line. Then in PowerShell (replace the file name with the one you downloaded):
+**First, check before you download.** Switch the TV on. Open github.com/sga95/tv-remote/releases/latest and download only `precheck.py`, a small file. Check it like the zip below (its SHA-256 is in the release notes), then run it from the Downloads folder:
+
+```
+python $HOME\Downloads\precheck.py
+```
+
+It only looks and changes nothing: this computer, the home network, and the TVs on it. It finds Android TVs the way a phone finds a TV to cast to, tells apart Samsung, LG, Roku and VIDAA TVs (they cannot be used), and tries network debugging on the home network. Addresses are shown by their last number only, so its output can be shared when asking for help. **You should see:** `READY` at the end. **If not:** it says `NOT READY` and what to fix first: do not download the remote yet, fix it and run the check again.
+
+**Then download the remote.** On the same page download `tv-remote-<version>.zip`. On the same page copy the **SHA-256** line. Then in PowerShell (replace the file name with the one you downloaded):
 
 ```
 Get-FileHash $HOME\Downloads\tv-remote-<version>.zip -Algorithm SHA256
@@ -687,6 +695,7 @@ Covers closed-by-default, pairing, forged cookie, allowlisted keys only, number 
 | --- | --- |
 | `remote_fast.py` | The whole server and page. Standard library only. |
 | `test_remote_fast.py` | Assert checks, run on a temporary copy with its own secrets. |
+| `precheck.py` | The check before the download: this computer, the home network and the TVs on it. Only looks, changes and downloads nothing; says READY or what is missing. Also published on its own in each release. |
 | `setup.py` | Guided setup: checks the files, finds adb, asks for the TV, creates the certificate and secrets, runs the checks. |
 | `make_package.py` | Builds the one-file download with its SHA-256 (for maintainers). |
 | `cve_data.json` | Known Android security fixes (Critical and High) from the official bulletins, with source and date. Read by the Optimize panel. |

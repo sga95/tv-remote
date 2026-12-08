@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Publish a release. Started by hand only: Actions tab, "Release", "Run workflow", type the version (for example 1.2.0).
 # It runs the tests, builds the zip with make_package.py, creates the tag v<version> on main and the GitHub Release
-# with the zip, its size and its SHA-256, and marks it as the latest. A version that ends in -beta (1.4.0-beta, 1.4.0-beta.2)
+# with the zip, its size and its SHA-256, and precheck.py on its own (it runs before any download), and marks it as the latest. A version that ends in -beta (1.4.0-beta, 1.4.0-beta.2)
 # is published as a pre-release instead and is never the latest. It uses no third-party action.
 name: Release
 run-name: Release ${{ inputs.version }}
@@ -36,5 +36,6 @@ jobs:
           ZIP="dist/tv-remote-$VERSION.zip"
           SUM=$(sha256sum "$ZIP" | cut -d' ' -f1)
           SIZE=$(stat -c %s "$ZIP")
-          printf 'Download `tv-remote-%s.zip`, check its SHA-256 against the line below, then follow the guide in the README.\n\nSHA-256: %s\nSize: %s bytes\n\nWhat changed: see CHANGELOG.md.\n' "$VERSION" "$SUM" "$SIZE" > notes.md
-          gh release create "v$VERSION" "$ZIP" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "tv-remote $VERSION" --notes-file notes.md $KIND
+          PRE=$(sha256sum precheck.py | cut -d' ' -f1)
+          printf 'First download `precheck.py` (SHA-256: %s) and run `python precheck.py`: it says whether the remote will work on your network and with your TV, and downloads nothing. Only when it says READY: download `tv-remote-%s.zip`, check its SHA-256 against the line below, then follow the guide in the README.\n\nSHA-256: %s\nSize: %s bytes\n\nWhat changed: see CHANGELOG.md.\n' "$PRE" "$VERSION" "$SUM" "$SIZE" > notes.md
+          gh release create "v$VERSION" "$ZIP" precheck.py --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "tv-remote $VERSION" --notes-file notes.md $KIND

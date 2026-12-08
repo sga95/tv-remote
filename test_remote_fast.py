@@ -536,4 +536,54 @@ with contextlib.redirect_stdout(io.StringIO()) as o1, contextlib.redirect_stderr
     R().log_message("%s", "GET /secret-token/ HTTP/1.1")
 assert o1.getvalue() + o2.getvalue() == "", "requests and secrets are never logged"
 shutil.rmtree(tmp)
+# precheck.py: the check before the download. It must only look, and read the answers of the home network safely.
+pre_path = os.path.join(here, "precheck.py")
+pre_tree = ast.parse(open(pre_path, encoding="utf-8").read())
+pre_mods = {a.name for n in ast.walk(pre_tree) if isinstance(n, ast.Import) for a in n.names} | {n.module for n in ast.walk(pre_tree) if isinstance(n, ast.ImportFrom)}
+assert pre_mods == {"ipaddress", "os", "platform", "shutil", "socket", "struct", "sys", "time", "concurrent.futures"}, "precheck: no download, no program started, no file written"
+assert {n.attr for n in ast.walk(pre_tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "os"} <= {"path"}, "precheck: os for paths only"
+assert "open" not in {n.id for n in ast.walk(pre_tree) if isinstance(n, ast.Name)}, "precheck opens no file: it saves nothing"
+pre = {"__name__": "precheck_t", "__file__": pre_path}
+exec(compile(open(pre_path, encoding="utf-8").read(), pre_path, "exec"), pre)
+import struct
+lab = lambda *ps: b"".join(bytes([len(x)]) + x for x in ps)
+svc = lab(b"_googlecast", b"_tcp", b"local") + b"\0"
+inst = lab(b"TV-1") + b"\xc0\x0c"   # the instance name points back to the service name
+t = lab(b"id=1", b"md=Example TV", b"fn=Living room")
+cast_pkt = (struct.pack(">6H", 0, 0x8400, 0, 1, 0, 1) + svc + struct.pack(">HHIH", 12, 1, 120, len(inst)) + inst
+            + struct.pack(">H", 0xC000 | (12 + len(svc) + 10)) + struct.pack(">HHIH", 16, 0x8001, 4500, len(t)) + t)
+assert pre["cast_info"](cast_pkt) == ("Living room", "Example TV")
+for broken in (cast_pkt[:-5], b"\0" * 5, struct.pack(">6H", 0, 0x8400, 0, 1, 0, 0) + b"\xc0\x0c"):   # cut, empty, pointer loop
+    assert pre["cast_info"](broken) is None
+assert pre["cast_query"]()[12:12 + len(svc)] == svc
+fam = pre["no_adb_family"]
+assert fam("HTTP/1.1 200 OK\r\nSERVER: SHP, UPnP/1.0, Samsung UPnP SDK/1.0\r\n") == "Samsung"
+assert fam("HTTP/1.1 200 OK\r\nServer: WebOS/4.1.0 UPnP/1.0 webOSTV/1.0\r\n") == "LG (webOS)"
+assert fam("HTTP/1.1 200 OK\r\nServer: Roku/12.0.0 UPnP/1.0\r\n") == "Roku"
+assert fam("HTTP/1.1 200 OK\r\nServer: Linux/5.4 UPnP/1.0 Philips/1.0\r\n") is None
+assert fam("HTTP/1.1 200 OK\r\nX-Note: samsung\r\n") is None, "only the SERVER line counts"
+assert pre["short"]("192.0.2.42") == "...42", "addresses are shown by their last number only"
+assert pre["on_home_network"]("192.168.1.9") and not pre["on_home_network"]("100.100.1.2") and not pre["on_home_network"]("11.0.0.1")
+
+
+def pre_run(me, cast, no_adb, adb):
+    pre["home_address"], pre["on_home_network"] = (lambda: me), (lambda ip: not ip.startswith("100."))
+    pre["find_cast"], pre["find_no_adb"], pre["find_adb"] = (lambda: cast), (lambda: no_adb), (lambda m, extra=(): set(adb))
+    out = io.StringIO()
+    old, sys.stdout = sys.stdout, out
+    try:
+        code = pre["main"]()
+    finally:
+        sys.stdout = old
+    return code, out.getvalue()
+
+
+tv = "192.0.2.20"
+code, out = pre_run("192.0.2.5", {tv: ("Living room", "Example TV")}, {}, {tv})
+assert code == 0 and "READY" in out and tv not in out
+for case in (("192.0.2.5", {tv: ("Living room", "Example TV")}, {}, set()), ("192.0.2.5", {}, {tv: "Samsung (Tizen)"}, set()),
+             ("192.0.2.5", {}, {}, set()), ("100.100.1.2", {}, {}, set())):   # debugging off, a TV without adb, no TV, a VPN
+    code, out = pre_run(*case)
+    assert code == 1 and "NOT READY" in out and "Do not download" in out
+
 print("all checks passed")
