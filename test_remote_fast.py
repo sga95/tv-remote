@@ -74,6 +74,24 @@ assert sorted(ns["JUMPS"]) == ["Down", "Left", "Right", "Up"] and post("/" + TOK
 assert post("/" + TOKEN + "/jump/Down", cookie="")[0] == 404, "a block jump needs a paired device"
 pg = ns["page"]("x", False)
 assert pg.count('onpointerdown="gest(') == 2 and "gest(gestures);" in pg and "localStorage.gest == '1'" in pg, "the gesture has a switch, off unless this phone saved it on"
+# "How can I do it?": the four gesture drawings are in the page, and the same drawings (plus xmlns) are the README's files.
+import xml.etree.ElementTree as ET
+G = ns["GESTURES"]
+assert sorted(G) == ["flick", "hold", "swipe", "tap"] and all(pg.count(svg) == 1 for svg in G.values()), "each gesture drawing is in the page once"
+assert pg.count("<details id=how><summary><b>?</b>How can I do it?</summary>") == 1 and pg.count("<figure>") == 4, "one help section under Gestures"
+for name, svg in G.items():
+    with open(os.path.join(here, "docs", "gestures", name + ".svg"), encoding="utf-8") as f:
+        assert f.read() == svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1) + "\n", "docs/gestures/%s.svg is the page's drawing: rewrite it from GESTURES" % name
+    ET.fromstring(svg)  # well formed
+    assert "prefers-reduced-motion:reduce" in svg and "<title>" in svg and "://" not in svg, "%s: a title, a still frame for less motion, no address" % name
+    with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
+        assert '<img src="docs/gestures/%s.svg"' % name in f.read(), "the README shows %s" % name
+    with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
+        assert '"docs/gestures/%s.svg"' % name in f.read(), "the download holds docs/gestures/%s.svg" % name
+ids = re.findall(r'\bid="([^"]+)"', "".join(G.values()))
+assert len(ids) == len(set(ids)), "no id twice among the drawings: they share one page"
+with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
+    assert '\n### A touchpad replaces the arrow keys\n' in f.read() and 'section "A touchpad replaces the arrow keys"' in pg, "the page names a README section that exists"
 ns["vol_get"] = lambda: {"v": 1, "max": 100}  # no adb in the test
 assert get("/" + TOKEN + "/vol", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/vol")[0] == 404, "volume read needs a paired device"
 assert post("/" + TOKEN + "/priv/mic/block", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "cmd sensor_privacy enable 0 microphone", "privacy switch"

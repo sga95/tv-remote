@@ -75,6 +75,10 @@ One phone page, six parts to know. Each one comes in three layers: the short ver
 - **Under the hood.** Hold the finger pushed in one direction and it keeps scrolling, faster the further it is pushed.
 - **Did you know.** Swipes lock to one direction, and a small step back does not press the opposite key, so a shaky thumb does not go the wrong way.
 - **Optional: flick to jump 5.** Off unless you switch it on under Settings, Gestures (the choice stays on that phone). While the finger is held pushed and the remote keeps scrolling, a quick flick the other way and back moves 5 steps at once, in one command; each flick is one more block. A move back of more than about 60 px, or one that does not come back within 0.6 s, is a normal turn. Tried in a browser with simulated touches, not yet on a phone or with the TV's apps.
+- **See it.** Each gesture as a short loop: the touchpad on the left, what the TV does on the right. The same drawings are on the page, under Settings, Gestures, **? How can I do it?** (they stand still on a phone set to reduce motion).
+
+<p align="center"><img src="docs/gestures/swipe.svg" alt="Swipe: the finger slides right on the touchpad and the frame on the TV moves one tile right" width="300"> <img src="docs/gestures/tap.svg" alt="Tap: the finger taps the touchpad and the chosen tile on the TV flashes, that is OK" width="300"></p>
+<p align="center"><img src="docs/gestures/hold.svg" alt="Hold: the finger stays pushed down and the frame on the TV goes down the list one row at a time" width="300"> <img src="docs/gestures/flick.svg" alt="Flick to jump 5: while the finger is held down, a quick flick up and back makes the frame on the TV jump 5 rows" width="300"></p>
 
 ### The volume bar, with safety limits
 

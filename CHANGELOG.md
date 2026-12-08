@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0-beta.6 (2026-12-08)
+- Asked by the maintainer: people should see how a gesture is done. Under Settings, Gestures, a small **? How can I do it?** opens four short looping drawings, one per touchpad gesture: swipe (one step), tap (OK), hold (keeps scrolling) and flick to jump 5. Each shows the finger on the touchpad and what the TV does. They are drawn by the page itself (inline SVG, no file to fetch) and stand still on a phone set to reduce motion.
+- The same four drawings are in the README, touchpad section, from `docs/gestures/` (allowlisted in `.gitignore` and added to the download). A test keeps the files equal to the page's drawings.
+- The help names the README section on GitHub in plain text, not as a link: the page still holds no outside address (one of its tested safety rules), and the phone apps drop any link to another address anyway.
+- Checks: all tests pass; the drawings were looked at frame by frame and the page in Chromium on a phone-sized screen, with the page's own security policy. Not yet seen on a real phone.
+- Pre-release, like the other betas: not yet used by the maintainer in daily life.
+
 ## 1.4.0-beta.5 (2026-12-08)
 - New optional gesture, off by default, switched on under Settings, Gestures (kept on the phone, like the layout). While the finger is held pushed and the touchpad repeats one direction, a quick flick the other way and back sends 5 presses of that arrow at once instead of a step back. The maintainer's idea for long lists. A move back of more than 60 px, or one that does not come back within 0.6 s, is a normal turn; with the switch off the touchpad works exactly as before.
 - Server: a fixed table `JUMPS` (`/jump/Up`, `Down`, `Left`, `Right`), each one `input keyevent` with the arrow key 5 times. Nothing else is accepted after `/jump/`.
