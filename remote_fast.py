@@ -855,6 +855,13 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 /* Privacy panel: what the TV reported (#pvt) and the two switches. A switch that is .on means "blocked". */
 #prv,#secb,#gst{grid-template-columns:repeat(2,1fr)}
 #gsh{margin:-4px 2px 0;font-size:12px;line-height:1.4;color:var(--mu)}
+#how summary{list-style:none;font-size:13px;color:var(--mu);cursor:pointer;display:flex;align-items:center;gap:8px}
+#how summary::-webkit-details-marker{display:none}
+#how summary b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1.5px solid currentColor;font-size:12px}
+#how[open] summary{color:var(--tx)}
+#how figure{margin:12px 0 0}
+#how svg{display:block;width:100%;max-width:300px;height:auto;margin:0 auto}
+#how figcaption,#how p{margin:6px 2px 0;font-size:12px;line-height:1.4;color:var(--mu);text-align:center}
 #pvt,#opt,#sct{margin:0;padding:12px;border-radius:16px;background:#0f0f15;border:1px solid var(--bd);font:12px/1.5 ui-monospace,monospace;color:var(--mu);white-space:pre-wrap}
 
 /* Warning when adb cannot use the TV (#lnk): fixed over the page, so the layout does not move */
@@ -1387,6 +1394,70 @@ showStats(); setInterval(showStats, 5000);
 """
 
 
+# Gesture drawings: a short loop of the touchpad (left) and of what the TV does (right), in the page's colours.
+# The page shows them under Settings, Gestures, "How can I do it?"; the README shows the same drawings from
+# docs/gestures/<name>.svg (the files add only the xmlns attribute; a test keeps them equal). A phone that asks for less
+# motion gets one still frame.
+def _kf(name, dur, frames, prop):
+    return "@keyframes %s{%s}" % (name, "".join(f"{round(100 * t / dur, 1):g}%{{{prop(*v)}}}" for t, *v in frames))
+
+
+def _gesture(n, title, dur, tv, finger, hl, still, extra="", css=""):
+    move = lambda x, y, o=None: f"transform:translate({x}px,{y}px)" + ("" if o is None else f";opacity:{o}")
+    if tv == "row":   # four tiles side by side, like a row of films
+        items = "".join(f'<rect x="{176 + 28 * i}" y="58" width="22" height="34" rx="4" fill="#1d1d29"/>' for i in range(4))
+        box = '<rect x="174" y="56" width="26" height="38" rx="6"'
+    else:             # a long list
+        items = "".join(f'<rect x="176" y="{22 + 11 * i}" width="106" height="8" rx="2" fill="#1d1d29"/>' for i in range(10))
+        box = '<rect x="173" y="20" width="112" height="12" rx="3"'
+    return (f'<svg viewBox="0 0 300 150" width="300" height="150" font-family="-apple-system,system-ui,sans-serif" '
+            f'role="img" aria-label="{title}"><title>{title}</title><style>'
+            f'.{n}f{{animation:{n}f {dur}s linear infinite}}.{n}h{{animation:{n}h {dur}s step-end infinite}}'
+            + _kf(n + "f", dur, finger, move) + _kf(n + "h", dur, hl, move) + css
+            + f'@media (prefers-reduced-motion:reduce){{.{n}f,.{n}h,.{n}x{{animation:none}}}}</style>'
+            f'<defs><pattern id="{n}d" width="12" height="12" patternUnits="userSpaceOnUse">'
+            '<circle cx="6" cy="6" r="1" fill="#2e2e3e"/></pattern></defs>'
+            '<rect x="8" y="8" width="134" height="134" rx="20" fill="#14141c" stroke="#242431"/>'
+            f'<rect x="8" y="8" width="134" height="134" rx="20" fill="url(#{n}d)"/>'
+            '<circle cx="75" cy="75" r="15" fill="none" stroke="#2e2e3e" stroke-width="2"/>'
+            '<path d="M148 75h12m-4-4 4 4-4 4" fill="none" stroke="#7d7d8c" stroke-width="1.5"/>'
+            '<rect x="166" y="14" width="126" height="122" rx="10" fill="#0a0a0f" stroke="#3a3a46" stroke-width="2"/>'
+            + items + f'{box} class="{n}h" style="{move(*still[1])}" fill="none" stroke="#6ea8ff" stroke-width="2"/>' + extra
+            + f'<circle class="{n}f" style="{move(*still[0])}" cx="75" cy="75" r="13" fill="#6ea8ff" fill-opacity=".45" '
+            'stroke="#6ea8ff" stroke-width="2"/></svg>')
+
+
+def _steps(t0, dt, n, step, end, dur):   # the highlight: one row more every dt seconds, back to the top at `end`
+    return [(0, 0, 0)] + [(t0 + dt * k, 0, step * k) for k in range(1, n + 1)] + [(end, 0, 0), (dur, 0, 0)]
+
+
+GESTURES = {
+    "swipe": _gesture("gsw", "Swipe: one step on the TV", 3, "row",
+                      [(0, -28, 0, 0), (0.3, -28, 0, 1), (0.75, 28, 0, 1), (0.95, 28, 0, 0), (3, 28, 0, 0)],
+                      [(0, 0, 0), (0.75, 28, 0), (2.8, 0, 0), (3, 0, 0)], ((28, 0, 1), (28, 0))),
+    "tap": _gesture("gtp", "Tap: OK", 2.5, "row",
+                    [(0, 0, 0, 0), (0.3, 0, 0, 1), (0.7, 0, 0, 1), (0.9, 0, 0, 0), (2.5, 0, 0, 0)],
+                    [(0, 28, 0), (2.5, 28, 0)], ((0, 0, 1), (28, 0)),
+                    '<circle class="gtpx" cx="75" cy="75" r="13" fill="none" stroke="#6ea8ff" stroke-width="2" style="opacity:0"/>'
+                    '<rect class="gtpy" x="204" y="58" width="22" height="34" rx="4" fill="#6ea8ff" style="opacity:.6"/>',
+                    '.gtpx{transform-box:fill-box;transform-origin:center;animation:gtpx 2.5s ease-out infinite}'
+                    '.gtpy{animation:gtpy 2.5s linear infinite}'
+                    '@keyframes gtpx{0%,14%{transform:scale(1);opacity:0}16%{transform:scale(1);opacity:.9}40%,100%{transform:scale(2.4);opacity:0}}'
+                    '@keyframes gtpy{0%,16%{opacity:0}20%{opacity:.6}44%,100%{opacity:0}}'
+                    '@media (prefers-reduced-motion:reduce){.gtpy{animation:none}}'),
+    "hold": _gesture("ghd", "Hold pushed: the TV keeps scrolling", 4, "list",
+                     [(0, 0, 0, 0), (0.3, 0, 0, 1), (0.7, 0, 36, 1), (3.2, 0, 36, 1), (3.45, 0, 36, 0), (4, 0, 36, 0)],
+                     _steps(0.6, 0.3, 8, 11, 3.7, 4), ((0, 36, 1), (0, 88))),
+    "flick": _gesture("gfj", f"Flick to jump {JUMP}: while holding, a quick flick back and return jumps {JUMP} rows", 5, "list",
+                      [(0, 0, 0, 0), (0.3, 0, 0, 1), (0.7, 0, 36, 1), (1.7, 0, 36, 1), (1.85, 0, 10, 1), (2, 0, 36, 1),
+                       (3.4, 0, 36, 1), (3.65, 0, 36, 0), (5, 0, 36, 0)],
+                      [(0, 0, 0), (1, 0, 11), (1.35, 0, 22), (2, 0, 22 + 11 * JUMP), (2.5, 0, 33 + 11 * JUMP),
+                       (3.9, 0, 0), (5, 0, 0)], ((0, 10, 1), (0, 22 + 11 * JUMP)),
+                      f'<text class="gfjx" x="154" y="98" text-anchor="middle" font-size="12" font-weight="700" fill="#6ea8ff">+{JUMP}</text>',
+                      '.gfjx{animation:gfjx 5s linear infinite}@keyframes gfjx{0%,39.8%{opacity:0}40%,56%{opacity:1}62%,100%{opacity:0}}'),
+}
+
+
 def page(tok, admin=False, app=""):
     """Build the whole page. `tok` is the secret the page will use for its own requests; `admin` adds the status panel
     and, when `app` is given, the one link of the page: "Open in the app" (see app_link).
@@ -1423,6 +1494,15 @@ def page(tok, admin=False, app=""):
         f'<button data-g=1 onpointerdown="gest(1)">Flick to jump {JUMP}</button></section>'
         '<p id=gsh>Hold the touchpad pushed to one side; a quick flick the other way and back moves '
         f'{JUMP} steps at once. Off: the touchpad works as always.</p>'
+        '<details id=how><summary><b>?</b>How can I do it?</summary>'
+        f'<figure>{GESTURES["swipe"]}<figcaption><b>Swipe</b> one way: one step on the TV.</figcaption></figure>'
+        f'<figure>{GESTURES["tap"]}<figcaption><b>Tap</b> the touchpad: OK.</figcaption></figure>'
+        f'<figure>{GESTURES["hold"]}<figcaption><b>Hold</b> the finger pushed: the TV keeps scrolling, faster the further '
+        'it is pushed.</figcaption></figure>'
+        f'<figure>{GESTURES["flick"]}<figcaption><b>Flick to jump {JUMP}</b> (switch it on above): while holding, a quick '
+        f'flick the other way and back moves {JUMP} steps at once.</figcaption></figure>'
+        '<p>The full guide is in the README on GitHub, github.com/sga95/tv-remote, section "A touchpad replaces the arrow '
+        'keys". Written out, not linked: the remote\'s page holds no address outside your home.</p></details>'
         '<h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
         '<section class=seg id=prv><button id=mic disabled onpointerdown="priv(\'mic\')">Microphone</button>'
         '<button id=cam disabled onpointerdown="priv(\'cam\')">Camera</button></section>'

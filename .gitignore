@@ -17,6 +17,8 @@
 !docs/parts/*.png
 !docs/setups/
 !docs/setups/*.svg
+!docs/gestures/
+!docs/gestures/*.svg
 !docs/proofs/
 !docs/proofs/*.md
 !docs/proofs/*.csv
