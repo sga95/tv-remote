@@ -89,13 +89,12 @@ def launch(name):
 SOUND_KEYS = ("sound_dialog_enhancement", "sound_advanced_volume_leveler", "sound_treble", "sound_bass")
 
 
-def _snd(*values):
-    """One sound preset = four of the TV's own sound settings, written one after the other."""
-    return "; ".join(f"settings put global {key} {value}" for key, value in zip(SOUND_KEYS, values))
-
-
-# Sound presets. "Normal" holds the values the TV had before (kept in diag/audio-restore-2026-11-10.txt).
-SND = {"Voice": _snd(1, 1, 60, 45), "Movie": _snd(0, 0, 55, 60), "Night": _snd(1, 1, 50, 40), "Normal": _snd(0, 0, 50, 50)}
+# Sound presets: the values of the four settings, in that order. "Normal" holds the values the TV had before
+# (kept in diag/audio-restore-2026-11-10.txt).
+SND_VALUES = {"Voice": (1, 1, 60, 45), "Movie": (0, 0, 55, 60), "Night": (1, 1, 50, 40), "Normal": (0, 0, 50, 50)}
+# One preset = the four settings written one after the other.
+SND = {name: "; ".join(f"settings put global {key} {value}" for key, value in zip(SOUND_KEYS, values))
+       for name, values in SND_VALUES.items()}
 
 # Volume. Reading the level works (stream 3 is the media stream), but the tested TV ignores a direct
 # "set volume" (--set and --adj do nothing): it only obeys the volume key. So the volume bar on the page
@@ -505,9 +504,10 @@ def vol_get():
 def profile():
     """What this TV is and what it can do, read from the TV; {} if it does not answer.
     Example: {"brand": "Philips", "model": "UHD Android TV", "android": "14", "sdk": 34,
-              "apps": ["Netflix", "YouTube"], "sound": True, "blocks": True}
+              "apps": ["Netflix", "YouTube"], "sound": True, "preset": "Night", "blocks": True}
     apps   the buttons of the APPS list whose app is really installed on this TV
     sound  True if the TV has the four settings the sound presets write
+    preset the sound preset whose four values the TV has right now, or "" when none matches (set by hand on the TV)
     blocks True if this Android has the system-wide microphone and camera blocks (Android 12, level 31, and later)"""
     try:
         brand, model, android, sdk, packages, settings = (part.strip() for part in ask(TV_ASK, timeout=10).split("#next#"))
@@ -518,11 +518,14 @@ def profile():
         return re.sub(r"[^\w .()+-]", "", text)[:40]
 
     installed = set(re.findall(r"package:(\S+)", packages))
-    existing = set(re.findall(r"^(\w+)=", settings, re.M))
+    values = dict(re.findall(r"^(\w+)=(\S*)", settings, re.M))
+    existing = set(values)
+    now = tuple(values.get(key, "") for key in SOUND_KEYS)
+    preset = next((name for name, want in SND_VALUES.items() if now == tuple(str(v) for v in want)), "")
     level = int(sdk) if sdk.isdecimal() else 0
     return {"brand": name(brand), "model": name(model), "android": name(android), "sdk": level,
             "apps": [button for button, (pkg, _) in APPS.items() if pkg in installed],
-            "sound": set(SOUND_KEYS) <= existing, "blocks": level >= 31}
+            "sound": set(SOUND_KEYS) <= existing, "preset": preset, "blocks": level >= 31}
 
 
 def privacy():
@@ -842,7 +845,7 @@ svg{width:24px;height:24px}
 h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mu);font-weight:600}
 .seg{display:grid;grid-template-columns:repeat(4,1fr);background:var(--s);border:1px solid var(--bd);border-radius:18px;padding:4px;gap:4px}
 .seg button{height:42px;border:0;background:transparent;border-radius:14px;font-size:14px;color:var(--mu)}
-.seg button.on{background:var(--s2);color:var(--tx);box-shadow:inset 0 0 0 1px #34344a}
+.seg button.on{background:#1f2c45;color:#fff;font-weight:600;box-shadow:inset 0 0 0 1.5px var(--ac)}
 
 /* Privacy panel: what the TV reported (#pvt) and the two switches. A switch that is .on means "blocked". */
 #prv,#secb{grid-template-columns:repeat(2,1fr)}
@@ -898,7 +901,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .r90 button:active{transform:translateY(3px);box-shadow:0 1px 0 #111}
 .r90 .pill,.r90 .seg{background:transparent;border:0;padding:0}
 .r90 .pill button,.r90 .seg button{background:var(--s);color:var(--tx)}
-.r90 .seg button.on{background:var(--s2)}
+.r90 .seg button.on{background:#1f2c45;color:#fff;box-shadow:inset 0 0 0 1.5px var(--ac)}
 .r90 .pw{background:#c22d24;color:#fff}
 .r90 .go{border-radius:50%}
 .r90 .pad{display:none}
@@ -1321,12 +1324,19 @@ const adapt = j => {
   document.getElementById('tvn').textContent = 'Connected to: ' + (j.model.startsWith(j.brand) ? j.model : (j.brand + ' ' + j.model).trim()) + ', Android ' + j.android;
   document.querySelectorAll('.app').forEach(button => { button.hidden = !j.apps.includes(button.textContent); });
   document.querySelectorAll('.snd').forEach(part => { part.hidden = !j.sound; });
+  // The preset the TV has now is the chosen one; none is marked when the values were set by hand on the TV.
+  document.querySelectorAll('section.snd button').forEach(button => button.classList.toggle('on', button.textContent === j.preset));
   if (privacy) showPrivacy(privacy);   // the panel was drawn before the TV said what it can do: draw it again
   fit();
 };
 fetch('/'+T+'/tv').then(r => r.json()).then(adapt).catch(() => {});
 // Back from another app: the volume may have changed meanwhile, read it again.
-document.onvisibilitychange = () => { document.hidden || document.body.className != 'fx' || readVol(); };
+// Back on the screen: ask the TV again, so the chosen sound preset (and the rest) is what the TV has now.
+document.onvisibilitychange = () => {
+  if (document.hidden) return;
+  fetch('/'+T+'/tv').then(r => r.json()).then(adapt).catch(() => {});
+  if (document.body.className == 'fx') readVol();
+};
 """
 
 # Owner page only: fill the status panel now and every 5 seconds.

@@ -137,7 +137,7 @@ Every layout also has, unless it hides them on purpose:
 
 - **Keys**: Back, Home, Menu, Power, Play/Pause, Input, Volume (up, mute, down), Channel up and down.
 - **App launchers**: Netflix, Prime, YouTube, Spotify, Twitch, the launcher. Opening an app closes the other apps in the list, to free the TV's small RAM. Nothing runs in the background by design.
-- **Sound presets**: Voice, Movie, Night, Normal. They write the TV's own sound settings. The original values are kept in a restore file.
+- **Sound presets**: Voice, Movie, Night, Normal. They write the TV's own sound settings. The original values are kept in a restore file. The preset the TV has now is marked (blue outline), read from the TV when the page opens and when it comes back to the screen; if the four values were changed by hand on the TV and match no preset, none is marked.
 - **Privacy panel** (in the settings, under Layout): what the TV itself reports about cameras and microphones, whether a camera and a microphone are found, two switches that block them for every app, and one button that revokes the microphone and camera permission from every app. Details below.
 - **Security panel** (in the settings, under Privacy): a read-only check of the TV's settings, the network ports it listens on, a switch for the Cast receiver, a switch that asks apps to limit ad personalisation and a switch that turns off six unused system services and a switch for the expiry of accepted adb keys. Details below.
 - **Optimize TV** (in the settings, under Security): free memory, free storage, time since the TV started and the age of its last security patch, with one button that cleans up and shows the numbers before and after. Details below.
