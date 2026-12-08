@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.4.0-beta.6 (2026-12-08)
-- Asked by the maintainer after trying the flick: people should see how a gesture is done. Under Settings, Gestures, a small **? How can I do it?** opens four short looping drawings, one per touchpad gesture: swipe (one step), tap (OK), hold (keeps scrolling) and flick to jump 5. Each shows the finger on the touchpad and what the TV does. They are drawn by the page itself (inline SVG, no file to fetch) and stand still on a phone set to reduce motion.
+- Asked by the maintainer: people should see how a gesture is done. Under Settings, Gestures, a small **? How can I do it?** opens four short looping drawings, one per touchpad gesture: swipe (one step), tap (OK), hold (keeps scrolling) and flick to jump 5. Each shows the finger on the touchpad and what the TV does. They are drawn by the page itself (inline SVG, no file to fetch) and stand still on a phone set to reduce motion.
 - The same four drawings are in the README, touchpad section, from `docs/gestures/` (allowlisted in `.gitignore` and added to the download). A test keeps the files equal to the page's drawings.
 - The help names the README section on GitHub in plain text, not as a link: the page still holds no outside address (one of its tested safety rules), and the phone apps drop any link to another address anyway.
 - Checks: all tests pass; the drawings were looked at frame by frame and the page in Chromium on a phone-sized screen, with the page's own security policy. Not yet seen on a real phone.
