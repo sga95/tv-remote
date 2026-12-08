@@ -1,23 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 108 x 108 dp canvas of an adaptive icon: keep the drawing inside the middle 66 x 66 dp. -->
+<!-- 108 x 108 dp canvas of an adaptive icon. The drawing is the iPhone icon (ios/mkicon.py), in its own 1024-point
+     space: the group scales it to 0.072 and centres it: as wide on the screen as on the iPhone, well inside the middle 66 dp circle. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#8fd0a3"
-        android:strokeWidth="4"
-        android:strokeLineJoin="round"
-        android:pathData="M42,26h24a6,6 0 0 1 6,6v44a6,6 0 0 1 -6,6h-24a6,6 0 0 1 -6,-6v-44a6,6 0 0 1 6,-6z" />
-    <path
-        android:fillColor="#8fd0a3"
-        android:pathData="M54,38m-5,0a5,5 0 1 1 10,0a5,5 0 1 1 -10,0" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#8fd0a3"
-        android:strokeWidth="4"
-        android:strokeLineCap="round"
-        android:pathData="M46,54h16M46,64h16" />
+    <group
+        android:scaleX="0.072"
+        android:scaleY="0.072"
+        android:translateX="17.136"
+        android:translateY="18.576">
+        <!-- the dark screen -->
+        <path
+            android:fillColor="#0F1016"
+            android:pathData="M306,317H718A93,93 0 0 1 811,410V630A93,93 0 0 1 718,723H306A93,93 0 0 1 213,630V410A93,93 0 0 1 306,317Z" />
+        <!-- frame, antennas and stand: light lilac to violet -->
+        <path
+            android:strokeWidth="34"
+            android:pathData="M306,300H718A110,110 0 0 1 828,410V630A110,110 0 0 1 718,740H306A110,110 0 0 1 196,630V410A110,110 0 0 1 306,300Z">
+            <aapt:attr name="android:strokeColor">
+                <gradient android:type="linear" android:startX="196" android:startY="196" android:endX="816" android:endY="816"
+                    android:startColor="#D4C4FF" android:endColor="#8B5CF6" />
+            </aapt:attr>
+        </path>
+        <path
+            android:strokeWidth="30"
+            android:strokeLineCap="round"
+            android:pathData="M440,300L372,206M584,300L652,206">
+            <aapt:attr name="android:strokeColor">
+                <gradient android:type="linear" android:startX="196" android:startY="196" android:endX="816" android:endY="816"
+                    android:startColor="#D4C4FF" android:endColor="#8B5CF6" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M463,772H561A11,11 0 0 1 561,794H463A11,11 0 0 1 463,772Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="196" android:startY="196" android:endX="816" android:endY="816"
+                    android:startColor="#D4C4FF" android:endColor="#8B5CF6" />
+            </aapt:attr>
+        </path>
+        <!-- the closed eye and its lashes -->
+        <path
+            android:strokeColor="#ECECF2"
+            android:strokeWidth="32"
+            android:strokeLineCap="round"
+            android:pathData="M352,506Q512,616 672,506" />
+        <path
+            android:strokeColor="#ECECF2"
+            android:strokeWidth="24"
+            android:strokeLineCap="round"
+            android:pathData="M390,546L362,594M450,572L438,626M512,580L512,636M574,572L586,626M634,546L662,594" />
+        <!-- the green light -->
+        <path
+            android:fillColor="#3FE0A3"
+            android:pathData="M747,690A13,13 0 1 1 773,690A13,13 0 1 1 747,690Z" />
+    </group>
 </vector>

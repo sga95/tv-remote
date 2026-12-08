@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same drawing in one colour, for the themed icons of Android 13 and later: the system keeps only its shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.072"
+        android:scaleY="0.072"
+        android:translateX="17.136"
+        android:translateY="18.576">
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="34"
+            android:pathData="M306,300H718A110,110 0 0 1 828,410V630A110,110 0 0 1 718,740H306A110,110 0 0 1 196,630V410A110,110 0 0 1 306,300Z" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="30"
+            android:strokeLineCap="round"
+            android:pathData="M440,300L372,206M584,300L652,206" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M463,772H561A11,11 0 0 1 561,794H463A11,11 0 0 1 463,772Z" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="32"
+            android:strokeLineCap="round"
+            android:pathData="M352,506Q512,616 672,506" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="24"
+            android:strokeLineCap="round"
+            android:pathData="M390,546L362,594M450,572L438,626M512,580L512,636M574,572L586,626M634,546L662,594" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M747,690A13,13 0 1 1 773,690A13,13 0 1 1 747,690Z" />
+    </group>
+</vector>
