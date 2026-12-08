@@ -74,6 +74,7 @@ One phone page, six parts to know. Each one comes in three layers: the short ver
 - **In short.** Swipe to move around the TV menus. Tap to choose OK.
 - **Under the hood.** Hold the finger pushed in one direction and it keeps scrolling, faster the further it is pushed.
 - **Did you know.** Swipes lock to one direction, and a small step back does not press the opposite key, so a shaky thumb does not go the wrong way.
+- **Optional: flick to jump 5.** Off unless you switch it on under Settings, Gestures (the choice stays on that phone). While the finger is held pushed and the remote keeps scrolling, a quick flick the other way and back moves 5 steps at once, in one command; each flick is one more block. A move back of more than about 60 px, or one that does not come back within 0.6 s, is a normal turn. Tried in a browser with simulated touches, not yet on a phone or with the TV's apps.
 
 ### The volume bar, with safety limits
 
@@ -556,7 +557,7 @@ flowchart TD
 - **Home network only.** Binds to the laptop LAN address only, serves private-range clients only.
 - **Two secrets** in the URL path, compared in constant time. Five wrong secrets in a row, each within five minutes of the one before, lock that client address for five minutes; a wrong secret older than five minutes is forgotten, so an occasional slip never adds up to a lockout. The owner secret always gets through. The pairing ticket of the app link is not a third secret: it pairs one app once and gives access to nothing by itself.
 - **Pairing.** The owner URL, or a one-time ticket from the owner page for the app, gives the device a random 256-bit cookie (`Secure`, `HttpOnly`, `SameSite=Strict`, 90 days). The server stores only its SHA-256 hash (newest ten devices) and compares in constant time. Encrypting the cookie would add nothing: it is opaque random data and already encrypted by TLS.
-- **Fixed commands.** Commands to the TV come only from fixed tables (keys, apps, sound presets, 1 to 5 volume steps, the four privacy switches, revoke all, the Cast and ad switches, optimize, clean restart). User input is only a lookup key, never part of a command. POST only; no CSRF risk because the secret is in the URL and not in a cookie.
+- **Fixed commands.** Commands to the TV come only from fixed tables (keys, apps, sound presets, 1 to 5 volume steps, blocks of 5 arrow presses, the four privacy switches, revoke all, the Cast and ad switches, optimize, clean restart). User input is only a lookup key, never part of a command. POST only; no CSRF risk because the secret is in the URL and not in a cookie.
 - **Strict response headers** (no-store, CSP with `default-src 'none'`, nosniff, no referrer, no framing, no camera/microphone/location). Requests and secrets are never logged. Nothing is recorded about what is watched.
 - **Traffic watch.** Every 15 seconds the server checks its own and adb's connections. Anything to the internet or to a host other than the TV is recorded and turns the panel to ALERT. Inbound from non-LAN addresses is recorded too. Limits: Windows only (it reads `tasklist` and `netstat`), TCP only, sampled every 15 seconds, so a very short connection can be missed. On other systems the panel says "not available on this system" and does not start the watch.
 - **Exclusive port bind.** A second server cannot share the port.
