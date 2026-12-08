@@ -209,10 +209,19 @@ tv_answer = lambda brand, model, release, sdk, packages, settings: "\n#next#\n".
     (brand, model, release, sdk, "".join("package:%s\n" % p for p in packages), "".join("%s=1\n" % s for s in settings)))
 ns["adb"] = lambda *a, **k: tv_answer("Philips", "UHD Android TV", "14", "34", [p for p, _ in ns["APPS"].values()], ns["SOUND_KEYS"] + ("adb_enabled",))
 assert ns["profile"]() == {"brand": "Philips", "model": "UHD Android TV", "android": "14", "sdk": 34, "apps": list(ns["APPS"]),
-                           "sound": True, "blocks": True}, "the tested TV gets everything"
+                           "sound": True, "preset": "", "blocks": True}, "the tested TV gets everything"
+for name, values in ns["SND_VALUES"].items():
+    settings = "".join("%s=%s\n" % kv for kv in zip(ns["SOUND_KEYS"], values)) + "adb_enabled=1\n"
+    ns["adb"] = lambda *a, **k: "\n#next#\n".join(("Philips", "TV", "14", "34", "", settings))
+    assert ns["profile"]()["preset"] == name, "the page is told which sound preset the TV has now: " + name
+    assert ns["SND"][name] == "; ".join("settings put global %s %s" % kv for kv in zip(ns["SOUND_KEYS"], values)), "a preset writes its four values"
+settings = "".join("%s=%s\n" % kv for kv in zip(ns["SOUND_KEYS"], (1, 1, 50, 41)))
+ns["adb"] = lambda *a, **k: "\n#next#\n".join(("Philips", "TV", "14", "34", "", settings))
+assert ns["profile"]()["preset"] == "", "values set by hand on the TV match no preset, and none is shown as chosen"
+assert len(set(ns["SND_VALUES"].values())) == len(ns["SND_VALUES"]), "no two presets have the same values"
 ns["adb"] = lambda *a, **k: tv_answer("Sony<script>", "BRAVIA 4K GB", "9", "28", ["com.netflix.ninja", "com.example.other"], ["adb_enabled", "sound_bass"])
 assert ns["profile"]() == {"brand": "Sonyscript", "model": "BRAVIA 4K GB", "android": "9", "sdk": 28, "apps": ["Netflix"],
-                           "sound": False, "blocks": False}, "another TV gets only what it has, and its name is cleaned"
+                           "sound": False, "preset": "", "blocks": False}, "another TV gets only what it has, and its name is cleaned"
 ns["adb"] = lambda *a, **k: "garbage"
 assert ns["profile"]() == {}, "an unreadable answer hides nothing and claims nothing"
 assert get("/" + TOKEN + "/tv", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/tv")[0] == 404, "the TV profile needs a paired device"

@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-08 (page: the sound preset in use is shown)
+- Sound presets: the page now shows which preset the TV has. Found on the first evening of use with the iPhone app: after opening the page, no preset was marked, and the marked one was hard to tell from the others. The TV profile the page already asks for (`/tv`) now also says which preset matches the TV's four sound settings (`preset`, empty when the values were set by hand on the TV); the page marks it when it opens and asks again each time it comes back to the screen. The chosen button of a "pick one" row (Sound, Layout) now has a blue outline and white text.
+
 ## 2026-12-07 (iPhone app: first try on a real phone)
 - README only, no code. The iPhone app (test build 0.1.3) was installed on the maintainer's iPhone with iloader 2.4.3 and paired with remote 1.4.0-beta.4: the app starts, **Open in the app** in Brave opens it directly, iOS asked no question about the local network, the pairing by ticket went through. "Optional: the phone app" now says what was tried and what was not (SideStore steps, paste route, refusal messages, reload after time off the screen, renewal after 7 days, daily use). The Android app is still not tested on a phone.
 
