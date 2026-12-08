@@ -23,7 +23,9 @@ Safety rules this file keeps (each one is checked by test_remote_fast.py where i
 - Every request needs a secret in its address, or the one-time pairing ticket made for its sender.
   Secrets are compared in constant time and never logged.
 - Whatever the phone sends is only ever used to look a command up in the fixed lists of section 2.
-  Nothing typed or sent by a visitor becomes part of a command.
+  One exception, the keyboard: the text it types reaches the TV, but only ASCII letters, digits and spaces,
+  at most 40, checked one by one; nothing the TV's shell could read as an instruction gets through.
+  That text is never recorded anywhere.
 - adb is started with a list of arguments, never through a shell on this computer.
 - Encryption (TLS) is mandatory. Secrets live in files next to the script, never in the code.
 - Nothing is recorded about what is watched. Counters live in memory and vanish on exit.
@@ -62,6 +64,7 @@ KEYS = {  # button name -> Android key code
     "Ch+": "KEYCODE_CHANNEL_UP", "Ch-": "KEYCODE_CHANNEL_DOWN",
     "Play/Pause": "KEYCODE_MEDIA_PLAY_PAUSE", "Input": "KEYCODE_TV_INPUT",
     "Pause": "KEYCODE_MEDIA_PAUSE",  # not on the page: for phone automations (pause only, never toggles)
+    "Enter": "KEYCODE_ENTER",        # the keyboard's Search button
 }
 for digit in range(10):  # the number pad: "0".."9"
     KEYS[str(digit)] = f"KEYCODE_{digit}"
@@ -120,6 +123,14 @@ for way in ("up", "down"):
 # One `input keyevent` with several key codes sends them one after the other.
 JUMP = 5
 JUMPS = {d: "input keyevent " + " ".join([KEYS[d]] * JUMP) for d in ("Up", "Down", "Left", "Right")}
+
+# Keyboard (see the page): text typed on the phone goes into the search field on the TV. It is the one command with
+# something from the phone in it, so the text must match TYPE_OK in full: ASCII letters, digits and spaces, at most
+# TYPE_MAX. No quote, no ; $ & | or newline, nothing the TV's shell would read as an instruction. A space travels as %s,
+# the way `input text` wants it. The text only passes through: it is never kept, counted or shown, here or on the panel.
+TYPE_MAX = 40
+TYPE_OK = re.compile(r"[A-Za-z0-9 ]{1,%d}" % TYPE_MAX)
+DELS = {str(n): "input keyevent " + " ".join(["KEYCODE_DEL"] * n) for n in range(1, TYPE_MAX + 1)}  # erase n letters
 
 # Volume bar safety, so a slip of the finger cannot blast the speakers or wake the house. Change the numbers here.
 # The bar never raises the volume above "day" (or above "night" between night_from and night_to o'clock),
@@ -781,6 +792,7 @@ ICONS = {
     "Home": _i('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'),
     "Back": _i('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
     "Menu": _i('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+    "Keyboard": _i('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h1M15 10h1M8 14h8"/>'),
     "Vol+": _i(_SPK + '<path d="M18 9v6M15 12h6"/>'),
     "Vol-": _i(_SPK + '<path d="M15 12h6"/>'),
     "Mute": _i(_SPK + '<path d="M16 9l5 6M21 9l-5 6"/>'),
@@ -838,6 +850,14 @@ svg{width:24px;height:24px}
 
 /* Rows under the pad: Back/Home/Menu, then three columns: volume pill, Power/Play/Input, channel pill */
 .nav,.dock{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.nav{grid-template-columns:repeat(4,1fr)}
+#kb{position:fixed;left:0;right:0;top:0;z-index:30;display:grid;gap:8px;max-width:440px;margin:0 auto;background:var(--s);border:1px solid var(--bd);border-top:0;border-radius:0 0 18px 18px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;box-shadow:0 10px 30px #000c}
+#kb[hidden]{display:none}
+#kbt{font:16px/1.2 -apple-system,system-ui,sans-serif;height:44px;padding:0 12px;border-radius:12px;border:1.5px solid var(--ac);background:var(--bg);color:var(--tx);-webkit-user-select:text;user-select:text;outline:0}
+.kbr{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.kb3{grid-template-columns:repeat(3,1fr)}
+.kbr button{height:40px;border-radius:12px;background:var(--s2);border:1px solid var(--bd);color:var(--tx);font-size:14px;display:grid;place-items:center}
+.kbr svg{width:20px;height:20px}.kl svg{transform:rotate(-90deg)}.kr svg{transform:rotate(90deg)}.kd svg{transform:rotate(180deg)}
+#kbn{margin:0 2px;font-size:12px;line-height:1.4;color:var(--mu)}#kbn.hit{color:var(--ac)}
 .pill,.mid{display:flex;flex-direction:column;gap:8px}
 .pill{background:var(--s);border:1px solid var(--bd);border-radius:28px;padding:6px}
 .pill button{flex:1;border:0;background:transparent;height:auto;min-height:52px;border-radius:22px}
@@ -879,7 +899,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.ghost{animation:none}}
 
 /* Layout "Simple" (.sm): hide everything but a large D-pad, Back, Home, volume and power */
-.sm .apps,.sm .pad,.sm .snd,.sm .nav button:last-child,.sm .dock .pill:last-child,.sm .mid button:not(.pw){display:none}
+.sm .apps,.sm .pad,.sm .snd,.sm .nav button:nth-child(n+3),.sm .dock .pill:last-child,.sm .mid button:not(.pw){display:none}
 .sm .nav,.sm .dock{grid-template-columns:repeat(2,1fr)}
 .sm button{min-height:64px}
 .sm .dp{display:grid;grid-template:repeat(3,92px)/repeat(3,92px)}
@@ -942,6 +962,38 @@ const a = name => press('app/' + encodeURIComponent(name));   // open an app
 const s = (name, el) => { press('snd/' + encodeURIComponent(name)); el.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el)); };
 // Light an element up for a moment (feedback for swipes and taps).
 const flash = (el, cls) => { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 180); };
+
+// ---------------------------------------------------------------- Keyboard
+// Type on the phone, the search field on the TV follows. 0.4 s after the last change the page sends only what
+// changed: erase the letters that went (del/<n>), type the new ones (type/<text>). The requests go one after the
+// other, in order. Letters, digits and spaces only, as the server allows; accents become plain letters.
+// Nothing is kept: no storage, and the field is emptied when the panel closes or the page leaves the screen.
+const kb = document.getElementById('kb'), kbt = document.getElementById('kbt'), kbn = document.getElementById('kbn');
+let kbSent = '', kbTimer = 0, kbQ = Promise.resolve();   // kbSent: what this page has typed on the TV so far
+const kbPost = path => { kbQ = kbQ.then(() => fetch('/'+T+'/'+path, {method: 'POST'})).catch(() => {}); };
+const kbClean = v => v.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^A-Za-z0-9 ]/g, '').slice(0, @TYPE_MAX@);
+const kbSync = () => {
+  clearTimeout(kbTimer);
+  const v = kbt.value; let p = 0;
+  while (p < v.length && p < kbSent.length && v[p] === kbSent[p]) p++;
+  if (kbSent.length > p) kbPost('del/' + (kbSent.length - p));
+  if (v.length > p) kbPost('type/' + encodeURIComponent(v.slice(p)));
+  kbSent = v;
+};
+kbt.addEventListener('input', () => {
+  const v = kbClean(kbt.value);
+  if (v !== kbt.value) { kbt.value = v; flash(kbn, 'hit'); }   // something was left out: the note lights up
+  clearTimeout(kbTimer); kbTimer = setTimeout(kbSync, 400);
+});
+kbt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); kbEnter(); } });
+// The panel's buttons must not take the focus from the field, or the phone's keyboard would close at every tap.
+['pointerdown', 'mousedown'].forEach(t => kb.addEventListener(t, e => { if (e.target.closest('button')) e.preventDefault(); }));
+const kbKey = name => { kbSync(); kbPost('key/' + encodeURIComponent(name)); kbt.focus(); };   // move around, text sent first
+const kbEnter = () => kbKey('Enter');
+const kbClear = () => { kbt.value = ''; kbSync(); kbt.focus(); };   // erases on the TV what this page typed there
+const kbOpen = () => { kbt.value = ''; kbSent = ''; kb.hidden = false; kbt.focus(); };
+const kbClose = () => { kbSync(); kbt.value = ''; kbSent = ''; kb.hidden = true; kbt.blur(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && !kb.hidden) kbClose(); });
 
 // ---------------------------------------------------------------- Touchpad
 // Swipe = arrow keys, tap = OK. Hold the finger pushed to one side and it keeps stepping, faster the further you push.
@@ -1479,7 +1531,8 @@ def page(tok, admin=False, app=""):
         f'<section class=num>{digits}</section>'
         f'<section class=pad id=pad role=application aria-label="Touchpad: swipe to move, tap to select">{arrows}<i class=ring></i><i class=ghost></i></section>'
         f'<section class=dp>{dpad}</section>'
-        f'<section class=nav>{key("Back")}{key("Home")}{key("Menu")}</section>'
+        f'<section class=nav>{key("Back")}{key("Home")}{key("Menu")}'
+        f'<button onclick="kbOpen()" aria-label="Keyboard">{ICONS["Keyboard"]}</button></section>'
         '<section class=dock>'
         f'<div class=pill>{key("Vol+", "v")}<div id=vol role=slider aria-label="Volume: drag up or down"><i></i><b>--</b></div>{key("Mute")}{key("Vol-", "v")}</div>'
         f'<div class=mid>{key("Power", "pw")}{key("Play/Pause")}{key("Input")}</div>'
@@ -1489,6 +1542,18 @@ def page(tok, admin=False, app=""):
         '</main>'
         f'<div class=more aria-label="Settings below" onclick="document.querySelector(\'footer\').scrollIntoView()">{CHEV}</div>'
         '</div><i id=sv></i>'
+        # The keyboard panel: at the top of the screen, so the phone's own keyboard below does not cover it.
+        '<div id=kb hidden role=dialog aria-label="Type on the TV">'
+        f'<input id=kbt maxlength={TYPE_MAX} autocomplete=off autocorrect=off autocapitalize=off spellcheck=false '
+        'enterkeyhint=search placeholder="Type here, the TV follows" aria-label="Text for the search on the TV">'
+        '<div class=kbr>' + "".join(f'<button class=k{c} onpointerdown="kbKey(\'{n}\')" aria-label="{n}">{CHEV}</button>'
+                                    for c, n in zip("ludr", ("Left", "Up", "Down", "Right")))
+        + '<button onpointerdown="kbKey(\'OK\')">OK</button>'
+        f'<button onpointerdown="kbKey(\'Back\')" aria-label="Back">{ICONS["Back"]}</button></div>'
+        '<div class="kbr kb3"><button onpointerdown="kbClear()">Clear</button><button onpointerdown="kbEnter()">Search</button>'
+        '<button onpointerdown="kbClose()">Done</button></div>'
+        f'<p id=kbn>Open the search on the TV first. Letters, numbers and spaces, up to {TYPE_MAX}; accents become plain '
+        'letters. Nothing you type is kept, on this page or on the remote.</p></div>'
         f'<footer><h2 id=tvn></h2><h2>Layout</h2><section class=seg id=lay>{layouts}</section>'
         '<h2>Gestures</h2><section class=seg id=gst><button data-g=0 onpointerdown="gest(0)">Off</button>'
         f'<button data-g=1 onpointerdown="gest(1)">Flick to jump {JUMP}</button></section>'
@@ -1519,7 +1584,7 @@ def page(tok, admin=False, app=""):
         + (f'<a id=app href="{app}">Open in the app</a>' if admin and app else "")
         + ("<pre id=st></pre>" if admin else "")
         + (f'<p id=ver>tv-remote {VERSION} {CHANNEL}</p>' if VERSION else "") + '</footer>')
-    script = JS.replace("@TOK@", tok).replace("@LIMITS@", json.dumps(VOL_LIMITS)) + (STATS_JS if admin else "")
+    script = JS.replace("@TOK@", tok).replace("@TYPE_MAX@", str(TYPE_MAX)).replace("@LIMITS@", json.dumps(VOL_LIMITS)) + (STATS_JS if admin else "")
     return ('<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
             '<meta name=color-scheme content=dark><meta name=theme-color content="#0a0a0f"><meta name=apple-mobile-web-app-capable content=yes>'
             f'<title>TV remote</title><style>{CSS}</style></head><body>{body}<script>{script}</script></body></html>')
@@ -1641,6 +1706,10 @@ class H(BaseHTTPRequestHandler):
             cmd = VSTEP[name]
         elif kind == "jump" and name in JUMPS:
             cmd = JUMPS[name]
+        elif kind == "type" and TYPE_OK.fullmatch(name):
+            cmd = "input text " + name.replace(" ", "%s")
+        elif kind == "del" and name in DELS:
+            cmd = DELS[name]
         elif kind == "snd" and name in SND:
             cmd = SND[name]
         elif kind == "priv" and name in PRIV:
