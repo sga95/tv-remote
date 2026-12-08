@@ -69,6 +69,11 @@ assert post("/" + TOKEN + "/key/7", cookie="dev=" + cookie)[0] == 200 and sent[-
 assert post("/" + TOKEN + "/vol/down/2", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "input keyevent KEYCODE_VOLUME_DOWN & input keyevent KEYCODE_VOLUME_DOWN & ", "volume bar presses the volume key"
 assert post("/" + TOKEN + "/vol/up/6", cookie="dev=" + cookie)[0] == 404, "at most 5 volume steps per request"
 assert post("/" + TOKEN + "/vol/up/1; reboot", cookie="dev=" + cookie)[0] == 404, "volume steps come from a fixed table"
+assert post("/" + TOKEN + "/jump/Down", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "input keyevent" + " KEYCODE_DPAD_DOWN" * 5, "a block jump is 5 arrow presses in one command"
+assert sorted(ns["JUMPS"]) == ["Down", "Left", "Right", "Up"] and post("/" + TOKEN + "/jump/OK", cookie="dev=" + cookie)[0] == 404, "block jumps exist for the four arrows only"
+assert post("/" + TOKEN + "/jump/Down", cookie="")[0] == 404, "a block jump needs a paired device"
+pg = ns["page"]("x", False)
+assert pg.count('onpointerdown="gest(') == 2 and "gest(gestures);" in pg and "localStorage.gest == '1'" in pg, "the gesture has a switch, off unless this phone saved it on"
 ns["vol_get"] = lambda: {"v": 1, "max": 100}  # no adb in the test
 assert get("/" + TOKEN + "/vol", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/vol")[0] == 404, "volume read needs a paired device"
 assert post("/" + TOKEN + "/priv/mic/block", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "cmd sensor_privacy enable 0 microphone", "privacy switch"

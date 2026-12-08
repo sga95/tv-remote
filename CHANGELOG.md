@@ -1,7 +1,11 @@
 # Changelog
 
-## 2026-12-08 (page: the sound preset in use is shown)
+## 1.4.0-beta.5 (2026-12-08)
+- New optional gesture, off by default, switched on under Settings, Gestures (kept on the phone, like the layout). While the finger is held pushed and the touchpad repeats one direction, a quick flick the other way and back sends 5 presses of that arrow at once instead of a step back. The maintainer's idea for long lists. A move back of more than 60 px, or one that does not come back within 0.6 s, is a normal turn; with the switch off the touchpad works exactly as before.
+- Server: a fixed table `JUMPS` (`/jump/Up`, `Down`, `Left`, `Right`), each one `input keyevent` with the arrow key 5 times. Nothing else is accepted after `/jump/`.
+- Checks: server tests for the table, the refusals and the switch; the gesture run in Chromium with simulated touches (switch off: no jump, as before; on: one jump per flick and no step back; no return: no jump; a long fast move back: steps the other way at once; the choice survives a reload). Not tried on a phone or on the TV: whether every app follows 5 quick presses is not known.
 - Sound presets: the page now shows which preset the TV has. Found on the first evening of use with the iPhone app: after opening the page, no preset was marked, and the marked one was hard to tell from the others. The TV profile the page already asks for (`/tv`) now also says which preset matches the TV's four sound settings (`preset`, empty when the values were set by hand on the TV); the page marks it when it opens and asks again each time it comes back to the screen. The chosen button of a "pick one" row (Sound, Layout) now has a blue outline and white text.
+- Pre-release, like the other betas: not yet used by the maintainer in daily life.
 
 ## 2026-12-07 (iPhone app: first try on a real phone)
 - README only, no code. The iPhone app (test build 0.1.3) was installed on the maintainer's iPhone with iloader 2.4.3 and paired with remote 1.4.0-beta.4: the app starts, **Open in the app** in Brave opens it directly, iOS asked no question about the local network, the pairing by ticket went through. "Optional: the phone app" now says what was tried and what was not (SideStore steps, paste route, refusal messages, reload after time off the screen, renewal after 7 days, daily use). The Android app is still not tested on a phone.

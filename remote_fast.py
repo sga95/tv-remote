@@ -116,6 +116,11 @@ for way in ("up", "down"):
     for presses in (1, 2, 3, 4, 5):
         VSTEP[f"{way}/{presses}"] = f"input keyevent KEYCODE_VOLUME_{way.upper()} & " * presses
 
+# Block jump (optional touchpad gesture, see the page): one arrow key pressed JUMP times in one go.
+# One `input keyevent` with several key codes sends them one after the other.
+JUMP = 5
+JUMPS = {d: "input keyevent " + " ".join([KEYS[d]] * JUMP) for d in ("Up", "Down", "Left", "Right")}
+
 # Volume bar safety, so a slip of the finger cannot blast the speakers or wake the house. Change the numbers here.
 # The bar never raises the volume above "day" (or above "night" between night_from and night_to o'clock),
 # and one drag raises it by at most "drag" steps: for more, lift the finger and drag again. Lowering is never limited.
@@ -848,7 +853,8 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .seg button.on{background:#1f2c45;color:#fff;font-weight:600;box-shadow:inset 0 0 0 1.5px var(--ac)}
 
 /* Privacy panel: what the TV reported (#pvt) and the two switches. A switch that is .on means "blocked". */
-#prv,#secb{grid-template-columns:repeat(2,1fr)}
+#prv,#secb,#gst{grid-template-columns:repeat(2,1fr)}
+#gsh{margin:-4px 2px 0;font-size:12px;line-height:1.4;color:var(--mu)}
 #pvt,#opt,#sct{margin:0;padding:12px;border-radius:16px;background:#0f0f15;border:1px solid var(--bd);font:12px/1.5 ui-monospace,monospace;color:var(--mu);white-space:pre-wrap}
 
 /* Warning when adb cannot use the TV (#lnk): fixed over the page, so the layout does not move */
@@ -945,17 +951,36 @@ let startX = null, startY,        // where the finger landed (null = no finger o
     reach,                        // furthest distance from the start: tells a tap from a swipe
     gridX = 0, gridY = 0,         // how far the dot grid has slid
     axis, dir,                    // the locked axis ('x' or 'y') and the last direction sent
-    timer;                        // the hold-to-repeat timer
+    timer,                        // the hold-to-repeat timer
+    held,                         // the hold-to-repeat has stepped during this touch: a flick can follow
+    holdX, holdY,                 // where the finger rested at the last repeated step
+    flick;                        // time a flick against the held direction began (null = none)
+
+// Optional gesture, off unless switched on in the settings. The choice stays on this phone, like the layout.
+// While the hold repeats one direction, a quick flick the other way and back sends a block of steps at once
+// (one request, see JUMPS in the server file) instead of a step back. A flick that does not come back within
+// 0.6 s was a real turn: the touchpad then goes on as it always does.
+let gestures = false;
+const gest = on => {
+  gestures = !!on;
+  try { localStorage.gest = on ? '1' : ''; } catch (e) {}
+  document.querySelectorAll('#gst button').forEach(b => b.classList.toggle('on', b.dataset.g == (on ? '1' : '0')));
+};
+try { gestures = localStorage.gest == '1'; } catch (e) {}
+const FLICK = 20;   // px against the held direction that start a flick
+const BACK = 10;    // px from the resting point that count as "back"
+const TURN = 60;    // px against the hold that are a real turn at once, not a flick
 
 // Runs 33 times a second while a finger is down. If the finger rests (150 ms) at least 40 px away from
 // where it started, repeat the last direction: every 380 ms at first, down to every 70 ms far out.
 const repeat = () => {
-  if (dir == null || Date.now() - movedAt < 150) return;
+  if (flick != null && Date.now() - flick > 600) { flick = null; held = false; anchorX = lastX; anchorY = lastY; }
+  if (dir == null || flick != null || Date.now() - movedAt < 150) return;
   const sign = (dir == 'Right' || dir == 'Down') ? 1 : -1;
   const pushed = (axis == 'x' ? lastX - startX : lastY - startY) * sign;
   if (pushed < 40) return;
   const gap = Math.max(70, 380 - (pushed - 40) * 4);
-  if (Date.now() - steppedAt >= gap) { steppedAt = Date.now(); move(dir); }
+  if (Date.now() - steppedAt >= gap) { steppedAt = Date.now(); held = true; holdX = lastX; holdY = lastY; move(dir); }
 };
 const release = () => { startX = null; clearInterval(timer); };
 
@@ -964,7 +989,7 @@ pad.onpointerdown = e => {
   pad.classList.add('used');            // hides the ghost-finger hint for good
   startX = anchorX = lastX = e.clientX;
   startY = anchorY = lastY = e.clientY;
-  downAt = movedAt = Date.now(); reach = 0; axis = dir = null; steppedAt = 0;
+  downAt = movedAt = Date.now(); reach = 0; axis = dir = null; steppedAt = 0; held = false; flick = null;
   clearInterval(timer);
   timer = setInterval(repeat, 30);
 };
@@ -975,6 +1000,19 @@ pad.onpointermove = e => {
   gridX = (gridX + e.clientX - lastX) % 22; gridY = (gridY + e.clientY - lastY) % 22;
   lastX = e.clientX; lastY = e.clientY; movedAt = Date.now();
   pad.style.setProperty('--bx', gridX + 'px'); pad.style.setProperty('--by', gridY + 'px');
+  if (gestures && held) {
+    const sign = (dir == 'Right' || dir == 'Down') ? 1 : -1;
+    const back = (axis == 'x' ? holdX - lastX : holdY - lastY) * sign;   // how far the finger went against the hold
+    if (flick == null && back >= FLICK) flick = Date.now();
+    if (flick != null && back > TURN) { flick = null; held = false; }   // too far for a flick: a real turn, handled below
+    if (flick != null) {
+      if (back <= BACK) {   // back where it rested: one block, then the hold goes on
+        flick = null; anchorX = lastX; anchorY = lastY; steppedAt = Date.now();
+        press('jump/' + dir); flash(pad.querySelector('.' + ARROW[dir]), 'hit');
+      }
+      return;
+    }
+  }
   // Has the finger gone one STEP from the anchor, clearly more along one axis than the other?
   // After the first step the swipe is locked to that axis, so a slightly diagonal finger does not wander.
   const dx = lastX - anchorX, dy = lastY - anchorY;
@@ -1314,6 +1352,7 @@ const lay = name => {
 let saved = '';
 try { saved = localStorage.lay || ''; } catch (e) {}
 lay(saved);
+gest(gestures);
 // ---------------------------------------------------------------- The TV decides
 // When the page opens it asks the TV what it is and what it has, and offers only that: buttons for the apps that
 // are installed, the sound presets only where their settings exist, the privacy blocks only from Android 12 on.
@@ -1380,6 +1419,10 @@ def page(tok, admin=False, app=""):
         f'<div class=more aria-label="Settings below" onclick="document.querySelector(\'footer\').scrollIntoView()">{CHEV}</div>'
         '</div><i id=sv></i>'
         f'<footer><h2 id=tvn></h2><h2>Layout</h2><section class=seg id=lay>{layouts}</section>'
+        '<h2>Gestures</h2><section class=seg id=gst><button data-g=0 onpointerdown="gest(0)">Off</button>'
+        f'<button data-g=1 onpointerdown="gest(1)">Flick to jump {JUMP}</button></section>'
+        '<p id=gsh>Hold the touchpad pushed to one side; a quick flick the other way and back moves '
+        f'{JUMP} steps at once. Off: the touchpad works as always.</p>'
         '<h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
         '<section class=seg id=prv><button id=mic disabled onpointerdown="priv(\'mic\')">Microphone</button>'
         '<button id=cam disabled onpointerdown="priv(\'cam\')">Camera</button></section>'
@@ -1516,6 +1559,8 @@ class H(BaseHTTPRequestHandler):
             cmd = launch(name)
         elif kind == "vol" and name in VSTEP:
             cmd = VSTEP[name]
+        elif kind == "jump" and name in JUMPS:
+            cmd = JUMPS[name]
         elif kind == "snd" and name in SND:
             cmd = SND[name]
         elif kind == "priv" and name in PRIV:
