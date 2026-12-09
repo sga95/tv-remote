@@ -80,6 +80,15 @@ One phone page, six parts to know. Each one comes in three layers: the short ver
 <p align="center"><img src="docs/gestures/swipe.svg" alt="Swipe: the finger slides right on the touchpad and the frame on the TV moves one tile right" width="300"> <img src="docs/gestures/tap.svg" alt="Tap: the finger taps the touchpad and the chosen tile on the TV flashes, that is OK" width="300"></p>
 <p align="center"><img src="docs/gestures/hold.svg" alt="Hold: the finger stays pushed down and the frame on the TV goes down the list one row at a time" width="300"> <img src="docs/gestures/flick.svg" alt="Flick to jump 5: while the finger is held down, a quick flick up and back makes the frame on the TV jump 5 rows" width="300"></p>
 
+### Type on the TV
+
+- **In short.** The keyboard key, next to Menu, opens a field at the top of the screen. Open the search on the TV first, then type on the phone: the TV's search field follows as you type, so the results come up while you write.
+- **Under the hood.** 0.4 s after you stop, the page sends only what changed: the letters to erase, then the new ones, in order. The arrows, OK and Back in the panel move around the results without closing the phone's keyboard, and what you typed is sent before the move. **Search** sends Enter, **Clear** erases on the TV what the page typed, **Done** closes the panel.
+- **What it accepts.** ASCII letters, digits and spaces, up to 40 at a time. Accents become plain letters (à becomes a); anything else (apostrophes, punctuation, emoji) is left out, and the note under the field lights up when that happens. Meant for searching titles, not for passwords or email addresses.
+- **What stays private.** Nothing you type is kept: the page stores nothing, empties the field when the panel closes or the page leaves the screen, and asks the phone not to correct or remember it (`autocomplete`, `autocorrect`, `spellcheck` off). The remote passes the text on and keeps no trace of it: no record, no counter, no file, nothing on the owner panel; a test checks this. Two things are outside the remote's reach: the phone's own keyboard may still learn words (Gboard has an incognito mode; on iPhone, predictive text can be turned off under Settings, General, Keyboard), and the app on the TV sees what you search for, as it would with its own keyboard.
+- **Not in the Simple layout**, which keeps its few large keys.
+- Tried in a browser with a simulated phone, not yet on a real phone or with the TV's apps: whether every app accepts typed text is not known.
+
 ### The volume bar, with safety limits
 
 <p align="center"><img src="docs/parts/volume.png" alt="The volume control of the Future layout: a bar filled with light and the number 28 above it" width="300"></p>
@@ -125,7 +134,7 @@ flowchart LR
     C -. "never" .-> I(("Internet"))
 ```
 
-The phone loads one page from `remote_fast.py`. Each button sends a small request back. The program looks the request up in a fixed list of commands and hands that one command to the TV through adb, Android's own debugging tool. Whatever the phone sends is only ever a name to look up: it never becomes part of a command.
+The phone loads one page from `remote_fast.py`. Each button sends a small request back. The program looks the request up in a fixed list of commands and hands that one command to the TV through adb, Android's own debugging tool. Whatever the phone sends is only ever a name to look up: it never becomes part of a command. One exception, the keyboard: its text reaches the TV, but only letters, digits and spaces (see [Type on the TV](#type-on-the-tv)).
 
 ## Four layouts, one page
 
@@ -561,7 +570,7 @@ flowchart TD
 - **Home network only.** Binds to the laptop LAN address only, serves private-range clients only.
 - **Two secrets** in the URL path, compared in constant time. Five wrong secrets in a row, each within five minutes of the one before, lock that client address for five minutes; a wrong secret older than five minutes is forgotten, so an occasional slip never adds up to a lockout. The owner secret always gets through. The pairing ticket of the app link is not a third secret: it pairs one app once and gives access to nothing by itself.
 - **Pairing.** The owner URL, or a one-time ticket from the owner page for the app, gives the device a random 256-bit cookie (`Secure`, `HttpOnly`, `SameSite=Strict`, 90 days). The server stores only its SHA-256 hash (newest ten devices) and compares in constant time. Encrypting the cookie would add nothing: it is opaque random data and already encrypted by TLS.
-- **Fixed commands.** Commands to the TV come only from fixed tables (keys, apps, sound presets, 1 to 5 volume steps, blocks of 5 arrow presses, the four privacy switches, revoke all, the Cast and ad switches, optimize, clean restart). User input is only a lookup key, never part of a command. POST only; no CSRF risk because the secret is in the URL and not in a cookie.
+- **Fixed commands.** Commands to the TV come only from fixed tables (keys, apps, sound presets, 1 to 5 volume steps, blocks of 5 arrow presses, the four privacy switches, revoke all, the Cast and ad switches, optimize, clean restart). User input is only a lookup key, never part of a command. The one exception is the keyboard's text: it must match `[A-Za-z0-9 ]`, 1 to 40 characters, as a whole, so nothing the TV's shell would read as an instruction (quotes, `;`, `$`, `&`, `|`, newlines) can get in, and it is never recorded. POST only; no CSRF risk because the secret is in the URL and not in a cookie.
 - **Strict response headers** (no-store, CSP with `default-src 'none'`, nosniff, no referrer, no framing, no camera/microphone/location). Requests and secrets are never logged. Nothing is recorded about what is watched.
 - **Traffic watch.** Every 15 seconds the server checks its own and adb's connections. Anything to the internet or to a host other than the TV is recorded and turns the panel to ALERT. Inbound from non-LAN addresses is recorded too. Limits: Windows only (it reads `tasklist` and `netstat`), TCP only, sampled every 15 seconds, so a very short connection can be missed. On other systems the panel says "not available on this system" and does not start the watch.
 - **Exclusive port bind.** A second server cannot share the port.
@@ -612,6 +621,7 @@ Every promise above, and the check behind it (`python test_remote_fast.py`). "No
 | The remote offers only what the TV reports (installed apps, sound settings, Android level); an unreadable answer hides nothing | recorded answers of two TVs and an unreadable one | tested |
 | It works on TVs of other makers | none (one TV available; other makers are covered by recorded answers only) | not tested |
 | Commands only from fixed tables, volume steps and privacy switches included | allowlist, `snd/Evil`, volume step and privacy switch checks | tested |
+| Keyboard text: letters, digits and spaces only, 1 to 40, paired device only, never recorded | 18 refused texts (quotes, `;`, `$`, `&`, `\|`, `\`, backtick, `%`, `/`, newline, tab, accents, 41 letters, empty) send nothing; a typed word is not in the records, counters, owner panel or files | tested |
 | The Optimize panel shows numbers parsed from the TV's answer; the clean-up is one fixed command | recorded-answer, unreadable-answer and fixed-command checks | tested |
 | Clean restart is one fixed command; a TV that stopped answering is connected again | fixed-command and reconnect checks | tested |
 | After a clean restart the page reports what became more exposed | none (run once by hand on the tested TV: nothing changed, reported as such) | not tested |

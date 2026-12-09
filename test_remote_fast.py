@@ -92,6 +92,33 @@ ids = re.findall(r'\bid="([^"]+)"', "".join(G.values()))
 assert len(ids) == len(set(ids)), "no id twice among the drawings: they share one page"
 with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
     assert '\n### A touchpad replaces the arrow keys\n' in f.read() and 'section "A touchpad replaces the arrow keys"' in pg, "the page names a README section that exists"
+# Keyboard: the one command with text from the phone in it. Letters, digits and spaces only, at most 40, never kept.
+dev = "dev=" + cookie
+assert post("/" + TOKEN + "/type/Stranger%20Things%202", cookie=dev)[0] == 200 and sent[-1] == "input text Stranger%sThings%s2", "typed text reaches the TV, a space as %s"
+for bad in ("a%3Bb", "a%27b", "a%22b", "a%24b", "a%26b", "a%7Cb", "a%0Ab", "a%0Db", "a%25b", "a%5Cb", "a%60b", "%C3%A0", "a-b", "a.b", "a%2Fb", "a%09b", "x" * 41, ""):
+    n = len(sent)
+    assert post("/" + TOKEN + "/type/" + bad, cookie=dev)[0] == 404 and len(sent) == n, "refused, nothing sent: %r" % bad
+assert post("/" + TOKEN + "/type/" + "x" * 40, cookie=dev)[0] == 200 and sent[-1] == "input text " + "x" * 40, "up to 40 letters in one go"
+assert post("/" + TOKEN + "/type/abc", cookie="")[0] == 404 and post("/" + TOKEN + "/del/1", cookie="")[0] == 404, "typing needs a paired device"
+assert post("/" + TOKEN + "/del/3", cookie=dev)[0] == 200 and sent[-1] == "input keyevent" + " KEYCODE_DEL" * 3, "erase 3 letters in one command"
+assert all(post("/" + TOKEN + "/del/" + n, cookie=dev)[0] == 404 for n in ("0", "41", "-1", "1;reboot", "")), "1 to 40 erases only"
+assert post("/" + TOKEN + "/key/Enter", cookie=dev)[0] == 200 and sent[-1] == "input keyevent KEYCODE_ENTER", "the keyboard's Search button"
+secret_word = "Zq7xWordNobodyTypes"
+ns["EV"].clear(), post("/" + TOKEN + "/type/" + secret_word, cookie=dev)
+get("/" + ADMIN + "/stats")
+kept = repr(list(ns["EV"])) + repr(ns["ST"]) + F.body.decode("utf-8", "replace")
+for name in os.listdir(os.path.dirname(path)):
+    full = os.path.join(os.path.dirname(path), name)
+    if os.path.isfile(full) and name != os.path.basename(path):
+        with open(full, "rb") as f:
+            kept += f.read().decode("utf-8", "replace")
+assert sent[-1].endswith(secret_word) and secret_word not in kept, "typed text is not in the records, the counters, the owner panel or any file"
+pg = ns["page"]("x", False)
+assert "autocomplete=off autocorrect=off autocapitalize=off spellcheck=false" in pg and "<form" not in pg, "the field asks the phone not to remember or correct it"
+kbjs = pg.split("// ---------------------------------------------------------------- Keyboard")[1].split("// ----------------")[0]
+assert "Storage" not in kbjs and "cookie" not in kbjs and "kbPost('type/'" in kbjs, "the keyboard keeps nothing on the phone"
+assert "if (document.hidden && !kb.hidden) kbClose()" in pg and "kbt.value = ''; kbSent = ''; kb.hidden = true" in pg, "the field is emptied when the panel closes or the page leaves the screen"
+assert "@TYPE_MAX@" not in pg and "slice(0, 40)" in pg and "maxlength=40" in pg, "the page holds the same limit as the server"
 ns["vol_get"] = lambda: {"v": 1, "max": 100}  # no adb in the test
 assert get("/" + TOKEN + "/vol", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/vol")[0] == 404, "volume read needs a paired device"
 assert post("/" + TOKEN + "/priv/mic/block", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "cmd sensor_privacy enable 0 microphone", "privacy switch"
