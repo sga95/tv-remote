@@ -34,6 +34,9 @@ jobs:
           python3 test_remote_fast.py
           python3 make_package.py "$VERSION"
           ZIP="dist/tv-remote-$VERSION.zip"
+          # The self-check again, inside the download: setup.py runs it there (step 6), where only the packaged files are.
+          python3 -m zipfile -e "$ZIP" pkgcheck
+          (cd "pkgcheck/tv-remote-$VERSION" && python3 test_remote_fast.py)
           SUM=$(sha256sum "$ZIP" | cut -d' ' -f1)
           SIZE=$(stat -c %s "$ZIP")
           PRE=$(sha256sum precheck.py | cut -d' ' -f1)

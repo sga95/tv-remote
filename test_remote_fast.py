@@ -86,8 +86,9 @@ for name, svg in G.items():
     assert "prefers-reduced-motion:reduce" in svg and "<title>" in svg and "://" not in svg, "%s: a title, a still frame for less motion, no address" % name
     with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
         assert '<img src="docs/gestures/%s.svg"' % name in f.read(), "the README shows %s" % name
-    with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
-        assert '"docs/gestures/%s.svg"' % name in f.read(), "the download holds docs/gestures/%s.svg" % name
+    if os.path.exists(os.path.join(here, "make_package.py")):  # in the repository; the download has no make_package.py
+        with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
+            assert '"docs/gestures/%s.svg"' % name in f.read(), "the download holds docs/gestures/%s.svg" % name
 ids = re.findall(r'\bid="([^"]+)"', "".join(G.values()))
 assert len(ids) == len(set(ids)), "no id twice among the drawings: they share one page"
 with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
@@ -380,8 +381,23 @@ assert ns["PIN"] == ns["hashlib"].sha256(b"first certificate").hexdigest(), "the
 link = ns["app_link"](("192.0.2.7", 8765), "ticket-1")
 assert link == f"sga95-tvremote://192.0.2.7:8765/ticket-1?t={TOKEN}&pin={ns['PIN']}", "the app link holds the listening address, a ticket, the plain secret and the fingerprint"
 assert '"Host"' not in src and "headers.get('Host'" not in src, "the address in the link is never taken from what a visitor sent"
-assert not re.search(outside, ns["page"]("x", False, link), re.I), "the plain remote never shows the app link"
-pg = ns["page"]("x", True, link)
+# The home-screen icon: inside the page (two tags, the same picture), so no browser asks the server for one.
+import base64
+icon_tags = f'<link rel=apple-touch-icon href="{ns["HOME_ICON"]}"><link rel=icon href="{ns["HOME_ICON"]}">'
+for p in (ns["page"]("x", False, link), ns["page"]("x", True, link)):
+    assert p.count(icon_tags) == 1 and p.count("data:") == 2, "both pages carry the icon, the only data in the page"
+png = base64.b64decode(ns["HOME_ICON"].removeprefix("data:image/png;base64,"))
+assert ns["HOME_ICON"].startswith("data:image/png;base64,") and png[:8] == b"\x89PNG\r\n\x1a\n", "a PNG picture"
+assert png[16:24] == (180).to_bytes(4, "big") * 2, "180 x 180, the size of an iPhone home screen"
+mkicon = os.path.join(here, "ios", "mkicon.py")
+if os.path.exists(mkicon):  # in the repository, not in the download: the app's own picture, drawn again (about 6 seconds)
+    icon_ns = {"__name__": "mkicon"}
+    exec(compile(open(mkicon, encoding="utf-8").read(), mkicon, "exec"), icon_ns)
+    out = os.path.join(tmp, "icon180.png")
+    icon_ns["main"](180, out)
+    assert open(out, "rb").read() == png, "HOME_ICON is ios/mkicon.py 180: draw it again and paste it"
+assert not re.search(outside, ns["page"]("x", False, link).replace(icon_tags, ""), re.I), "the plain remote never shows the app link"
+pg = ns["page"]("x", True, link).replace(icon_tags, "")
 assert pg.count(f'<a id=app href="{link}">Open in the app</a>') == 1 and len(re.findall(r"<a\b", pg)) == 1, "the owner page has exactly one link"
 pg = pg.replace(f'<a id=app href="{link}">', "")
 assert pg.count("a.href = j.link") == 1, "the page changes one link only: its own, with the one the owner panel sends"
@@ -562,7 +578,7 @@ class R(H):
 
 r = R()
 r.reply(200)
-assert r.h["Content-Security-Policy"] == "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+assert r.h["Content-Security-Policy"] == "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 assert r.h["Cache-Control"] == "no-store" and r.h["Referrer-Policy"] == "no-referrer"
 r = R()
 r.reply(200, cookie="abc")
@@ -785,8 +801,9 @@ assert set(re.findall(r"--id (\S+)", text)) == {"%%p"} and re.findall(r"MISSING=
 assert not re.search(r"https?://|Invoke-WebRequest|curl|bitsadmin|certutil|Set-ExecutionPolicy|-Verb RunAs|reg add|netsh", text, re.I), "no download of its own, no administrator, no other setting"
 assert re.findall(r'"%PY%" (setup\.py[^\r]*)', text) == ["setup.py --install", "setup.py --pair"], "it runs the setup and the QR code, nothing else in Python"
 assert text.count("Register-ScheduledTask") == 1 and "-TaskName 'TV Remote'" in text and "-AtLogOn -User $env:USERNAME" in text, "one task, at this user's sign-in"
-with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
-    mk = f.read()
-assert '"install.cmd"' in mk and 'if not f.endswith(".cmd"):' in mk, "the download holds install.cmd, with its Windows line ends"
+if os.path.exists(os.path.join(here, "make_package.py")):  # in the repository; the download has no make_package.py
+    with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
+        mk = f.read()
+    assert '"install.cmd"' in mk and 'if not f.endswith(".cmd"):' in mk, "the download holds install.cmd, with its Windows line ends"
 
 print("all checks passed")
