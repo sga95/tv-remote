@@ -72,10 +72,12 @@ put /usr/local/bin/tv-remote-watch <<'SH'
 D=${TV_WATCH_DIR:-/run/tv-remote-watch}; mkdir -p "$D"; NOW=$(date +%s)
 hm() { date -d "@$1" +%H:%M 2>/dev/null || date +%H:%M; }
 mins() { echo $(( ($NOW - $1) / 60 )); }
-# 1. just started: say so once per boot
+# 1. first run since boot: a restart if the Pi is up for less than 15 minutes, else the watch just started
 if [ ! -f "$D/boot" ]; then
   UP=$(cut -d. -f1 /proc/uptime)
-  tv-notify info "Pi avviato $((UP / 60)) min fa. Se non l'hai riavviato tu, forse è mancata la corrente." && echo "$NOW" > "$D/boot"
+  if [ "$UP" -lt 900 ]; then MSG="Pi avviato $((UP / 60)) min fa. Se non l'hai riavviato tu, forse è mancata la corrente."
+  else MSG="Controllo del TV Remote attivo. Pi acceso da $((UP / 86400)) giorni e $((UP % 86400 / 3600)) ore."; fi
+  tv-notify info "$MSG" && echo "$NOW" > "$D/boot"
 fi
 # 2. checks, first failure wins
 WHY=""
@@ -125,7 +127,7 @@ Expect on the first run: `CHANGED` lines and `RESULT: OK, <n> change(s), 0 probl
 tv-notify info "Prova dal Pi" && echo "TEST: sent" || echo "TEST: not sent (exit $?: 1 = Telegram not reached or wrong token/chat id, 2 = config missing)"
 ```
 
-Expect: `TEST: sent`, and the message on your phone. Within two minutes you also get "Pi avviato ..." once (the first run of the watch after install counts as a start).
+Expect: `TEST: sent`, and the message on your phone. Within two minutes you also get "Controllo del TV Remote attivo" once, the first run of the watch. After a real restart the first message is "Pi avviato ..." instead (the Pi has been up for less than 15 minutes).
 
 To see an alert for real: `rc-service tv-remote stop`, wait up to two minutes for "TV Remote non risponde", then `rc-service tv-remote start` and wait for "di nuovo online".
 
