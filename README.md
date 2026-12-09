@@ -1,6 +1,6 @@
 <div align="center">
 
-# Local TV remote
+# SGA SecRemote
 
 **Your phone becomes the remote of your Android TV.**<br>
 One small Python file. Nothing leaves your home network.
@@ -10,6 +10,8 @@ One small Python file. Nothing leaves your home network.
 <img src="docs/layouts.jpg" alt="The four layouts of the remote: Touch, Future, 90s and Simple" width="820">
 
 </div>
+
+**SGA SecRemote** is the new name of the Local TV remote, from version 2.0.0-beta (phone apps 1.0.0). Only the name you see changed (page title, setup, app names). The repository, the download (`tv-remote-<version>.zip`), the files, the Windows task "TV Remote", the service on the Pi, the app identifiers and the `sga95-tvremote` link keep the old name, so nothing installed or paired has to be done again.
 
 <table>
 <tr>

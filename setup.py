@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Guided setup for the local TV remote. Run: python setup.py
+"""Guided setup for SGA SecRemote, the local TV remote. Run: python setup.py
 
 It walks through six steps, each one a function below (step_verify ... step_test), and main() runs them in order:
 check the downloaded files, find adb, find the TV, create the certificate, create the two secrets, run the self-check.
@@ -303,7 +303,7 @@ def step_test():
 
 def check():
     """python setup.py --check : look at everything that can go wrong and say, in plain words, what to do about each thing."""
-    say("Local TV remote: health check\n")
+    say("SGA SecRemote: health check\n")
     bad = []
 
     def ok(m):
@@ -588,7 +588,7 @@ def main():
         return check()
     if "--pair" in sys.argv:
         return pair()
-    say("Local TV remote: guided setup\n")
+    say("SGA SecRemote: guided setup\n")
     manual = "--manual" in sys.argv
     if not manual and sys.stdin.isatty():
         say("How do you want to set it up?")

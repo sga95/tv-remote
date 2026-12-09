@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Local TV remote: a web page on your phone that controls an Android TV on the same home network.
+"""SGA SecRemote, a local TV remote: a web page on your phone that controls an Android TV on the same home network.
 
 Run:  python remote_fast.py     then open the printed address on the phone (same Wi-Fi).
 
@@ -1749,7 +1749,7 @@ def page(tok, admin=False, app=""):
     script = JS.replace("@TOK@", tok).replace("@TYPE_MAX@", str(TYPE_MAX)).replace("@LIMITS@", json.dumps(VOL_LIMITS)) + (STATS_JS if admin else "")
     return ('<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
             '<meta name=color-scheme content=dark><meta name=theme-color content="#0a0a0f"><meta name=apple-mobile-web-app-capable content=yes>'
-            f'<title>TV remote</title><style>{CSS}</style></head><body>{body}<script>{script}</script></body></html>')
+            f'<title>SGA SecRemote</title><style>{CSS}</style></head><body>{body}<script>{script}</script></body></html>')
 
 
 # ============================================================ 7. Web server
