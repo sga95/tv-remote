@@ -37,9 +37,9 @@ class F(H):
     def __init__(self, path, cookie="", ip="192.168.0.9"):
         self.client_address, self.path, self.headers, self.out = (ip, 1), path, ({"Cookie": cookie} if cookie else {}), None
 
-    def reply(self, code, body=b"", ctype="", cookie=""):
+    def reply(self, code, body=b"", ctype="", cookie="", location=""):
         self.out = (code, cookie)
-        F.body = body  # the last answer, for the checks that read it
+        F.body, F.location = body, location  # the last answer, for the checks that read it
 
 
 def get(path, **k):
@@ -535,12 +535,38 @@ import contextlib
 with contextlib.redirect_stdout(io.StringIO()) as o1, contextlib.redirect_stderr(io.StringIO()) as o2:
     R().log_message("%s", "GET /secret-token/ HTTP/1.1")
 assert o1.getvalue() + o2.getvalue() == "", "requests and secrets are never logged"
+# Pairing by QR code: setup.py --pair writes the SHA-256 of a one-time code; the server takes it once, in time, then erases it.
+import hashlib, time as _time
+pairf = os.path.join(tmp, "pair.txt")
+
+
+def pair_code(code, seconds=600):
+    open(pairf, "w").write(f"{hashlib.sha256(code.encode()).hexdigest()} {int(_time.time()) + seconds}\n")
+
+
+ns["FAILS"].clear()
+pair_code("one-time-code-1")
+assert "one-time-code-1" not in open(pairf).read()
+assert get("/wrong-code-123", ip="192.168.0.40")[0] == 404 and open(pairf).read(), "a wrong code is refused and does not use the code up"
+assert post("/one-time-code-1", ip="192.168.0.41")[0] == 404 and open(pairf).read(), "only a GET can take the code"
+assert get("/one-time-code-1/vol", ip="192.168.0.42")[0] == 404 and open(pairf).read(), "only the bare address can take the code"
+assert get("/one-time-code-1", ip="192.168.0.43")[0] == 303 and F.location == "/" + ADMIN, "the code leads to the owner page"
+assert open(pairf).read() == "", "used once: erased"
+assert get("/one-time-code-1", ip="192.168.0.44")[0] == 404, "the same code a second time opens nothing"
+pair_code("old-code-12345", seconds=-1)
+assert get("/old-code-12345", ip="192.168.0.45")[0] == 404 and open(pairf).read() == "", "an expired code opens nothing and is erased"
+pair_code("good-code-6789")
+assert get("/" + TOKEN + "/", ip="192.168.0.46")[0] == 404 and open(pairf).read(), "the plain secret without a paired phone neither pairs nor uses the code"
+os.remove(pairf)
+assert get("/good-code-6789", ip="192.168.0.47")[0] == 404, "no pair.txt: no code"
+ns["FAILS"].clear()
+
 shutil.rmtree(tmp)
 # precheck.py: the check before the download. It must only look, and read the answers of the home network safely.
 pre_path = os.path.join(here, "precheck.py")
 pre_tree = ast.parse(open(pre_path, encoding="utf-8").read())
 pre_mods = {a.name for n in ast.walk(pre_tree) if isinstance(n, ast.Import) for a in n.names} | {n.module for n in ast.walk(pre_tree) if isinstance(n, ast.ImportFrom)}
-assert pre_mods == {"ipaddress", "os", "platform", "shutil", "socket", "struct", "sys", "time", "concurrent.futures"}, "precheck: no download, no program started, no file written"
+assert pre_mods == {"ipaddress", "json", "os", "platform", "shutil", "socket", "struct", "sys", "time", "concurrent.futures"}, "precheck: no download, no program started, no file written"
 assert {n.attr for n in ast.walk(pre_tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "os"} <= {"path"}, "precheck: os for paths only"
 assert "open" not in {n.id for n in ast.walk(pre_tree) if isinstance(n, ast.Name)}, "precheck opens no file: it saves nothing"
 pre = {"__name__": "precheck_t", "__file__": pre_path}
@@ -585,5 +611,48 @@ for case in (("192.0.2.5", {tv: ("Living room", "Example TV")}, {}, set()), ("19
              ("192.0.2.5", {}, {}, set()), ("100.100.1.2", {}, {}, set())):   # debugging off, a TV without adb, no TV, a VPN
     code, out = pre_run(*case)
     assert code == 1 and "NOT READY" in out and "Do not download" in out
+
+# setup.py: finding the TV, the QR code and --pair
+st_dir = tempfile.mkdtemp()
+shutil.copy(os.path.join(here, "setup.py"), st_dir)
+st = {"__name__": "setup_t", "__file__": os.path.join(st_dir, "setup.py")}
+exec(compile(open(os.path.join(here, "setup.py"), encoding="utf-8").read(), "setup.py", "exec"), st)
+open(os.path.join(st_dir, "precheck.py"), "w").write("")
+st["run"] = lambda cmd, **k: type("R", (), {"stdout": '[{"address": "192.0.2.20", "name": "Living room", "model": "TV"}, {"address": "8.8.4.4"}, {"address": "x"}, "junk"]'})
+assert st["find_tvs"]() == [{"address": "192.0.2.20", "name": "Living room", "model": "TV"}], "only home-network addresses are offered"
+st["run"] = lambda cmd, **k: type("R", (), {"stdout": "not json"})
+assert st["find_tvs"]() == []
+for text in ("a", "https://192.168.100.200:8765/" + "x" * 22, "y" * 213):
+    m = st["qr_matrix"](text)
+    n = len(m)
+    assert n in range(21, 58, 4) and all(len(r) == n for r in m)
+    for cx, cy in ((3, 3), (n - 4, 3), (3, n - 4)):  # the three finder patterns
+        assert all(m[cy + d][cx + e] == (max(abs(d), abs(e)) != 2) for d in range(-3, 4) for e in range(-3, 4))
+    lines = st["qr_lines"](m, quiet=0)
+    back = [[c in "\u2580\u2588" for c in row] for row in lines]   # upper halves = even rows
+    assert [r for r in back] == [m[y] for y in range(0, n, 2)], "the text drawing shows every module"
+try:
+    st["qr_matrix"]("z" * 214)
+    raise AssertionError("too long must be refused")
+except ValueError:
+    pass
+open(os.path.join(st_dir, "tv.txt"), "w").write("192.0.2.20:5555")
+for f in ("cert.pem", "key.pem"):
+    open(os.path.join(st_dir, f), "w").write("x")
+st["lan_ip"] = lambda tv_ip: "192.0.2.7"
+out = io.StringIO()
+old, sys.stdout = sys.stdout, out
+try:
+    st["pair"]()
+finally:
+    sys.stdout = old
+saved = open(os.path.join(st_dir, "pair.txt")).read().split()
+shown = re.search(r"https://192\.0\.2\.7:8765/([A-Za-z0-9_-]{20,})", out.getvalue()).group(1)
+assert saved[0] == hashlib.sha256(shown.encode()).hexdigest() and shown not in " ".join(saved), "only the hash of the code is saved"
+assert 590 < float(saved[1]) - _time.time() <= 600, "it ends after 10 minutes"
+if os.name != "nt":
+    assert os.stat(os.path.join(st_dir, "pair.txt")).st_mode & 0o077 == 0, "readable by this user only"
+assert "ONCE" in out.getvalue() and "\x1b[30;107m" in out.getvalue()
+shutil.rmtree(st_dir)
 
 print("all checks passed")

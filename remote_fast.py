@@ -412,6 +412,28 @@ def take_ticket(ip, ticket, end):
         return True
 
 
+# Pairing by QR code (python setup.py --pair). pair.txt holds only the SHA-256 of a one-time code and the time it ends.
+# The code is taken once, from any home-network address, as a GET of the bare address, and erased at once; it leads to
+# the owner page, which pairs the phone. A used or expired code is erased too, so a photo of the QR code opens nothing.
+_pairfile = os.path.join(_dir, "pair.txt")
+
+
+def take_pair_code(secret):
+    """True once for the code of pair.txt, within its time. Under the ticket lock: two phones scanning at once get one yes."""
+    with TICKET_LOCK:
+        if not os.path.exists(_pairfile):
+            return False
+        try:
+            digest, end = open(_pairfile).read().split()
+            end = float(end)
+        except ValueError:
+            return False  # empty (already used) or not ours
+        good = hmac.compare_digest(_h(secret), digest) and time.time() < end
+        if good or time.time() >= end:
+            open(_pairfile, "w").close()  # erased: it can never be taken twice
+        return good
+
+
 def app_link(address, ticket):
     """The pairing link for the apps. `address` is the (address, port) this server listens on, never what a visitor sent."""
     return f"sga95-tvremote://{address[0]}:{address[1]}/{ticket}?t={TOKEN}&pin={PIN}" if PIN else ""
@@ -1608,8 +1630,10 @@ class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # keeps the connection open: one encrypted handshake per session, not per tap
     timeout = 30                   # an idle connection gives its thread back after 30 s
 
-    def reply(self, code, body=b"", ctype="text/html; charset=utf-8", cookie=""):
+    def reply(self, code, body=b"", ctype="text/html; charset=utf-8", cookie="", location=""):
         self.send_response(code)
+        if location:  # only the QR code's way to the owner page uses it
+            self.send_header("Location", location)
         if cookie:  # pairing: 90 days, sent over TLS only, hidden from page scripts, never sent from other sites
             self.send_header("Set-Cookie", f"dev={cookie}; Max-Age=7776000; Path=/; Secure; HttpOnly; SameSite=Strict")
         for name, value in (("Content-Type", ctype), ("Content-Length", str(len(body)))) + HEADERS:
@@ -1620,7 +1644,7 @@ class H(BaseHTTPRequestHandler):
     def allowed(self, path, may_pair=False):
         """The gate every request passes. Returns the part of the address after the secret, or None (= answer 404).
         Also sets self.admin and self.ticket. A refusal looks the same whatever the reason, so it reveals nothing."""
-        self.ticket = False
+        self.ticket = self.qr = False
         ip = self.client_address[0]
         if not ipaddress.ip_address(ip).is_private:  # home-network addresses only
             ev("INBOUND from non-LAN address", ip)
@@ -1649,6 +1673,13 @@ class H(BaseHTTPRequestHandler):
             ST["last_pair"] = time.strftime("%H:%M:%S ") + ip
             ev("app paired with a ticket", ip)
             return rest
+        # The QR code of setup.py --pair: once, within 10 minutes, only as a GET of the bare address.
+        if may_pair and rest == "" and secret and not (user or admin or by_ticket) and take_pair_code(secret):
+            self.admin, self.qr = False, True
+            FAILS.pop(ip, None)
+            ST["last_pair"] = time.strftime("%H:%M:%S ") + ip
+            ev("phone paired with the QR code", ip)  # in the owner panel, so a pairing the owner did not make stands out
+            return rest
         if admin or (user and cookie_ok(self.headers)):  # the plain remote also needs a paired phone
             self.admin = admin
             FAILS.pop(ip, None)
@@ -1667,7 +1698,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         """GET only reads: the page, the volume level, the owner's status numbers."""
         rest = self.allowed(self.path, may_pair=True)
-        if rest == "" and self.ticket:  # the app, pairing: it gets the cookie and nothing to read, then loads the plain remote
+        if rest == "" and self.qr:  # the QR code: on to the owner page, which pairs this phone
+            self.reply(303, location="/" + ADMIN)
+        elif rest == "" and self.ticket:  # the app, pairing: it gets the cookie and nothing to read, then loads the plain remote
             self.reply(200, b"<!doctype html><title>Paired</title>", cookie="" if cookie_ok(self.headers) else new_device())
         elif rest == "":
             cookie = ""
@@ -1761,6 +1794,9 @@ if __name__ == "__main__":
         except OSError:  # no network yet (started at logon, before Wi-Fi): wait, since stopping here would never recover
             time.sleep(5)
     print(connected, f"\nOpen on phone: https://{ip}:{PORT}/{TOKEN}\nOwner panel (remote + status): https://{ip}:{PORT}/{ADMIN}", flush=True)
+    if not DEVS:
+        print("No phone is paired yet. Easiest: in a second window, in this folder, run  python setup.py --pair  and point the "
+              "phone's camera at the code (python3 on macOS and Linux).", flush=True)
     if sys.platform == "win32":  # the watch reads tasklist and netstat, which exist on Windows only
         threading.Thread(target=watch, daemon=True).start()
     cert, key = os.path.join(_dir, "cert.pem"), os.path.join(_dir, "key.pem")

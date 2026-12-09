@@ -10,8 +10,10 @@ How it finds the TV, all inside the home network:
 - it asks who answers UPnP (SSDP): this is how it recognises Samsung, LG, Roku and VIDAA TVs, which have no adb;
 - it tries port 5555 (network debugging) on the addresses of the home network, one short connection each.
 Addresses are shown by their last number only, so the output can be shared when asking for help.
+python precheck.py --tvs  is for setup.py: it prints only the devices with network debugging on, as JSON, with their full
+address, so the setup can offer them by name instead of asking for an address.
 Standard library only."""
-import ipaddress, os, platform, shutil, socket, struct, sys, time
+import ipaddress, json, os, platform, shutil, socket, struct, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 PORT = 8765           # the remote's own port (remote_fast.py)
@@ -280,5 +282,18 @@ def main():
     return 0
 
 
+def tvs():
+    """For setup.py: the devices with network debugging on, as JSON [{"address", "name", "model"}]. Prints nothing else."""
+    me = home_address()
+    if not me or not on_home_network(me):
+        print("[]")
+        return 0
+    cast = find_cast()
+    found = [{"address": ip, "name": (cast.get(ip) or ("", ""))[0], "model": (cast.get(ip) or ("", ""))[1]}
+             for ip in sorted(find_adb(me, extra=cast), key=lambda a: ipaddress.ip_address(a))]
+    print(json.dumps(found))
+    return 0
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(tvs() if "--tvs" in sys.argv else main())
