@@ -709,8 +709,11 @@ REACH = {"CVE-2026-28639": "nfc", "CVE-2026-49882": "nfc", "CVE-2026-49884": "nf
 
 
 # What the remote and its guide do about each way in, for the Known flaws panel. "closed": that way cannot reach the
-# TV now; "open": it can; "reduced": narrower thanks to the remote, but not closed; "unknown": nobody can say.
-# Written plainly on purpose: a way the remote needs (network debugging) is marked open, not reduced.
+# TV now; "absent": the TV does not have that part at all (no NFC reader); "open": it can; "reduced": narrower
+# thanks to the remote, but not closed; "unknown": nobody can say.
+# "by" says who closed or narrowed it: "app" (this remote did it, the page writes "solved by this app" or "reduced by
+# this app") or "tv" (the TV itself, for example it has no NFC reader). Written plainly on purpose: a way the remote
+# needs (network debugging) is marked open, and Bluetooth counts as solved by this app only when its switch was used.
 WAYS = {
     "adb": ("open", "network debugging is on, and this remote needs it. Keep the TV on a network only your own devices use "
                     "(README, \"Home setups, drawn\"); the Security panel lists the TV's open doors"),
@@ -721,27 +724,32 @@ WAYS = {
 }
 
 
-def shield(m, bt, nfc):
-    """The flaws of missing() sorted by the way they reach the TV, each with whether that way is closed now.
-    bt and nfc are what the TV reports (True, False, or None when it does not say).
-    Example: [{"way": "nfc", "state": "closed", "why": "this TV has no NFC reader", "cves": ["CVE-2026-28639", ...]},
-              ..., {"way": "app", "state": "reduced", "why": "...", "count": 820}]"""
+def shield(m, bt, nfc, kept=()):
+    """The flaws of missing() sorted by the way they reach the TV, each with whether that way is closed now and by whom.
+    bt and nfc are what the TV reports (True, False, or None when it does not say); kept is saved_choices().
+    Example: [{"way": "nfc", "state": "absent", "by": "tv", "why": "this TV has no NFC reader", "cves": [...]},
+              ..., {"way": "app", "state": "reduced", "by": "app", "why": "...", "count": 820}]"""
     if not m:
         return []
     ways = dict(WAYS)
-    ways["nfc"] = {False: ("closed", "this TV has no NFC reader"),
+    ways["nfc"] = {False: ("absent", "this TV has no NFC reader"),
                    True: ("open", "this TV has an NFC reader: someone a few centimetres from it")}.get(
                        nfc, ("unknown", "the TV does not say whether it has an NFC reader"))
-    ways["bluetooth"] = {False: ("closed", "Bluetooth is off. Turned off with the Bluetooth switch of the Security "
-                                           "panel, it is kept off by this remote, also after the TV restarts"),
+    ways["bluetooth"] = {False: ("closed", "Bluetooth is off: turned off with the Bluetooth switch of the Security "
+                                           "panel, and this remote keeps it off, also after the TV restarts")
+                         if "bt/off" in kept else
+                         ("closed", "Bluetooth is off, turned off on the TV itself. The Bluetooth switch of the Security "
+                                    "panel would also keep it off after the TV restarts"),
                          True: ("open", "Bluetooth is ON: anyone within radio range. Turn it off with the Bluetooth "
                                         "switch of the Security panel")}.get(
                              bt, ("unknown", "the TV does not say whether Bluetooth is on"))
-    rows = [{"way": way, "state": ways[way][0], "why": ways[way][1], "cves": m["reach"][way]}
+    by_app = {"bluetooth": "bt/off" in kept}   # the only way in that a switch of this remote closes
+    rows = [{"way": way, "state": ways[way][0], "by": "app" if by_app.get(way) and ways[way][0] == "closed" else "tv",
+             "why": ways[way][1], "cves": m["reach"][way]}
             for way in ("nfc", "bluetooth", "adb", "wifi", "content", "unknown") if m["reach"].get(way)]
     local = m["critical"] + m["high"] - len(m["remote"])
     if local:  # privilege, information and denial-of-service flaws: they need code already running on the TV
-        rows.append({"way": "app", "state": "reduced", "count": local,
+        rows.append({"way": "app", "state": "reduced", "by": "app", "count": local,
                      "why": "it needs an app already on the TV. This remote installs no app, and the Security panel "
                             "flags every app that can install apps, read the screen or read notifications"})
     return rows
@@ -782,7 +790,7 @@ def health():
         android, patch = find(r"([\d.]+)", system), find(r"(\d{4}-\d{2}-\d{2})", system)
         known = missing(android, patch)
         bt, nfc = {"1": True, "0": False}.get(bt.strip()), {"true": True, "false": False}.get(nfc.strip())  # None: not said
-        return {"missing": known, "shield": shield(known, bt, nfc),
+        return {"missing": known, "shield": shield(known, bt, nfc, saved_choices()),
                 "ram_free": kb["MemAvailable"] // 1024, "ram_total": kb["MemTotal"] // 1024,
                 "disk_free": free // 1024, "disk_total": size // 1024,
                 "seconds": int(float(up.split()[0])), "hours": int(float(up.split()[0]) // 3600),
@@ -997,7 +1005,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 #cvt summary{list-style:none;display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--bd);cursor:pointer}
 #cvt summary::-webkit-details-marker{display:none}
 #cvt summary::before{content:'\\25B8';color:var(--mu);width:10px}#cvt details[open]>summary::before{content:'\\25BE'}
-#cvt .mark{min-width:58px;font-weight:600}#cvt .way{flex:1;color:var(--tx)}#cvt .n{font-weight:700;font-size:14px;min-width:28px;text-align:right}
+#cvt .mark{display:block;font-size:11px;font-weight:700;letter-spacing:.04em}#cvt .way{flex:1;color:var(--tx)}#cvt .n{font-weight:700;font-size:14px;min-width:28px;text-align:right}
 #cvt .why,#cvt .ids{padding:0 0 8px 18px}#cvt .ids{color:var(--tx)}
 #pvt,#opt,#sct,#cvt{margin:0;padding:12px;border-radius:16px;background:#0f0f15;border:1px solid var(--bd);font:12px/1.5 ui-monospace,monospace;color:var(--mu);white-space:pre-wrap}
 
@@ -1376,13 +1384,17 @@ const aged = date => date ? date + ' (' + monthsSince(date) + ' months old)' : '
 // server says is ever read as markup.
 const WAYS = {nfc: 'NFC', bluetooth: 'Bluetooth', adb: 'Network debugging', wifi: 'Wi-Fi', content: 'Content that apps open',
               unknown: 'Way not determined', app: 'An app on the TV'};
-const MARKS = {open: ['OPEN', 'bad'], unknown: ['?', 'unk'], reduced: ['REDUCED', 'mid'], closed: ['CLOSED', 'good']};
+const MARKS = {open: ['OPEN', 'bad'], unknown: ['?', 'unk'], reduced: ['REDUCED', 'mid'], closed: ['CLOSED', 'good'],
+               absent: ['NOT PRESENT', 'good']};
+const mark = r => r.by == 'app' && r.state == 'closed' ? ['SOLVED BY THIS APP', 'good']
+  : r.by == 'app' && r.state == 'reduced' ? ['REDUCED BY THIS APP', 'mid'] : MARKS[r.state];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const fold = (title, cls, n, key, open) => {   // one line with an arrow; its details are added by the caller
   const d = el('details'), s = el('summary');
   d.dataset.key = key; d.open = open.includes(key);
-  if (cls[0]) s.append(el('span', 'mark ' + cls[1], cls[0]));
-  s.append(el('span', 'way', title), el('span', 'n ' + cls[1], n));
+  const name = el('span', 'way', title);
+  if (cls[0]) name.append(el('span', 'mark ' + cls[1], cls[0]));   // the mark on its own line, under the way
+  s.append(name, el('span', 'n ' + cls[1], n));
   d.append(s);
   return d;
 };
@@ -1399,20 +1411,22 @@ const showFlaws = (box, j) => {
   const m = j.missing || {}, rows = j.shield || [];
   if ('critical' in m) {
     box.append(el('p', '', 'Known Android fixes this TV does not have: ' + m.critical + ' critical, ' + m.high + ' high.'));
+    // The ways from a distance first (open, not determined, closed, not present), then the flaws that need an app on the TV.
+    const order = ['open', 'unknown', 'closed', 'absent', 'reduced'];
     if (m.remote.length) {
       box.append(el('p', 'head', 'Usable from a distance (RCE): ' + m.remote.length));
       const tally = el('p', 'tally');   // how many flaws from a distance each mark covers
-      ['open', 'unknown', 'closed'].forEach(state => {
-        const n = rows.filter(r => r.state == state && r.cves).reduce((sum, r) => sum + r.cves.length, 0);
-        if (n) tally.append(el('span', MARKS[state][1], MARKS[state][0] + ' ' + n));
+      const counts = new Map();   // label -> [colour, how many flaws from a distance]
+      rows.filter(r => r.cves).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)).forEach(r => {
+        const [label, colour] = mark(r);
+        counts.set(label, [colour, (counts.get(label) || [0, 0])[1] + r.cves.length]);
       });
+      counts.forEach(([colour, n], label) => tally.append(el('span', colour, label + ' ' + n)));
       box.append(tally);
     }
-    // The ways from a distance first (open, not determined, closed), then the flaws that need an app on the TV.
-    const order = ['open', 'unknown', 'closed', 'reduced'];
     order.forEach(state => rows.filter(r => r.state == state).forEach(r => {
       if (r.way == 'app') box.append(el('p', 'head', 'Needing an app already on the TV (privilege, data, crash): ' + r.count));
-      const d = fold(WAYS[r.way], MARKS[state], String(r.cves ? r.cves.length : r.count), r.way, open);
+      const d = fold(WAYS[r.way], mark(r), String(r.cves ? r.cves.length : r.count), r.way, open);
       d.append(el('p', 'why', r.why.charAt(0).toUpperCase() + r.why.slice(1) + '.'));
       if (r.cves) d.append(el('p', 'ids', r.cves.join('\\n')));
       box.append(d);

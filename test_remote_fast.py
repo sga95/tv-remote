@@ -156,16 +156,21 @@ assert ns["missing"]("14", "2025-07-05") == {"critical": 2, "high": 1, "remote":
 ns["CVE"]["bulletins"]["2025-09"].append(["CVE-2026-0059", "system", "RCE", "High", "14"])
 assert ns["missing"]("14", "2025-07-05")["reach"] == {"unknown": ["CVE-2025-2"], "bluetooth": ["CVE-2026-0059"]}, "flaws grouped by how they arrive"
 assert ns["missing"]("14", "2025-09-01") == {} and ns["missing"]("14", "") == {}, "a patched or unknown TV gets no list"
-# Known flaws panel: each way in marked closed, open, reduced or unknown, from what the TV reports now.
+# Known flaws panel: each way in marked closed, not present, open, reduced or unknown, from what the TV reports now.
 ns["CVE"]["bulletins"]["2025-09"] += [["CVE-2026-28639", "system", "RCE", "Critical", "14"], ["CVE-2026-0073", "system", "RCE", "Critical", "14"]]
 known = ns["missing"]("14", "2025-07-05")
 rows = {r["way"]: r for r in ns["shield"](known, False, False)}
 assert [r["way"] for r in ns["shield"](known, False, False)] == ["nfc", "bluetooth", "adb", "unknown", "app"], "the ways in a fixed order"
-assert rows["nfc"]["state"] == "closed" and rows["nfc"]["cves"] == ["CVE-2026-28639"], "no NFC reader: closed"
-assert rows["bluetooth"]["state"] == "closed" and "switch" in rows["bluetooth"]["why"], "Bluetooth off: closed, by the remote's switch"
+assert rows["nfc"]["state"] == "absent" and rows["nfc"]["cves"] == ["CVE-2026-28639"], "no NFC reader: not present"
+assert rows["bluetooth"]["state"] == "closed" and rows["bluetooth"]["by"] == "tv", "Bluetooth off on the TV itself: closed, not by this app"
+assert rows["nfc"]["by"] == "tv", "no NFC reader: not present on the TV, never claimed by this app"
+mine = {r["way"]: r for r in ns["shield"](known, False, False, ["bt/off"])}
+assert mine["bluetooth"]["by"] == "app" and "switch" in mine["bluetooth"]["why"], "Bluetooth off with this remote's switch: solved by this app"
+assert {r["way"]: r["by"] for r in ns["shield"](known, True, False, ["bt/off"])}["bluetooth"] == "tv", "the switch was used but Bluetooth is on now: not claimed"
+assert all(r["by"] == "tv" for r in ns["shield"](known, False, False, ["bt/off"]) if r["state"] in ("open", "unknown")), "an open way is never credited to this app"
 assert rows["adb"]["state"] == "open" and "needs it" in rows["adb"]["why"], "network debugging, which the remote needs, is never claimed closed"
 assert rows["unknown"]["state"] == "unknown"
-assert rows["app"] == {"way": "app", "state": "reduced", "count": known["critical"] + known["high"] - len(known["remote"]), "why": rows["app"]["why"]}
+assert rows["app"] == {"way": "app", "state": "reduced", "by": "app", "count": known["critical"] + known["high"] - len(known["remote"]), "why": rows["app"]["why"]}
 assert rows["app"]["count"] == 2, "the flaws that need an app on the TV are counted, not listed"
 on = {r["way"]: r["state"] for r in ns["shield"](known, True, True)}
 assert on["nfc"] == on["bluetooth"] == "open", "an NFC reader, Bluetooth on: open"
