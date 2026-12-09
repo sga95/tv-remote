@@ -671,11 +671,17 @@ What the app does and does not do:
 
 **This needs an Apple ID**: you sign in to it in iloader, which uses it to have Apple sign the app. No Apple ID, or you do not want to use it here? Use the page on the home screen ([the quick way](#the-quick-way-windows), part C): the same remote, no account.
 
-1. On the computer install **iTunes from Apple's website**, not from the Microsoft Store: [apple.com/itunes](https://www.apple.com/itunes/). (On a Mac skip this step.)
-2. Install **iloader**: from [its release page](https://github.com/nab138/iloader/releases/latest) download the installer for your computer and run it.
+**Protect your account** (checked in the code of iloader 2.4.4, 2026-12-09):
+- **Use a second Apple ID, made only for this**, with no photos, cards or purchases on it ([account.apple.com](https://account.apple.com)). iloader handles the password while it signs in, and it presents itself to Apple as a Mac, a way Apple does not officially support: if anything goes wrong, only that account is at stake.
+- **Download iloader only** from [its release page](https://github.com/nab138/iloader/releases) or iloader.app: its author says these are the only official places.
+- **Leave "Save Credentials" off** (it is off at first): the password is then not kept on the computer, and you type it again at each renewal.
+- What leaves the computer: Apple gets the email, a mathematical proof of the password (the SRP protocol: the password itself is never sent) and the 2FA code. A helper server run by a third person (`mac-ani.jkcoxson.com`, changeable in iloader's settings) gets the data of a "virtual Mac", never the email, the password or the codes.
+
+1. On Windows install **iTunes**: iloader needs it to reach the iPhone by cable. Use the link in [iloader's own guide](https://github.com/nab138/iloader#how-to-use) ("How to use"); the maintainer used the version from Apple's website, [apple.com/itunes](https://www.apple.com/itunes/). On a Mac skip this step.
+2. Install **iloader** from [its release page](https://github.com/nab138/iloader/releases/latest): download the installer for your computer and run it.
 3. Open **[the latest release](https://github.com/sga95/tv-remote/releases/latest)**. Under **Assets** click **TVRemote-&lt;version&gt;-unsigned.ipa** (attached to the release from 2.0.0). To check it is the real one: its SHA-256 is in the release notes, check it like the zip in Step 3.
 4. Connect the iPhone to the computer with its cable. Unlock the iPhone. If it asks "Trust This Computer?": tap **Trust** and type your code.
-5. Open **iloader**. Sign in with an Apple ID (a second, free one is fine: it is used only to sign the app). Choose **Import IPA**, pick the `.ipa` file from **Downloads**, and wait until it says the app is installed.
+5. Open **iloader**. Sign in with your second Apple ID (see "Protect your account" above) and leave **Save Credentials** off. Choose **Import IPA**, pick the `.ipa` file from **Downloads**, and wait until it says the app is installed.
 6. On the iPhone, the first time only: **Settings**, **General**, **VPN & Device Management**, tap your Apple ID, tap **Trust**.
 7. On the iPhone, the first time only: **Settings**, **Privacy & Security**, **Developer Mode**, switch it **ON**, tap **Restart**. After the restart tap **Turn On** and type your code.
 8. On the computer double-click **install.cmd** again (or run `setup.py --pair`): a new square appears. On the iPhone scan it with the camera, then tap **Open in the app**, then **Open**, then **Pair**. In Brave a message "cannot open the page" may appear even when the app opens: tap **OK**.
