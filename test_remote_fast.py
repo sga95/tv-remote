@@ -103,6 +103,7 @@ assert post("/" + TOKEN + "/type/" + "x" * 40, cookie=dev)[0] == 200 and sent[-1
 assert post("/" + TOKEN + "/type/abc", cookie="")[0] == 404 and post("/" + TOKEN + "/del/1", cookie="")[0] == 404, "typing needs a paired device"
 assert post("/" + TOKEN + "/del/3", cookie=dev)[0] == 200 and sent[-1] == "input keyevent" + " KEYCODE_DEL" * 3, "erase 3 letters in one command"
 assert all(post("/" + TOKEN + "/del/" + n, cookie=dev)[0] == 404 for n in ("0", "41", "-1", "1;reboot", "")), "1 to 40 erases only"
+assert "kbClear = () => { clearTimeout(kbTimer); kbt.value = ''; kbSent = ''; kbPost('del/%d');" % ns["TYPE_MAX"] in ns["page"]("x"), "Clear always sends the most erases, so letters the TV missed go too and a second tap still works"
 assert post("/" + TOKEN + "/key/Enter", cookie=dev)[0] == 200 and sent[-1] == "input keyevent KEYCODE_ENTER", "the keyboard's Search button"
 secret_word = "Zq7xWordNobodyTypes"
 ns["EV"].clear(), post("/" + TOKEN + "/type/" + secret_word, cookie=dev)

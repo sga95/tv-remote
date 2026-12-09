@@ -87,11 +87,11 @@ One phone page, six parts to know. Each one comes in three layers: the short ver
 ### Type on the TV
 
 - **In short.** The keyboard key, next to Menu, opens a field at the top of the screen. Open the search on the TV first, then type on the phone: the TV's search field follows as you type, so the results come up while you write.
-- **Under the hood.** 0.4 s after you stop, the page sends only what changed: the letters to erase, then the new ones, in order. The arrows, OK and Back in the panel move around the results without closing the phone's keyboard, and what you typed is sent before the move. **Search** sends Enter, **Clear** erases on the TV what the page typed, **Done** closes the panel.
+- **Under the hood.** 0.4 s after you stop, the page sends only what changed: the letters to erase, then the new ones, in order. The arrows, OK and Back in the panel move around the results without closing the phone's keyboard, and what you typed is sent before the move. **Search** sends Enter, **Clear** empties the TV's search field: it always sends 40 erases, the most the page can type, so letters the TV missed go too, and a second tap still works, **Done** closes the panel.
 - **What it accepts.** ASCII letters, digits and spaces, up to 40 at a time. Accents become plain letters (à becomes a); anything else (apostrophes, punctuation, emoji) is left out, and the note under the field lights up when that happens. Meant for searching titles, not for passwords or email addresses.
 - **What stays private.** Nothing you type is kept: the page stores nothing, empties the field when the panel closes or the page leaves the screen, and asks the phone not to correct or remember it (`autocomplete`, `autocorrect`, `spellcheck` off). The remote passes the text on and keeps no trace of it: no record, no counter, no file, nothing on the owner panel; a test checks this. Two things are outside the remote's reach: the phone's own keyboard may still learn words (Gboard has an incognito mode; on iPhone, predictive text can be turned off under Settings, General, Keyboard), and the app on the TV sees what you search for, as it would with its own keyboard.
 - **Not in the Simple layout**, which keeps its few large keys.
-- Tried in a browser with a simulated phone, not yet on a real phone or with the TV's apps: whether every app accepts typed text is not known.
+- Used by the maintainer on 2026-12-09 to search "Jurassic park": **Clear** left "Ju" in the TV's field, and a second tap sent nothing (fixed in 2.0.2, see the CHANGELOG). Whether every app accepts typed text is not known.
 
 ### The volume bar, with safety limits
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.2 (2026-12-09)
+Keyboard: Clear empties the TV's field even when the TV missed some erases.
+
+- Reported by the maintainer with 2.0.1: after typing "Jurassic park", **Clear** left "Ju" in the TV's search field. Clear sent as many erases as the page had typed (13, in one command); the TV acted on 11. Then the page counted the field as empty, so a second Clear sent nothing and the phone had no way to erase the rest.
+- Now Clear always sends 40 erases (the most the page can type, `TYPE_MAX`), every time. An erase in an empty field does nothing in the usual Android apps, so the extra ones are harmless; letters the TV missed go too, and a second tap works.
+- Not known yet: why the TV missed two. Likely a TV busy refreshing its results while the erases arrive; but "Ju" is also how the page sends a word typed with a short pause after two letters (it sends what changed 0.4 s after the last letter), and the first letters may land differently on some TVs (for example, opening the full search screen). If Clear leaves letters again with 2.0.2, that is the next thing to look at.
+- Checks: a test that Clear sends `del/40` and resets what the page counts as typed. In Chromium, typing "Ju", then "rassic park", then Clear twice sends `type/Ju`, `type/rassic park`, `del/40`, `del/40` (2.0.1 sent `del/13` and then nothing). Not yet tried on the TV.
+
 ## 2.0.1 (2026-12-09)
 The page gets the remote's icon on the home screen; the self-check passes inside the download.
 

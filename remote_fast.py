@@ -1115,7 +1115,9 @@ kbt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault
 ['pointerdown', 'mousedown'].forEach(t => kb.addEventListener(t, e => { if (e.target.closest('button')) e.preventDefault(); }));
 const kbKey = name => { kbSync(); kbPost('key/' + encodeURIComponent(name)); kbt.focus(); };   // move around, text sent first
 const kbEnter = () => kbKey('Enter');
-const kbClear = () => { kbt.value = ''; kbSync(); kbt.focus(); };   // erases on the TV what this page typed there
+// Clear empties the TV's field with the most erases there can be (@TYPE_MAX@), not only as many as this page typed:
+// a TV busy refreshing its results can miss a few, and a second tap must still erase what is left.
+const kbClear = () => { clearTimeout(kbTimer); kbt.value = ''; kbSent = ''; kbPost('del/@TYPE_MAX@'); kbt.focus(); };
 const kbOpen = () => { kbt.value = ''; kbSent = ''; kb.hidden = false; kbt.focus(); };
 const kbClose = () => { kbSync(); kbt.value = ''; kbSent = ''; kb.hidden = true; kbt.blur(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && !kb.hidden) kbClose(); });
