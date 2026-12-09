@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0-beta.2 (2026-12-09)
+Open in the app: a new link when you come back to the owner page.
+
+- Asked by the maintainer after a night of tries on the iPhone: tapping **Open in the app** a second time sent a link already used, which the remote counted as a wrong secret (4 in the owner panel's records, 5 in 5 minutes lock the phone out for 5 minutes).
+- Now, when the owner page comes back on the screen, it asks the remote for a new link (`/<owner secret>/applink`, owner only) and puts it in place of the old one. The new ticket replaces the one before, like a reload of the page. It asks only when the page comes back, never while it is on the screen, so a ticket the app is about to use is not replaced under it.
+- Not changed: a used or replaced link still counts as a wrong secret, the ticket still lasts 10 minutes, and a page left on the screen longer than that still needs a reload.
+- Found in the same records, not explained yet: twice the plain remote was asked from the phone without an accepted pairing cookie, a few minutes after the app worked. The Pi was not restarted and keeps 9 pairings (the limit is 10); whether the app lost its cookie or the request came from the browser is still to be tried.
+- Checks: tests for the new link (owner only, a ticket never gets one, the new one works and the one before stops) and that the page changes no other link. In Chromium: the page asks once when it comes back, never while hidden, and puts the new link in place. Not yet tried on a phone.
+- Pre-release, like the betas before: not yet used by the maintainer in daily life.
+
 ## 2026-12-09 (2.0.0-beta tried on the Pi and the iPhone)
 - README only, no code. Reported by the maintainer: the Raspberry Pi runs 2.0.0-beta (updated with the update script). iPhone app 1.0.0, installed with iloader over 0.1.4: the name "SGA SecRemote" shows whole under the icon (not shortened), the pairing was kept, and the Known flaws panel shows NFC as NOT PRESENT. Not reported yet: the keys from the app.
 

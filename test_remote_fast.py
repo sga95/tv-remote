@@ -384,6 +384,8 @@ assert not re.search(outside, ns["page"]("x", False, link), re.I), "the plain re
 pg = ns["page"]("x", True, link)
 assert pg.count(f'<a id=app href="{link}">Open in the app</a>') == 1 and len(re.findall(r"<a\b", pg)) == 1, "the owner page has exactly one link"
 pg = pg.replace(f'<a id=app href="{link}">', "")
+assert pg.count("a.href = j.link") == 1, "the page changes one link only: its own, with the one the owner panel sends"
+pg = pg.replace("a.href = j.link", "")
 assert not re.search(outside, pg, re.I), "no outside address, no other link, no form in the page"
 # The ticket in the link: it pairs one app, once, from the address the owner page was sent to, within 10 minutes.
 # It is not a secret of the remote: it opens no page and sends no key. The owner secret is never in the link.
@@ -411,6 +413,15 @@ assert F.body == b"<!doctype html><title>Paired</title>", "and the app gets noth
 assert get("/" + TOKEN, ip=phone)[0] == 404 and get("/" + TOKEN, ip=phone, cookie="dev=" + app)[0] == 200, "the paired app opens the plain remote"
 assert get("/" + ADMIN + "/stats", ip=phone, cookie="dev=" + app)[0] == 200 and get("/" + t1 + "/stats", ip=phone, cookie="dev=" + app)[0] == 404, "the ticket never opens the owner panel"
 assert get("/" + t1, ip=phone)[0] == 404, "a ticket works once"
+# The owner page back on the screen asks for a new link, because the one in it may be used up (see STATS_JS).
+t7 = ticket_of(phone)
+assert get("/" + ADMIN + "/applink", ip=phone)[0] == 200
+fresh = re.fullmatch(r"sga95-tvremote://192\.0\.2\.7:8765/([A-Za-z0-9_-]{8,128})\?t=%s&pin=%s" % (TOKEN, ns["PIN"]),
+                     ns["json"].loads(F.body)["link"]).group(1)
+assert fresh != t7 and get("/" + t7, ip=phone)[0] == 404, "a new link, and the one before stops working"
+assert get("/" + fresh, ip=phone, cookie="dev=" + app) == (200, ""), "the new link works"
+assert get("/" + TOKEN + "/applink", ip=phone, cookie="dev=" + app)[0] == 404, "only the owner page gets a new link"
+assert get("/" + fresh + "/applink", ip=phone)[0] == 404, "a ticket never gets one"
 t2, t3 = ticket_of(phone), ticket_of(phone)
 assert len({t1, t2, t3}) == 3 and get("/" + t2, ip=phone)[0] == 404, "every owner page gives a new ticket, and the one before stops working"
 devices = len(ns["DEVS"])

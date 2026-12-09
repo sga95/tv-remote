@@ -1604,6 +1604,13 @@ const showStats = () => fetch('/'+T+'/stats').then(r => r.json()).then(j => {
   document.getElementById('st').textContent = Object.entries(j).map(e => e.join(': ')).join('\\n');
 });
 showStats(); setInterval(showStats, 5000);
+// Back on the owner page, for example after "Open in the app": the one-time link in it may be used up, so ask for
+// a new one. Only then: every new link replaces the one before, so the page never asks while it is on the screen.
+document.addEventListener('visibilitychange', () => {
+  const a = document.getElementById('app');
+  if (document.hidden || !a) return;
+  fetch('/'+T+'/applink').then(r => r.json()).then(j => { if (j.link) a.href = j.link; }).catch(() => {});
+});
 """
 
 
@@ -1862,6 +1869,9 @@ class H(BaseHTTPRequestHandler):
             self.reply(200, json.dumps({"state": link_state()}).encode(), "application/json")
         elif rest == "stats" and self.admin:
             self.reply(200, json.dumps(stats()).encode(), "application/json")
+        elif rest == "applink" and self.admin and PIN:  # the owner page back on the screen: its link was used, a new one
+            link = app_link(self.server.server_address, new_ticket(self.client_address[0]))
+            self.reply(200, json.dumps({"link": link}).encode(), "application/json")
         else:
             self.reply(404)
 
