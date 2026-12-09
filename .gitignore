@@ -8,6 +8,7 @@
 !LICENSE
 !setup.py
 !precheck.py
+!install.cmd
 !make_package.py
 !SECURITY.md
 !cve_data.json
