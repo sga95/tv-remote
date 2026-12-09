@@ -747,6 +747,46 @@ assert 590 < float(saved[1]) - _time.time() <= 600, "it ends after 10 minutes"
 if os.name != "nt":
     assert os.stat(os.path.join(st_dir, "pair.txt")).st_mode & 0o077 == 0, "readable by this user only"
 assert "ONCE" in out.getvalue() and "\x1b[30;107m" in out.getvalue()
+# setup.py --install (from install.cmd): the all-in-one way, no question about the way, and it starts nothing itself.
+done = []
+for step in ("step_verify", "step_secrets", "step_test"):
+    st[step] = lambda step=step: done.append(step)
+st["step_adb"] = lambda: done.append("step_adb") or "adb"
+st["step_tv"] = lambda adb, manual: done.append(("step_tv", manual)) or "192.0.2.20"
+st["step_cert"] = lambda tv: done.append("step_cert") or True
+st["ask"] = lambda *a: (_ for _ in ()).throw(AssertionError("--install asks nothing of its own"))
+st["pair"] = lambda: done.append("pair")
+st["subprocess"] = None   # starting the remote would fail here
+old_argv, sys.argv = sys.argv, ["setup.py", "--install"]
+old, sys.stdout = sys.stdout, io.StringIO()
+try:
+    st["main"]()
+    printed = sys.stdout.getvalue()
+finally:
+    sys.stdout, sys.argv = old, old_argv
+assert done == ["step_verify", "step_adb", ("step_tv", False), "step_cert", "step_secrets", "step_test"], "all six steps, the all-in-one way"
+assert "Setup done." in printed and "Next:" not in printed, "no QR code and no start: install.cmd does those"
+st["step_cert"] = lambda tv: False
+sys.argv, sys.stdout = ["setup.py", "--install"], io.StringIO()
+try:
+    st["main"]()
+    raise AssertionError("no certificate must stop install.cmd")
+except SystemExit as e:
+    assert e.code == 1
+finally:
+    sys.stdout, sys.argv = old, old_argv
 shutil.rmtree(st_dir)
+# install.cmd: the Windows installer in the download. Plain text a person can read before running it.
+with open(os.path.join(here, "install.cmd"), "rb") as f:
+    cmd = f.read()
+text = cmd.decode("ascii")   # ASCII only
+assert cmd.count(b"\r\n") == cmd.count(b"\n"), "Windows line ends everywhere: cmd.exe misreads labels without them"
+assert set(re.findall(r"--id (\S+)", text)) == {"%%p"} and re.findall(r"MISSING=%MISSING% (\S+)\"", text) == ["Python.Python.3.13", "Google.PlatformTools", "Git.Git"], "winget installs three fixed programs, nothing else"
+assert not re.search(r"https?://|Invoke-WebRequest|curl|bitsadmin|certutil|Set-ExecutionPolicy|-Verb RunAs|reg add|netsh", text, re.I), "no download of its own, no administrator, no other setting"
+assert re.findall(r'"%PY%" (setup\.py[^\r]*)', text) == ["setup.py --install", "setup.py --pair"], "it runs the setup and the QR code, nothing else in Python"
+assert text.count("Register-ScheduledTask") == 1 and "-TaskName 'TV Remote'" in text and "-AtLogOn -User $env:USERNAME" in text, "one task, at this user's sign-in"
+with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
+    mk = f.read()
+assert '"install.cmd"' in mk and 'if not f.endswith(".cmd"):' in mk, "the download holds install.cmd, with its Windows line ends"
 
 print("all checks passed")

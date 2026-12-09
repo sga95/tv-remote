@@ -282,9 +282,20 @@ Phone and TV are always on your home network. What changes is where the computer
 
 On a phone the pictures stack one under the other; on a wide screen they sit side by side.
 
-## Get it running
+## The quick way (Windows)
 
-**You need** a computer that stays on while you use the remote (Windows, a Mac or Linux; the steps below are written for Windows, and "Running on a Mac" and "Running on Linux" further down give the same steps with their commands), an Android TV or Google TV on the same Wi-Fi, and a phone on that same Wi-Fi (not a guest network). About 20 minutes. Everything is free. Tested on Windows 11 and on a Raspberry Pi 5 with Alpine Linux (see "Running on a Raspberry Pi" below). Take the steps in order. After each step there is **what you should see**; if you see something else, go to **If not**. Every step also works for most Android TV brands (Sony, Philips, TCL, Hisense, Xiaomi, Nvidia Shield and others); only the menu names differ a little.
+For a Windows computer that stays on at home: no Raspberry Pi needed. About 10 minutes, everything free.
+
+1. **On the TV**: switch on debugging, as in [Step 1](#step-1-switch-on-debugging-on-the-tv) below (press **Build** 7 times, then in **Developer options** switch on **USB debugging** and **Network debugging**).
+2. **On the computer**: open github.com/sga95/tv-remote/releases/latest, download `tv-remote-<version>.zip`, right click it and choose **Extract All**.
+3. In the extracted folder **double-click `install.cmd`**. If Windows says "Windows protected your PC", choose **More info**, then **Run anyway**: the file is plain text and you can read it first (right click, **Edit**). The first time it installs what is missing (Python, Android platform-tools, Git for Windows) with winget, the installer that comes with Windows; Windows asks for permission: answer **Yes**. Then it asks you to **double-click it again**. The second time it looks for the TV: on the TV choose **Always allow from this computer** and **OK**. It sets everything up, makes the remote start by itself every time you sign in to Windows, and shows a **QR code**. If Windows asks whether Python may use the network, tick **Private networks** and choose **Allow**.
+4. **On the phone**, on the same Wi-Fi: point the camera at the QR code and open the link. The browser warns that the connection is not private: that is expected, because your own computer made the certificate ([Step 7](#step-7-pair-the-phone-with-its-camera) says why); continue. Add the page to the home screen. An app instead of the page: [the phone app](#optional-the-phone-app).
+
+Keep the computer on while you use the remote. Another phone, or the QR code was too late: double-click `install.cmd` again (it keeps everything and shows a new code). Remove the start at sign-in: "Running on Windows" below. Checking that the download is the real one: [Step 3](#step-3-check-that-it-will-work-here-then-download-the-remote-and-check-it-is-the-real-one). Something does not work: [When something does not work](#when-something-does-not-work). On a Mac, on Linux or on a Raspberry Pi, or to do each step yourself: the step by step guide below.
+
+## Get it running, step by step
+
+The same work as `install.cmd`, one step at a time, on Windows, a Mac or Linux. **You need** a computer that stays on while you use the remote (Windows, a Mac or Linux; the steps below are written for Windows, and "Running on a Mac" and "Running on Linux" further down give the same steps with their commands), an Android TV or Google TV on the same Wi-Fi, and a phone on that same Wi-Fi (not a guest network). About 20 minutes. Everything is free. Tested on Windows 11 and on a Raspberry Pi 5 with Alpine Linux (see "Running on a Raspberry Pi" below). Take the steps in order. After each step there is **what you should see**; if you see something else, go to **If not**. Every step also works for most Android TV brands (Sony, Philips, TCL, Hisense, Xiaomi, Nvidia Shield and others); only the menu names differ a little.
 
 ### Step 1. Switch on debugging on the TV
 
@@ -393,7 +404,7 @@ To pair **another phone** later, or when the code has expired: keep the remote r
 
 ### Step 9 (optional). Start it by itself when you sign in to Windows
 
-See "Running on Windows" below. Until then, run step 6 each time you want to use the remote.
+Double-click `install.cmd` in the folder: it registers the task and starts the remote (see "Running on Windows" below). Until then, run step 6 each time you want to use the remote.
 
 <details>
 <summary><b>Setup by hand</b></summary>
@@ -497,7 +508,7 @@ The same steps as on Windows, with the system's own packages. Open a terminal.
 
 <br>
 
-- Autostart: a scheduled task "TV Remote" runs `pythonw.exe remote_fast.py` at logon (restart on failure, no admin rights). Remove it with `Unregister-ScheduledTask -TaskName 'TV Remote' -Confirm:$false`.
+- Autostart: a scheduled task "TV Remote" runs `pythonw.exe remote_fast.py` at logon (restart on failure, no admin rights). `install.cmd` registers it and starts it. Remove it with `Unregister-ScheduledTask -TaskName 'TV Remote' -Confirm:$false`.
 - Firewall: with inbound blocked by default, one allow rule is needed: TCP, the remote port, local subnet, the Python program, Private profile (`New-NetFirewallRule`, run once in an administrator PowerShell). Remove it with `Remove-NetFirewallRule`.
 - Start waits for the network, so a logon before Wi-Fi is up does not stop it.
 
@@ -621,9 +632,18 @@ What the app does and does not do:
 
 **If not:** the app shows "Connecting..." for 15 seconds at most. "The remote does not answer" shows a number in brackets: note it, then tap **Try again**. "The remote did not accept this pairing link" (an app built before that message was added says "did not accept this phone" here): the link was older than 10 minutes, already used, or from before a restart of the remote. "The remote did not accept this phone" at any other moment: the 90 days are over or the pairing was removed. In both cases reload the owner page and tap **Open in the app** again; the app never retries by itself, because five refusals lock the phone out for five minutes.
 
-### iPhone (iOS 15 or later), with SideStore
+### iPhone (iOS 15 or later)
 
-Apple allows an app outside the App Store only when it is signed with an Apple account. [SideStore](https://sidestore.io) (AGPL-3.0, community project, not affiliated) does that on the phone with a free Apple account. **This needs an Apple ID**: the remote's "no account" promise holds for the remote and inside the app, not for Apple's signing. With a free account the app must be refreshed in SideStore every 7 days, at most 3 such apps can be active (SideStore itself counts as one), and Apple allows 10 new app identifiers per 7 days.
+**The simple way: iloader, from a computer.** Apple allows an app outside the App Store only when it is signed with an Apple account; with a free Apple ID that signature lasts 7 days. [iloader](https://github.com/nab138/iloader) (open source, not affiliated) signs and installs the app from a Windows computer or a Mac, by cable. This is how the maintainer installs it.
+
+1. On the computer install iloader from its release page. On Windows it also needs iTunes from Apple's website (not the Microsoft Store version).
+2. From github.com/sga95/tv-remote/releases/latest download `TVRemote-<version>-unsigned.ipa` and check its SHA-256 (written in the release notes) like the zip in Step 3.
+3. Connect the iPhone by cable and unlock it. In iloader sign in with an Apple ID (a separate free one is fine: it is used only to sign), choose **Import IPA**, pick the file and install it.
+4. The first time, on the iPhone: Settings, General, **VPN & Device Management**, trust your Apple ID; then Settings, Privacy & Security, **Developer Mode** on (the phone restarts).
+5. Open the owner page in the phone's browser (the QR code of the setup opens it) and tap **Open in the app**, then **Pair**. In Brave a message "cannot open the page" may appear even when the app opens: press OK.
+6. **Every 7 days** the app stops opening until it is signed again: connect the phone and install the same file again with iloader. The pairing is kept.
+
+**With SideStore, on the phone itself.** Apple allows an app outside the App Store only when it is signed with an Apple account. [SideStore](https://sidestore.io) (AGPL-3.0, community project, not affiliated) does that on the phone with a free Apple account. **This needs an Apple ID**: the remote's "no account" promise holds for the remote and inside the app, not for Apple's signing. With a free account the app must be refreshed in SideStore every 7 days, at most 3 such apps can be active (SideStore itself counts as one), and Apple allows 10 new app identifiers per 7 days.
 
 **Do:** install SideStore by its own guide. Get `TVRemote-<version>-unsigned.ipa` (the "iPhone app" workflow builds it), check its SHA-256, open it in SideStore. If it is the first app of this kind on the phone, trust your Apple ID under Settings, General, VPN & Device Management and switch on Developer Mode under Settings, Privacy & Security (the phone restarts). Then load the owner page in the phone's browser and tap **Open in the app** within 10 minutes (a page that was already open: reload it first; the link works once). If the browser does not open the app (some browsers do not open app links): press and hold the link, copy it, open the app and tap **Paste the pairing link** (the app empties the clipboard once it has read the link). The first time, the iPhone may ask whether the app may find devices on your local network: allow it. If the pairing got no answer while that question was open, tap **Try again**.
 
@@ -746,6 +766,7 @@ Every promise above, and the check behind it (`python test_remote_fast.py`). "No
 | Claim | Checked by | State |
 | --- | --- | --- |
 | Closed by default, the plain URL needs a paired device | closed-by-default and right-secret-without-cookie checks | tested |
+| `install.cmd` installs three fixed programs with winget, downloads nothing of its own, needs no administrator, runs only `setup.py --install` and `--pair`, registers one task at this user's sign-in | checks on the file's text; `setup.py --install` runs the six steps without a question and starts nothing | the file is checked; **not yet run on a real Windows computer** |
 | Pairing cookie: only its hash is stored, a forged cookie is refused | stored-hash and forged-cookie checks | tested |
 | Cookie is `Secure`, `HttpOnly`, `SameSite=Strict`, 90 days | cookie flags check | tested |
 | The remote offers only what the TV reports (installed apps, sound settings, Android level); an unreadable answer hides nothing | recorded answers of two TVs and an unreadable one | tested |
@@ -865,7 +886,7 @@ There are two kinds of release, and the page shows which one is running, at the 
 
 **Step 4. Check the result.** Open github.com/sga95/tv-remote/releases/latest. **You should see:** `tv-remote-<version>.zip` and, in the text, its size and SHA-256. To check it yourself, run `python make_package.py <version>` on the same commit: the build is reproducible, so the hash is identical.
 
-**Step 5. Update the running copies.** A release changes nothing on the computers that run the remote. On each one, download the new zip, check it as in step 3 of "Get it running", copy the files over the old ones (the secrets, the certificate and `tv.txt` stay) and restart the remote.
+**Step 5. Update the running copies.** A release changes nothing on the computers that run the remote. On each one, download the new zip, check it as in step 3 of "Get it running, step by step", copy the files over the old ones (the secrets, the certificate and `tv.txt` stay) and restart the remote.
 
 Notes: the "Run workflow" button exists only while Actions is enabled for the repository (Settings, Actions, "Allow sga95 actions and reusable workflows"); the workflow uses no third-party action and starts only by hand. A published version number is never reused: fix and publish the next one.
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-09 (the quick way on Windows: install.cmd; iPhone with iloader)
+- Asked by the maintainer: make it simple for people without a Raspberry Pi, before the stable release.
+- New `install.cmd` in the download, for a Windows computer that stays on. Double-click it in the unzipped folder: it installs what is missing (Python, Android platform-tools, Git for Windows) with winget, the installer that comes with Windows, then asks to be run again; the second time it runs the guided setup (`setup.py --install`), registers the task "TV Remote" that starts the remote at every sign-in without administrator rights, starts it, and shows the QR code for the phone (`setup.py --pair`). Run again, it keeps everything and shows a new QR code. It is plain text and does only what its first lines say: no download of its own, no other setting.
+- `make_package.py` keeps the Windows line ends of `.cmd` files (it turns every other text file to plain line ends): `cmd.exe` misreads a batch file without them.
+- `setup.py --install`: the all-in-one way without the question about the way and without starting the remote at the end. The tip at the end of the setup on Windows now points to `install.cmd` for the start at sign-in.
+- README: "The quick way (Windows)" in four steps before the step by step guide (renamed "Get it running, step by step"), and for the iPhone "The simple way: iloader, from a computer" in six steps, with the 7-day renewal; SideStore stays as the other way.
+- Checks: tests on the text of `install.cmd` (ASCII, Windows line ends, three fixed winget programs, no download, no administrator, one task, only `--install` and `--pair`) and on `setup.py --install` (six steps, no question, no start, stops without a certificate). **Not yet run on a real Windows computer**: no Windows here.
+
 ## 2.0.0-beta.3 (2026-12-09)
 Known flaws: brighter colours.
 

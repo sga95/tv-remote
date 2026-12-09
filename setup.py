@@ -7,6 +7,8 @@ Everything it writes is a small text file next to this script; remote_fast.py re
 Two ways, asked at the start: all-in-one (it finds the TV by itself, remembers it, and ends by starting the remote and
 showing a QR code that pairs the phone) or manual (you type the TV address and choose each step, as before).
 python setup.py --manual  goes straight to the manual way.
+python setup.py --install  is the all-in-one way without the last question: install.cmd (Windows) runs it, then starts the
+remote at sign-in and shows the QR code itself.
 
 Safe to run again: it never overwrites an existing secret, certificate or setting.
 python setup.py --check  does not change anything: it looks at everything that can go wrong and says what to do.
@@ -590,7 +592,8 @@ def main():
         return pair()
     say("SGA SecRemote: guided setup\n")
     manual = "--manual" in sys.argv
-    if not manual and sys.stdin.isatty():
+    install = "--install" in sys.argv and not manual   # from install.cmd: it starts the remote and shows the QR code itself
+    if not manual and not install and sys.stdin.isatty():
         say("How do you want to set it up?")
         say("  1. All-in-one (recommended): it finds the TV by itself and ends with a QR code for your phone.")
         say("  2. Manual: you type the TV address yourself and choose each step, as in the guide's \"Setup by hand\".")
@@ -602,6 +605,12 @@ def main():
     cert = step_cert(tv)
     step_secrets()
     step_test()
+    if install:
+        if not cert:
+            say("\nThe certificate is missing: fix that first, the remote will not start without it.")
+            sys.exit(1)
+        say("\nSetup done.")
+        return
     say("\nDone. Next:")
     say(f"  - Start it:  {PY} remote_fast.py   (leave that window open: closing it stops the remote)")
     say(f"  - Pair the phone:  {PY} setup.py --pair   shows a QR code: point the phone's camera at it")
@@ -615,7 +624,7 @@ def main():
     if sys.platform == "win32":
         say("  - Windows firewall (administrator PowerShell, once), only if inbound traffic is blocked:")
         say("      New-NetFirewallRule -DisplayName 'TV Remote' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet -Program '<path to pythonw.exe>' -Profile Private")
-        say("  - Start at logon (normal PowerShell, optional): register a task that runs pythonw.exe remote_fast.py from this folder (see README).")
+        say("  - Start at logon (optional): double-click install.cmd in this folder: it registers the task \"TV Remote\" and starts the remote.")
     if not cert:
         say("\nThe certificate is missing: fix that first, the remote will not start without it.")
         sys.exit(1)
