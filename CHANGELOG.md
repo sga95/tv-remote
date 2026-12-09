@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-09 (new name: SGA SecRemote)
+- Asked by the maintainer: the project is now called **SGA SecRemote** where a person reads the name: the title of the README and of the page, the two headings of `setup.py`, the name under the app icon on iPhone and Android, the iPhone local network text and the title of the agents' runbooks.
+- Kept on purpose: the repository name, the download `tv-remote-<version>.zip` and its folder, file names, the Windows scheduled task "TV Remote", the OpenRC and systemd service and its description, the Android package and iPhone bundle identifiers and the `sga95-tvremote` link. Changing them would make every install, runbook and pairing start again; an app with a new identifier would also lose its saved pairing.
+- On the phone: the new name shows with the next app build of each app. iOS may shorten a long name under the icon with an ellipsis; not yet seen on the phone.
+- Checks: all tests pass; the iPhone and Android apps are built by the workflows of this pull request.
+
 ## 1.4.0-beta.10 (2026-12-09)
 Known flaws panel: who closed each way (solved by this app, reduced by this app, not present).
 
