@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.3 (2026-12-09)
+Security panel: a VPN line, and the owner can mark the apps they trust.
+
+- Asked by the maintainer: someone who uses a VPN on the TV, or other apps that need this kind of access, should be able to set an exception, with the page guiding them. A VPN app sees all the traffic of the TV, so the check now has a line for it: the app set as "always-on VPN" (and whether the TV blocks traffic outside it) and the app behind each VPN connected now, by the owner user id Android gives in `dumpsys connectivity` (Android 11 and newer).
+- On the owner page, under the check, one `Trust: <app>` button for each app the check names, with a short note on when to use it. A trusted app counts as `ok` and is named apart; another app on the same line still makes it `CHECK`. Trusting changes nothing on the TV. The names are kept in `trusted.txt` next to the remote; only a name the last check showed can be added, at most 100; each change is recorded in the owner panel. A paired phone has no buttons.
+- Checks: VPN parsing (connected VPN by user id, always-on with lockdown, an answer that is not a package name is ignored, a VPN over Wi-Fi that Android describes as `WIFI|VPN`); trust and untrust for the owner only, a name the check did not show, a bad name and an empty one refused, the file written, the record kept, nothing sent to the TV; the buttons on the owner page only. In Chromium, against a stand-in server: the VPN line reads `CHECK`, a tap on `Trust: <app>` turns it to `ok ... trusted by the owner`, a second tap takes it back, no page error. Not yet tried on a TV with a VPN.
+
 ## 2.0.2 (2026-12-09)
 Keyboard: Clear empties the TV's field even when the TV missed some erases.
 

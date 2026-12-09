@@ -254,10 +254,13 @@ def keep_choices(why):
         except OSError:
             pass
         tv(SEC[choice])
-# The read-only question, in fifteen parts separated by "#next#": accessibility services, apps that read notifications,
+# The read-only question, in seventeen parts separated by "#next#": accessibility services, apps that read notifications,
 # location, voice hotword, apps allowed to install apps, apps allowed to read usage, the advertising request,
 # the Cast receiver (installed? disabled?), the network ports the TV listens on with the user id that owns each,
-# two lists that turn a user id into a name: the installed apps and the running programs, the disabled apps, the key expiry, Bluetooth, the version of the home screen app (Free My TV) if it is installed.
+# two lists that turn a user id into a name: the installed apps and the running programs, the disabled apps, the key expiry, Bluetooth, the version of the home screen app (Free My TV) if it is installed,
+# and the VPN: the app set as "always-on VPN" and whether it blocks traffic outside the VPN, then the user id that owns
+# each VPN connected now (Android's own description of its networks, where a VPN reads "Transports: WIFI|VPN" or
+# "Transports: VPN"; "OwnerUid" is there from Android 11). A VPN app sees all the TV's traffic.
 SEC_ASK = "; echo '#next#'; ".join((
     "settings get secure enabled_accessibility_services", "settings get secure enabled_notification_listeners",
     "settings get secure location_mode", "settings get global hotword_detection_enabled",
@@ -265,7 +268,31 @@ SEC_ASK = "; echo '#next#'; ".join((
     "settings get secure limit_ad_tracking",
     "pm list packages | grep -c " + CAST + "; pm list packages -d | grep -c " + CAST,
     "ss -ltne | grep LISTEN", "pm list packages -U", "ps -A -o UID,NAME", "pm list packages -d", "settings get global " + KEY_EXPIRY,
-    "settings get global bluetooth_on", "dumpsys package " + LAUNCHER + " | grep -m1 versionName"))
+    "settings get global bluetooth_on", "dumpsys package " + LAUNCHER + " | grep -m1 versionName",
+    "settings get secure always_on_vpn_app; settings get secure always_on_vpn_lockdown",
+    "dumpsys connectivity | grep -o 'Transports: [A-Z|]*VPN[^]]*OwnerUid: [0-9]*'"))
+# Trusted apps. The owner can mark an app the check shows (the VPN app they chose, a home screen that reads notifications
+# on purpose) as trusted: its line then says ok for it. Nothing changes on the TV. The names are kept in trusted.txt next
+# to this script, one per line, and only a name the last check showed can be added: the phone never writes a name of its own.
+TRUST_FILE = os.path.join(_dir, "trusted.txt")
+PKG = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+")  # an Android package name, nothing else
+FLAGGED = set()  # the apps the last check showed: the only ones the owner can trust
+
+
+def trusted():
+    """The package names in trusted.txt; an empty set if there is none."""
+    try:
+        with open(TRUST_FILE, encoding="utf-8") as f:
+            return {line.strip() for line in f if PKG.fullmatch(line.strip())}
+    except OSError:
+        return set()
+
+
+def set_trust(pkg, on):
+    """Add pkg to trusted.txt (on) or take it out. At most 100 names are kept."""
+    names = (trusted() | {pkg}) if on else (trusted() - {pkg})
+    with open(TRUST_FILE, "w", encoding="utf-8") as f:
+        f.write("".join(name + "\n" for name in sorted(names)[:100]))
 # Well-known ports of an Android TV, to give the open doors a name. Any other port is shown as "unknown".
 PORTS = {5555: "network debugging (adb, what this remote uses)", 8008: "Cast", 8009: "Cast", 8443: "Cast",
          6465: "Android TV remote service", 6466: "Android TV remote service", 6467: "Android TV remote service"}
@@ -645,13 +672,13 @@ def security():
     "ports" is [[8008, "Cast", "com.google.android.apps.mediashell"], ...]: port, what it is known as, who holds it open."""
     try:
         (access, listeners, location, hotword, installers, usage, ads, cast, ports,
-         apps, programs, off, expiry, bt, home) = ask(SEC_ASK, timeout=12).split("#next#")
+         apps, programs, off, expiry, bt, home, vpn_set, vpn_now) = ask(SEC_ASK, timeout=12).split("#next#")
         installed, disabled = (int(n) for n in cast.split())
         if saved_keys() and expiry.strip() != ("0" if saved_keys() == "never" else "604800000"):
             tv(SEC["keys/" + saved_keys()])  # a TV update or reset put the factory value back: set the saved choice again
             time.sleep(0.5)
             expiry = ask("settings get global " + KEY_EXPIRY)  # and read it back, so the panel shows what the TV now says
-    except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its fifteen parts
+    except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its seventeen parts
         return {}
 
     def services(text):  # "pkg/class:pkg2/class" or "null" -> ["pkg", "pkg2"]
@@ -669,6 +696,15 @@ def security():
     # A line without "uid:" belongs to the system itself (user id 0).
     have = [pkg for pkg in UNUSED if "package:" + pkg + " " in apps + " "]
     unused = "none" if not have else "off" if all("package:" + pkg in off.split() for pkg in have) else "on"
+    # The VPN: the always-on app, and the apps behind each user id that owns a VPN connected now.
+    always, lockdown = (vpn_set.split() + ["null", "null"])[:2]
+    always = always if PKG.fullmatch(always) else ""
+    by_uid = {}
+    for pkg, uid in re.findall(r"package:(\S+) uid:(\d+)", apps):
+        by_uid.setdefault(uid, []).append(pkg)
+    vpn = sorted({pkg for uid in re.findall(r"OwnerUid: (\d+)", vpn_now) for pkg in by_uid.get(uid, [])} | ({always} if always else set()))
+    FLAGGED.clear()
+    FLAGGED.update(services(access) + services(listeners) + packages(installers) + packages(usage) + vpn)
     doors = {}
     for address, port, uid in re.findall(r"LISTEN\s+\d+\s+\d+\s+(\S+):(\d+)\s+\S+(?:[^\n]*?uid:(\d+))?", ports):
         if not address.startswith("127.") and "::1" not in address:
@@ -680,6 +716,7 @@ def security():
             "keys": "never" if expiry.strip() == "0" else "week",
             "bt": "on" if bt.strip() == "1" else "off" if bt.strip() == "0" else "none",
             "home_version": home.strip().partition("=")[2].strip(),  # "" when Free My TV is not installed
+            "vpn": vpn, "vpn_always": always, "vpn_lockdown": lockdown == "1", "trusted": sorted(trusted()),
             "ports": [[port, PORTS.get(port, "unknown"), doors[port]] for port in sorted(doors)]}
 
 
@@ -987,6 +1024,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .seg{display:grid;grid-template-columns:repeat(4,1fr);background:var(--s);border:1px solid var(--bd);border-radius:18px;padding:4px;gap:4px}
 .seg button{height:42px;border:0;background:transparent;border-radius:14px;font-size:14px;color:var(--mu)}
 .seg button.on{background:#1f2c45;color:#fff;font-weight:600;box-shadow:inset 0 0 0 1.5px var(--ac)}
+#trb{grid-template-columns:1fr}#trb button{height:auto;min-height:42px;overflow-wrap:anywhere}
 
 /* Privacy panel: what the TV reported (#pvt) and the two switches. A switch that is .on means "blocked". */
 #prv,#secb,#gst{grid-template-columns:repeat(2,1fr)}
@@ -1328,17 +1366,24 @@ new IntersectionObserver(seen => { seen[0].isIntersecting && readPrivacy(); }).o
 // A read-only check of the TV's settings, one line each: "ok" when nothing is exposed, "CHECK" when something is
 // worth a look. Then the network ports the TV listens on, and two switches. Everything shown comes from the TV.
 let secState = null;   // the TV's last answer
-const line = (names, what) => (names.length ? 'CHECK ' : 'ok    ') + what + ': ' + list(names);
+// An app the owner trusts (secState.trusted, chosen on the owner page) counts as ok and is named apart.
+const line = (names, what) => {
+  const tr = (secState && secState.trusted) || [], open = names.filter(n => !tr.includes(n)), ok = names.filter(n => tr.includes(n));
+  return (open.length ? 'CHECK ' : 'ok    ') + what + ': ' + (open.length || !ok.length ? list(open) : '')
+    + (ok.length ? (open.length ? '; ' : '') + 'trusted by the owner: ' + ok.join(', ') : '');
+};
 const SECB = ['cast', 'adl', 'ext', 'kex', 'btb'];
 const showSecurity = j => {
   const text = document.getElementById('sct');
-  if (!('ports' in j)) { secState = null; noAnswer(text, readSecurity); dim(SECB, '?'); return; }
+  if (!('ports' in j)) { secState = null; noAnswer(text, readSecurity); dim(SECB, '?'); window.secTrust && secTrust(null); return; }
   secState = j;
   SECB.forEach(id => document.getElementById(id).disabled = false);
   text.textContent = line(j.accessibility, 'Accessibility services (can read the screen)')
     + '\\n' + line(j.listeners, 'Apps that read notifications')
     + '\\n' + line(j.installers, 'Apps allowed to install apps')
     + '\\n' + line(j.usage, 'Apps that see what you use')
+    + '\\n' + line(j.vpn, 'VPN (sees all the traffic of the TV)')
+    + (j.vpn_always ? ', always on' + (j.vpn_lockdown ? ', no traffic outside it' : '') : '')
     + '\\n' + (j.location_on ? 'CHECK Location: on' : 'ok    Location: off')
     + '\\n' + (j.hotword_on ? 'CHECK Voice hotword: listening' : 'ok    Voice hotword: off')
     + (j.home_version ? '\\nok    Free My TV (home screen app): version ' + j.home_version : '')
@@ -1361,6 +1406,7 @@ const showSecurity = j => {
   btb.disabled = j.bt == 'none';
   btb.textContent = 'Bluetooth: ' + (j.bt == 'none' ? 'not found' : j.bt == 'on' ? 'on' : 'OFF');
   btb.classList.toggle('on', j.bt == 'off');
+  window.secTrust && secTrust(j);
 };
 const readSecurity = () => { document.getElementById('sct').onclick = null; dim(SECB, '...'); return fetch('/'+T+'/security').then(r => r.json()).then(showSecurity).catch(() => showSecurity({})); };
 // A switch: ask for the opposite of what the TV last reported, then read the TV again (Cast needs a few seconds to start or stop).
@@ -1606,6 +1652,28 @@ const showStats = () => fetch('/'+T+'/stats').then(r => r.json()).then(j => {
   document.getElementById('st').textContent = Object.entries(j).map(e => e.join(': ')).join('\\n');
 });
 showStats(); setInterval(showStats, 5000);
+// Trusted apps (owner page only): under the Security check, one button for each app it shows. Trusting changes nothing
+// on the TV; the check then says ok for that app. Pressed again, the trust is taken back.
+const trustBox = document.createElement('div');
+document.getElementById('sct').after(trustBox);
+window.secTrust = j => {
+  const names = j ? [...new Set([...j.accessibility, ...j.listeners, ...j.installers, ...j.usage, ...j.vpn, ...j.trusted])].sort() : [];
+  trustBox.replaceChildren();
+  if (!names.length) return;
+  const note = document.createElement('p'), row = document.createElement('section');
+  note.id = 'trn';
+  note.textContent = 'Trust an app only if you installed it yourself and know why it needs this access: the VPN app you chose, '
+    + 'a home screen that shows what is playing. Trusting changes nothing on the TV: the check then says ok for it. Tap again to take it back.';
+  row.className = 'seg'; row.id = 'trb';
+  names.forEach(n => {
+    const b = document.createElement('button'), on = j.trusted.includes(n);
+    b.textContent = (on ? 'Trusted: ' : 'Trust: ') + n;
+    b.classList.toggle('on', on);
+    b.onpointerdown = () => { press((on ? 'untrust/' : 'trust/') + n); setTimeout(readSecurity, 500); };
+    row.append(b);
+  });
+  trustBox.append(note, row);
+};
 // Back on the owner page, for example after "Open in the app": the one-time link in it may be used up, so ask for
 // a new one. Only then: every new link replaces the one before, so the page never asks while it is on the screen.
 document.addEventListener('visibilitychange', () => {
@@ -1910,6 +1978,10 @@ class H(BaseHTTPRequestHandler):
             cmd = SEC[name]
         elif kind == "tune" and name in TUNE:
             cmd = TUNE[name]
+        elif kind in ("trust", "untrust") and self.admin and PKG.fullmatch(name) and (name in FLAGGED or name in trusted()):
+            set_trust(name, kind == "trust")  # a file next to the script; nothing is sent to the TV
+            ev("app trusted by the owner" if kind == "trust" else "app no longer trusted", name)
+            return self.reply(200, b"ok", "text/plain")
         elif kind == "link" and name == "reconnect":
             reconnect()
             return self.reply(200, b"ok", "text/plain")
