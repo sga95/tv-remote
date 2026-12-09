@@ -1000,7 +1000,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 #how figcaption,#how p{margin:6px 2px 0;font-size:12px;line-height:1.4;color:var(--mu);text-align:center}
 /* Known flaws panel: a count per mark, one line per way with an arrow that opens its reason and CVE numbers. */
 #cvt p{margin:0 0 6px}#cvt .head{color:var(--tx);margin-top:10px}#cvt .note{margin-top:8px;font-size:11px}
-#cvt .bad{color:#ff8a80}#cvt .mid{color:#e6c07b}#cvt .good{color:#8fb59a}#cvt .unk{color:var(--tx)}
+#cvt .bad{color:#ff5c5c}#cvt .mid{color:#ffc93c}#cvt .good{color:#3ddc84}#cvt .unk{color:var(--tx)}
 #cvt .tally{display:flex;flex-wrap:wrap;gap:6px}#cvt .tally span{padding:2px 8px;border-radius:999px;border:1px solid currentColor}
 #cvt summary{list-style:none;display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--bd);cursor:pointer}
 #cvt summary::-webkit-details-marker{display:none}
