@@ -315,7 +315,7 @@ For a Windows computer that stays on at home: no Raspberry Pi needed. **You need
 2. The browser warns that the connection is not private. That is expected: your own computer made the certificate ([Step 7](#step-7-pair-the-phone-with-its-camera) says why).
    - iPhone (Safari): tap **Show Details**, then **visit this website**, then **Visit Website**.
    - Android (Chrome): tap **Advanced**, then **Proceed**.
-3. The remote opens. Put it on the home screen:
+3. The remote opens. Put it on the home screen (it gets the remote's own icon, and on the iPhone it opens full screen, without the address bar):
    - iPhone (Safari): tap **Share** (the square with the arrow), then **Add to Home Screen**, then **Add**.
    - Android (Chrome): tap **⋮**, then **Add to Home screen**, then **Add**.
 
@@ -642,7 +642,7 @@ A powerline adapter pair carries Ethernet over the electrical wiring. It is a pl
 
 ## Optional: the phone app
 
-**You do not need it.** The remote is a page and works in any browser. The app is a thin shell around that same page, for Android and for iPhone: an icon on the home screen, no address bar, no certificate warning, and on Android the phone's volume keys move the TV volume. It has no code of its own for the TV: every button is the page the remote serves.
+**You do not need it.** The remote is a page and works in any browser. The app is a thin shell around that same page, for Android and for iPhone: no certificate warning, no address bar on Android (on the iPhone the page from the home screen has none either), and on Android the phone's volume keys move the TV volume. It has no code of its own for the TV: every button is the page the remote serves.
 
 What the app does and does not do:
 
