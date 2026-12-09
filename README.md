@@ -335,7 +335,7 @@ Get-FileHash $HOME\Downloads\tv-remote-<version>.zip -Algorithm SHA256
 python setup.py
 ```
 
-Answer the questions. It finds adb by itself in `C:\platform-tools`; if it asks, type the full path of `adb.exe`. Then it **looks for the TV by itself** (about 10 seconds, keep the TV on) and shows it by name, for example `1. Living room (...), address ending ...50`: press Enter if it is yours. If it finds nothing, type the address from step 1. **Now look at the TV screen**: a box asks "Allow debugging?". Tick **Always allow from this computer** and choose **OK**. Back in the window, press Enter if it says to.
+It first asks which way: **1. All-in-one** (recommended, press Enter) or **2. Manual** (you type the TV address and choose each step; also `python setup.py --manual`). Then answer the questions. It finds adb by itself in `C:\platform-tools`; if it asks, type the full path of `adb.exe`. Then it **looks for the TV by itself** (about 10 seconds, keep the TV on) and shows it by name, for example `1. Living room (...), address ending ...50`: press Enter if it is yours. If it finds nothing, type the address from step 1. The setup **remembers the TV** by its identity (only its SHA-256, in `tv_id.txt`), so the remote finds it again if the router gives it a new address (see [When addresses change](#when-addresses-change)). **Now look at the TV screen**: a box asks "Allow debugging?". Tick **Always allow from this computer** and choose **OK**. Back in the window, press Enter if it says to.
 
 **You should see:** the lines `1.` to `6.`, a line saying the TV answers, `all checks passed`, `Done. Next:`, and the question **Start the remote now and show the QR code for your phone?** Press Enter: that does step 6 and shows the code of step 7 in this same window.
 
@@ -385,6 +385,8 @@ See "Running on Windows" below. Until then, run step 6 each time you want to use
 <br>
 
 Put the TV address in `tv.txt` (and the adb path in `adb.txt` if adb is not on PATH), create `cert.pem` and `key.pem` for the computer's LAN address with OpenSSL, then run `python remote_fast.py`. The secrets are created on first start and kept in `token.txt` and `admin.txt`.
+
+In between: `python setup.py --manual` asks for the TV address instead of looking for it, does each step with you and starts nothing by itself. At the end start the remote yourself, then pair the phone with `python setup.py --pair` or by typing the owner link from `admin.txt`.
 
 </details>
 
@@ -629,6 +631,14 @@ Apple allows an app outside the App Store only when it is signed with an Apple a
 
 **Google Play Protect.** An install through adb can show "Harmful app blocked: Free My TV". The file is the real release (hash and signature match); Google flags apps that hold an accessibility service and install other apps. Choosing "Install anyway" holds for that file, and a new version can ask again. Do not give Free My TV the "install unknown apps" permission: update it with the steps above, so every file passes a hash check. The remote's check marks it `CHECK` under "apps allowed to install apps" while that permission is on. Research and countermeasures: *link to be added when the Play Protect study is published*.
 
+## When addresses change
+
+Most home routers hand out addresses by themselves (DHCP), and an address can change after a restart of the router or a long time off.
+
+- **The TV gets a new address: nothing to do.** When the setup remembered the TV (`tv_id.txt`), the remote notices that the TV stopped answering, waits 90 seconds, then looks on the home network once for the TV with that identity, and again every 10 minutes while it is missing. It asks the same question as `precheck.py --tvs`, follows only the TV with the same identity, never tries other devices one by one (so no other device shows an "Allow debugging?" box), writes the new address in `tv.txt` and lists it in the owner panel ("the TV has a new address: followed it"). A TV that is not a Google Cast device has no identity to remember: give it a fixed address in the router.
+- **The computer gets a new address: pair the phone again.** The certificate and the phone's pairing are made for the computer's address, on purpose: a phone never trusts another address. Run `python setup.py`, answer **Y** to the new certificate, start the remote again, then `python setup.py --pair`. An installed phone app must be paired again too (Open in the app).
+- **To avoid both:** in the router's page look for "DHCP reservation", "static lease" or "address reservation" and reserve an address for the computer (and for the TV). Each router names it differently; it is usually under LAN or DHCP settings.
+
 ## When something does not work
 
 First run `python setup.py --check`. It looks at everything below that it can see and tells you what to do. It changes nothing.
@@ -739,7 +749,7 @@ Every promise above, and the check behind it (`python test_remote_fast.py`). "No
 | Five wrong secrets lock the address, the owner still gets in | lockout checks | tested |
 | Requests and secrets are never logged | log check | tested |
 | No third-party package: every script of the project imports only Python's standard library, so there is nothing to install with pip and no package name that could be invented or squatted | standard-library check over every `.py` file (Python 3.10 or later) | tested |
-| No way to call out except adb to the TV (code) | import list, no dynamic code, only adb/tasklist/netstat started, only the TV address dialled, tripwire at run time | tested, see limits below |
+| No way to call out except adb to the TV (code) | import list, no dynamic code, only adb/tasklist/netstat and the project's own `precheck.py --tvs` started, only the TV address dialled, tripwire at run time | tested, see limits below |
 | The page cannot load from or send to anywhere else; strict headers | page checks and exact CSP check | tested |
 | The page holds no link, except one on the owner page: **Open in the app**, a `sga95-tvremote://` address built from the server's own address, a one-time ticket and the plain secret, never from the request and never with the owner secret | exact-link, one-link and no-`Host` checks | tested |
 | The ticket in that link pairs one app once, only from the address the owner page was sent to, within 10 minutes, by GET only, and opens nothing else | ticket checks: once, other address, ended, replaced, POST, `/vol`, `/stats`, locked address, the answer holds no secret, the next request on the same connection, the count and the record on the owner panel, other addresses, the lock | tested |
@@ -814,6 +824,7 @@ Files that exist only on your computer, next to the script:
 | `token.txt` | Secret for the plain remote URL. `setup.py` writes five random words; if the server has to create it itself (no setup) it uses a random URL-safe string instead. |
 | `admin.txt` | Second secret for the owner URL, same rule as `token.txt`. |
 | `device.txt` | SHA-256 hashes of paired cookies, one per line. Created on pairing. |
+| `tv_id.txt` | Only when the setup remembered the TV: the SHA-256 of the TV's Google Cast identity, used to find the TV again after its address changed. |
 | `pair.txt` | Only while a QR code is waiting: the SHA-256 of its one-time code and the time it ends. Written by `python setup.py --pair`, readable by your user only, emptied by the remote as soon as the code is used or expired. |
 
 The secret files and the key are never committed or published. The code holds no personal data.

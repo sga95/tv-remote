@@ -319,7 +319,10 @@ calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.f
 for c in calls:
     if isinstance(c.func.value, ast.Name) and c.func.value.id == "subprocess":
         prog = ast.unparse(c.args[0].elts[0]) if isinstance(c.args[0], ast.List) else "?"
-        assert prog in ("ADB", "'tasklist'", "'netstat'"), "only adb, tasklist and netstat are ever started: " + prog
+        args = ast.unparse(c.args[0]) if isinstance(c.args[0], ast.List) else "?"
+        # The one exception: this same Python running precheck.py from this folder, only to find the TV again by its identity.
+        assert prog in ("ADB", "'tasklist'", "'netstat'") or args == "[sys.executable, os.path.join(_dir, 'precheck.py'), '--tvs']", \
+            "only adb, tasklist, netstat and precheck.py --tvs are ever started: " + args
         assert not any(k.arg == "shell" for k in c.keywords), "never through a shell on the computer"
     if c.func.attr in ("connect", "create_connection", "connect_ex", "sendto"):
         assert ast.unparse(c.args[0]).startswith("(TV.split(':')[0], "), "the only address ever dialled is the TV from tv.txt"
@@ -561,12 +564,56 @@ os.remove(pairf)
 assert get("/good-code-6789", ip="192.168.0.47")[0] == 404, "no pair.txt: no code"
 ns["FAILS"].clear()
 
+# The TV got a new address from the router: the remote finds it again only by its identity.
+mv = ns["moved_tv"]
+listing = '[{"address": "192.0.2.30", "id": "' + "cd" * 32 + '"}, {"address": "192.0.2.31", "id": "' + "ef" * 32 + '"}]'
+assert mv(listing, "ef" * 32) == "192.0.2.31:5555"
+assert mv(listing, "") == "" and mv(listing, "12" * 32) == "", "no saved identity, or not found: stay"
+assert mv('[{"address": "8.8.8.8", "id": "' + "ef" * 32 + '"}]', "ef" * 32) == "", "never a public address"
+assert mv("not json", "ef" * 32) == "" and mv('[{"address": "x", "id": "' + "ef" * 32 + '"}]', "ef" * 32) == ""
+ns["reconnect"] = lambda: None
+old_tv = ns["TV"]
+ns["move_tv"]("192.0.2.31:5555")
+assert ns["TV"] == "192.0.2.31:5555" and open(os.path.join(tmp, "tv.txt")).read() == "192.0.2.31:5555", "followed and remembered"
+ns["TV"] = old_tv
+open(os.path.join(tmp, "tv.txt"), "w").write(old_tv)
+# keep_linked: a missing TV is looked for after 3 checks (90 s), then every 20 (10 minutes); found: followed at once.
+class _Stop(Exception):
+    pass
+
+
+def run_linked(states, found=""):
+    log, it = [], iter(states)
+    saved = {k: ns[k] for k in ("link_state", "find_tv_again", "move_tv", "reconnect", "TV_ID")}
+    ns["time"] = type("T", (), {"sleep": staticmethod(lambda s: None), "time": staticmethod(_time.time), "strftime": staticmethod(_time.strftime)})
+
+    def state():
+        try:
+            return next(it)
+        except StopIteration:
+            raise _Stop()
+    ns.update(link_state=state, find_tv_again=lambda: (log.append("look"), found)[1], move_tv=lambda new: log.append("move " + new),
+              reconnect=lambda: log.append("reconnect"), TV_ID="ab" * 32)
+    try:
+        ns["keep_linked"]()
+    except _Stop:
+        pass
+    finally:
+        ns.update(saved)
+        ns["time"] = _time
+    return log
+
+
+log = run_linked(["none"] * 24)
+assert [i for i, x in enumerate(e for e in log if e in ("look", "reconnect")) if x == "look"] == [2, 23], "looked for after 3 checks, then after 20 more"
+assert run_linked(["none"] * 3, found="192.0.2.31:5555")[-1] == "move 192.0.2.31:5555", "found at a new address: followed"
+assert "look" not in run_linked(["device"] * 0 + ["offline", "none", "unauthorized", "none", "none"]), "an unauthorized TV resets the count"
 shutil.rmtree(tmp)
 # precheck.py: the check before the download. It must only look, and read the answers of the home network safely.
 pre_path = os.path.join(here, "precheck.py")
 pre_tree = ast.parse(open(pre_path, encoding="utf-8").read())
 pre_mods = {a.name for n in ast.walk(pre_tree) if isinstance(n, ast.Import) for a in n.names} | {n.module for n in ast.walk(pre_tree) if isinstance(n, ast.ImportFrom)}
-assert pre_mods == {"ipaddress", "json", "os", "platform", "shutil", "socket", "struct", "sys", "time", "concurrent.futures"}, "precheck: no download, no program started, no file written"
+assert pre_mods == {"hashlib", "ipaddress", "json", "os", "platform", "shutil", "socket", "struct", "sys", "time", "concurrent.futures"}, "precheck: no download, no program started, no file written"
 assert {n.attr for n in ast.walk(pre_tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "os"} <= {"path"}, "precheck: os for paths only"
 assert "open" not in {n.id for n in ast.walk(pre_tree) if isinstance(n, ast.Name)}, "precheck opens no file: it saves nothing"
 pre = {"__name__": "precheck_t", "__file__": pre_path}
@@ -578,7 +625,8 @@ inst = lab(b"TV-1") + b"\xc0\x0c"   # the instance name points back to the servi
 t = lab(b"id=1", b"md=Example TV", b"fn=Living room")
 cast_pkt = (struct.pack(">6H", 0, 0x8400, 0, 1, 0, 1) + svc + struct.pack(">HHIH", 12, 1, 120, len(inst)) + inst
             + struct.pack(">H", 0xC000 | (12 + len(svc) + 10)) + struct.pack(">HHIH", 16, 0x8001, 4500, len(t)) + t)
-assert pre["cast_info"](cast_pkt) == ("Living room", "Example TV")
+import hashlib as _hl
+assert pre["cast_info"](cast_pkt) == ("Living room", "Example TV", _hl.sha256(b"1").hexdigest()), "the Cast id only as its hash"
 for broken in (cast_pkt[:-5], b"\0" * 5, struct.pack(">6H", 0, 0x8400, 0, 1, 0, 0) + b"\xc0\x0c"):   # cut, empty, pointer loop
     assert pre["cast_info"](broken) is None
 assert pre["cast_query"]()[12:12 + len(svc)] == svc
@@ -605,9 +653,9 @@ def pre_run(me, cast, no_adb, adb):
 
 
 tv = "192.0.2.20"
-code, out = pre_run("192.0.2.5", {tv: ("Living room", "Example TV")}, {}, {tv})
+code, out = pre_run("192.0.2.5", {tv: ("Living room", "Example TV", "")}, {}, {tv})
 assert code == 0 and "READY" in out and tv not in out
-for case in (("192.0.2.5", {tv: ("Living room", "Example TV")}, {}, set()), ("192.0.2.5", {}, {tv: "Samsung (Tizen)"}, set()),
+for case in (("192.0.2.5", {tv: ("Living room", "Example TV", "")}, {}, set()), ("192.0.2.5", {}, {tv: "Samsung (Tizen)"}, set()),
              ("192.0.2.5", {}, {}, set()), ("100.100.1.2", {}, {}, set())):   # debugging off, a TV without adb, no TV, a VPN
     code, out = pre_run(*case)
     assert code == 1 and "NOT READY" in out and "Do not download" in out
@@ -618,8 +666,21 @@ shutil.copy(os.path.join(here, "setup.py"), st_dir)
 st = {"__name__": "setup_t", "__file__": os.path.join(st_dir, "setup.py")}
 exec(compile(open(os.path.join(here, "setup.py"), encoding="utf-8").read(), "setup.py", "exec"), st)
 open(os.path.join(st_dir, "precheck.py"), "w").write("")
-st["run"] = lambda cmd, **k: type("R", (), {"stdout": '[{"address": "192.0.2.20", "name": "Living room", "model": "TV"}, {"address": "8.8.4.4"}, {"address": "x"}, "junk"]'})
-assert st["find_tvs"]() == [{"address": "192.0.2.20", "name": "Living room", "model": "TV"}], "only home-network addresses are offered"
+HID = "ab" * 32
+st["run"] = lambda cmd, **k: type("R", (), {"stdout": '[{"address": "192.0.2.20", "name": "Living room", "model": "TV", "id": "' + HID + '"}, '
+                                             '{"address": "192.0.2.21", "id": "not-a-hash"}, {"address": "8.8.4.4"}, {"address": "x"}, "junk"]'})
+assert st["find_tvs"]() == [{"address": "192.0.2.20", "name": "Living room", "model": "TV", "id": HID},
+                            {"address": "192.0.2.21", "name": "", "model": "", "id": ""}], "only home-network addresses; an id only as a hash"
+out = io.StringIO()
+old_out, sys.stdout = sys.stdout, out
+try:
+    st["remember_tv"]("192.0.2.20")
+    assert open(os.path.join(st_dir, "tv_id.txt")).read() == HID, "the TV is remembered by the hash of its Cast id"
+    os.remove(os.path.join(st_dir, "tv_id.txt"))
+    st["remember_tv"]("192.0.2.21")
+    assert not os.path.exists(os.path.join(st_dir, "tv_id.txt")) and "fixed address" in out.getvalue(), "no identity: advice instead"
+finally:
+    sys.stdout = old_out
 st["run"] = lambda cmd, **k: type("R", (), {"stdout": "not json"})
 assert st["find_tvs"]() == []
 for text in ("a", "https://192.168.100.200:8765/" + "x" * 22, "y" * 213):

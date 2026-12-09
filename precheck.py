@@ -10,10 +10,11 @@ How it finds the TV, all inside the home network:
 - it asks who answers UPnP (SSDP): this is how it recognises Samsung, LG, Roku and VIDAA TVs, which have no adb;
 - it tries port 5555 (network debugging) on the addresses of the home network, one short connection each.
 Addresses are shown by their last number only, so the output can be shared when asking for help.
-python precheck.py --tvs  is for setup.py: it prints only the devices with network debugging on, as JSON, with their full
-address, so the setup can offer them by name instead of asking for an address.
+python precheck.py --tvs  is for setup.py and the remote: it prints only the devices with network debugging on, as JSON,
+with their full address and the hash of their Cast identity, so the setup can offer them by name and the remote can find
+its TV again when the router gives it a new address (DHCP).
 Standard library only."""
-import ipaddress, json, os, platform, shutil, socket, struct, sys, time
+import hashlib, ipaddress, json, os, platform, shutil, socket, struct, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 PORT = 8765           # the remote's own port (remote_fast.py)
@@ -91,13 +92,16 @@ def cast_query():
 
 
 def cast_info(buf):
-    """Friendly name and model from one mDNS answer, or None if it holds no Cast TXT record."""
+    """Friendly name, model and identity from one mDNS answer, or None if it holds no Cast TXT record.
+    The identity is the SHA-256 of the device's Cast id: it stays the same when the router gives the TV a new address,
+    so the remote can find its TV again. Only the hash is ever kept or shown."""
     try:
         for _, kind, data in dns_records(buf):
             if kind == 16:
                 t = txt(data)
                 if "fn" in t or "md" in t:
-                    return t.get("fn", "?"), t.get("md", "?")
+                    ident = hashlib.sha256(t["id"].encode()).hexdigest() if t.get("id") else ""
+                    return t.get("fn", "?"), t.get("md", "?"), ident
     except (IndexError, ValueError, struct.error):
         pass   # a broken answer is skipped, never trusted
     return None
@@ -250,10 +254,10 @@ def main():
         adb = find_adb(me, extra=cast)
         order = lambda a: ipaddress.ip_address(a)
         for ip in sorted(adb, key=order):
-            name, model = cast.get(ip) or ("a device", "")
+            name, model, _ = cast.get(ip) or ("a device", "", "")
             ok(f"{name} {('(' + model + ') ') if model else ''}at {short(ip)}: network debugging is on")
         for ip in sorted(set(cast) - adb, key=order):
-            name, model = cast[ip]
+            name, model, _ = cast[ip]
             say(f"  FOUND     {name} ({model}) at {short(ip)}: a Google Cast device without network debugging.\n"
                 "            If this is your Android TV or Google TV: switch on network debugging (README, Step 1), then run this again.\n"
                 "            A Chromecast without Google TV, a speaker or a Cast-only TV cannot be used: they have no adb.")
@@ -283,13 +287,14 @@ def main():
 
 
 def tvs():
-    """For setup.py: the devices with network debugging on, as JSON [{"address", "name", "model"}]. Prints nothing else."""
+    """For setup.py and the remote: the devices with network debugging on, as JSON [{"address", "name", "model", "id"}]
+    ("id": the SHA-256 of the Cast id, "" when the device is not a Cast device). Prints nothing else."""
     me = home_address()
     if not me or not on_home_network(me):
         print("[]")
         return 0
     cast = find_cast()
-    found = [{"address": ip, "name": (cast.get(ip) or ("", ""))[0], "model": (cast.get(ip) or ("", ""))[1]}
+    found = [dict(zip(("address", "name", "model", "id"), (ip,) + (cast.get(ip) or ("", "", ""))))
              for ip in sorted(find_adb(me, extra=cast), key=lambda a: ipaddress.ip_address(a))]
     print(json.dumps(found))
     return 0

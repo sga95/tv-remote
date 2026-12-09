@@ -47,6 +47,7 @@ def _cfg(name):
 
 ADB = _cfg("adb.txt") or "adb"  # path to the adb program; plain "adb" works when it is on PATH
 TV = _cfg("tv.txt")             # the TV as address:port, for example 192.168.1.50:5555
+TV_ID = _cfg("tv_id.txt")       # SHA-256 of the TV's Cast id (setup.py): finds the TV again when the router moves it
 if not TV:
     sys.exit("tv.txt is missing: put the TV address and port in it, for example 192.168.1.50:5555")
 PORT = 8765                     # the port the phone connects to
@@ -474,14 +475,57 @@ def reconnect():
         _sh = None
 
 
+def moved_tv(listing, ident=None):
+    """Where the TV is now, from the JSON of precheck.py --tvs: the device with the same Cast identity, as address:5555.
+    "" when it is not there, when there is no saved identity, or for anything that is not a home-network address."""
+    ident = TV_ID if ident is None else ident
+    try:
+        for t in json.loads(listing) if ident else []:
+            if isinstance(t, dict) and t.get("id") == ident and ipaddress.ip_address(t.get("address", "")).is_private:
+                return t["address"] + ":5555"
+    except ValueError:
+        pass
+    return ""
+
+
+def find_tv_again():
+    """The router gave the TV a new address (DHCP): look for it by its identity, never by trying devices one by one,
+    so no other device ever gets an "Allow debugging?" question. precheck.py only looks; nothing leaves the home network."""
+    try:
+        listing = subprocess.run([sys.executable, os.path.join(_dir, "precheck.py"), "--tvs"], capture_output=True,
+                                 text=True, timeout=60, creationflags=NOWIN).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return moved_tv(listing)
+
+
+def move_tv(new):
+    """Use the TV at its new address from now on, and remember it in tv.txt for the next start."""
+    global TV, _sh
+    with _lock:
+        TV, _sh = new, None
+    with open(os.path.join(_dir, "tv.txt"), "w") as f:
+        f.write(new)
+    ev("the TV has a new address: followed it", new.split(":")[0])
+    reconnect()
+
+
 def keep_linked():
     """Every 30 seconds: a TV that is missing or offline gets one adb connect. An unauthorized TV is left alone, since
     connecting again only raises another prompt on the TV; that one needs a person with the TV's own remote.
+    A TV missing for about 90 seconds may have a new address from the router: it is looked for by its identity
+    (then every 10 minutes while it stays missing), when setup.py saved one.
     A TV that answers is asked how long it has been on: after a restart the kept choices are checked (see keep_choices)."""
-    last_up = None
+    last_up, missing = None, 0
     while True:
         time.sleep(30)
         state = link_state()
+        missing = missing + 1 if state in ("none", "offline") else 0
+        if TV_ID and missing >= 3 and (missing - 3) % 20 == 0:  # after 90 s, then every 10 minutes
+            new = find_tv_again()
+            if new and new != TV:
+                move_tv(new)
+                continue
         if state in ("none", "offline"):
             reconnect()
         elif state == "device":

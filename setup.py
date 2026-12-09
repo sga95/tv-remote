@@ -4,7 +4,9 @@
 It walks through six steps, each one a function below (step_verify ... step_test), and main() runs them in order:
 check the downloaded files, find adb, find the TV, create the certificate, create the two secrets, run the self-check.
 Everything it writes is a small text file next to this script; remote_fast.py reads those files when it starts.
-At the end it offers to start the remote and to show a QR code that pairs the phone: point the camera, nothing to type.
+Two ways, asked at the start: all-in-one (it finds the TV by itself, remembers it, and ends by starting the remote and
+showing a QR code that pairs the phone) or manual (you type the TV address and choose each step, as before).
+python setup.py --manual  goes straight to the manual way.
 
 Safe to run again: it never overwrites an existing secret, certificate or setting.
 python setup.py --check  does not change anything: it looks at everything that can go wrong and says what to do.
@@ -112,10 +114,25 @@ def find_tvs():
     for t in found if isinstance(found, list) else []:
         try:
             if isinstance(t, dict) and ipaddress.ip_address(t.get("address", "")).is_private:
-                good.append({"address": t["address"], "name": str(t.get("name") or ""), "model": str(t.get("model") or "")})
+                good.append({"address": t["address"], "name": str(t.get("name") or ""), "model": str(t.get("model") or ""),
+                             "id": str(t.get("id") or "") if re.fullmatch(r"[0-9a-f]{64}", str(t.get("id") or "")) else ""})
         except ValueError:
             pass   # anything that is not a home-network address is left out
     return good
+
+
+def remember_tv(ip, found=None):
+    """Save the TV's identity (the SHA-256 of its Cast id, from precheck.py) in tv_id.txt. With it the remote finds the TV
+    again by itself when the router gives it a new address (DHCP). Only the hash is saved; nothing is sent anywhere."""
+    found = find_tvs() if found is None else found
+    ident = next((t["id"] for t in found if t["address"] == ip and t["id"]), "")
+    if ident:
+        with open(path("tv_id.txt"), "w") as f:
+            f.write(ident)
+        say("   remembered this TV: if the router gives it a new address, the remote finds it again by itself")
+    else:
+        say("   this TV does not say who it is on the network (no Google Cast), so the remote cannot follow it to a new address.")
+        say("   Give the TV a fixed address in your router (README, \"When addresses change\").")
 
 
 def pick_tv():
@@ -133,19 +150,28 @@ def pick_tv():
         say(f"     {n}. {what}, address ending ...{t['address'].rsplit('.', 1)[-1]}")
     if len(found) == 1:
         a = ask("   Is this your TV? Press Enter for yes, or type n to type the address yourself", "Y")
-        return "" if a.lower().startswith("n") else found[0]["address"]
-    a = ask(f"   Which one is your TV? Type its number (1 to {len(found)}), or press Enter to type the address yourself")
-    return found[int(a) - 1]["address"] if a.isdigit() and 1 <= int(a) <= len(found) else ""
+        ip = "" if a.lower().startswith("n") else found[0]["address"]
+    else:
+        a = ask(f"   Which one is your TV? Type its number (1 to {len(found)}), or press Enter to type the address yourself")
+        ip = found[int(a) - 1]["address"] if a.isdigit() and 1 <= int(a) <= len(found) else ""
+    if ip:
+        remember_tv(ip, found)
+    return ip
 
 
-def step_tv(adb):
+def step_tv(adb, manual=False):
     """Find the TV (or ask for its address, home-network addresses only), save it in tv.txt and try a first connection."""
     say("3. Your TV")
     cur = read("tv.txt")
     if cur:
         say(f"   tv.txt already set to {cur}: kept")
+        if not read("tv_id.txt") and sys.stdin.isatty() and (not manual or ask(
+                "   Remember this TV, so the remote finds it again if the router gives it a new address? It looks on the home network once. Y/n", "Y").lower()[:1] != "n"):
+            say("   Looking for it on the home network (about 10 seconds)...")
+            remember_tv(cur.split(":")[0])
         return cur.split(":")[0]
-    ip = pick_tv()
+    ip = "" if manual else pick_tv()
+    typed = not ip
     while not ip:
         ip = ask("   TV address on your home network (TV settings > network; example 192.168.1.50)")
         try:
@@ -156,6 +182,10 @@ def step_tv(adb):
         say("   that is not a private home-network address, try again")
         ip = ""
     open(path("tv.txt"), "w").write(f"{ip}:5555")
+    if typed and sys.stdin.isatty() and ask(
+            "   Remember this TV, so the remote finds it again if the router gives it a new address? It looks on the home network once. Y/n", "Y").lower()[:1] != "n":
+        say("   Looking for it on the home network (about 10 seconds)...")
+        remember_tv(ip)
     tv_state(adb, f"{ip}:5555", tries=4)
     return ip
 
@@ -218,7 +248,8 @@ def step_cert(tv_ip):
         if not old or old == me:
             say("   certificate already there: kept")
             return True
-        say(f"   The certificate was made for the address {old}, but this computer is now {me}: the phone would show an error.")
+        say(f"   The certificate was made for the address {old}, but this computer is now {me}: the router gave it a new address (DHCP),")
+        say("   and the phone would show an error. A new certificate fixes it; then pair the phone again (the QR code does it).")
         try:
             again = input("   Make a new certificate now? [Y/n]: ").strip().lower()
         except EOFError:
@@ -558,9 +589,16 @@ def main():
     if "--pair" in sys.argv:
         return pair()
     say("Local TV remote: guided setup\n")
+    manual = "--manual" in sys.argv
+    if not manual and sys.stdin.isatty():
+        say("How do you want to set it up?")
+        say("  1. All-in-one (recommended): it finds the TV by itself and ends with a QR code for your phone.")
+        say("  2. Manual: you type the TV address yourself and choose each step, as in the guide's \"Setup by hand\".")
+        manual = ask("Type 1 or 2", "1").strip() == "2"
+        say("")
     step_verify()
     adb = step_adb()
-    tv = step_tv(adb)
+    tv = step_tv(adb, manual)
     cert = step_cert(tv)
     step_secrets()
     step_test()
@@ -568,6 +606,8 @@ def main():
     say(f"  - Start it:  {PY} remote_fast.py   (leave that window open: closing it stops the remote)")
     say(f"  - Pair the phone:  {PY} setup.py --pair   shows a QR code: point the phone's camera at it")
     say(f"  - Something does not work? Run  {PY} setup.py --check  and follow what it says.")
+    say("  - Tip: in your router, give this computer a fixed address (\"DHCP reservation\"). If its address changes, the phone")
+    say(f"    must be paired again after  {PY} setup.py  (README, \"When addresses change\"). The TV is followed by itself.")
     if sys.platform == "darwin":
         say("  - macOS asks two things the first time: allow \"python3\" to accept incoming connections (firewall), and")
         say("    allow Terminal to find devices on the local network. Answer Allow to both: without them the phone or the TV cannot be reached.")
@@ -579,7 +619,10 @@ def main():
     if not cert:
         say("\nThe certificate is missing: fix that first, the remote will not start without it.")
         sys.exit(1)
-    if sys.stdin.isatty() and ask("\nStart the remote now and show the QR code for your phone? Press Enter for yes, or type n", "Y").lower()[:1] != "n":
+    if manual:
+        say(f"\nManual way: start the remote yourself ({PY} remote_fast.py), then pair the phone with  {PY} setup.py --pair")
+        say("(a QR code) or by typing the owner link from admin.txt into the phone's browser.")
+    elif sys.stdin.isatty() and ask("\nStart the remote now and show the QR code for your phone? Press Enter for yes, or type n", "Y").lower()[:1] != "n":
         pair()
         say("\nStarting the remote. Leave this window open: closing it stops the remote.\n")
         try:
