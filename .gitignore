@@ -7,6 +7,7 @@
 !CHANGELOG.md
 !LICENSE
 !setup.py
+!precheck.py
 !make_package.py
 !SECURITY.md
 !cve_data.json

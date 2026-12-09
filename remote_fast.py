@@ -47,6 +47,7 @@ def _cfg(name):
 
 ADB = _cfg("adb.txt") or "adb"  # path to the adb program; plain "adb" works when it is on PATH
 TV = _cfg("tv.txt")             # the TV as address:port, for example 192.168.1.50:5555
+TV_ID = _cfg("tv_id.txt")       # SHA-256 of the TV's Cast id (setup.py): finds the TV again when the router moves it
 if not TV:
     sys.exit("tv.txt is missing: put the TV address and port in it, for example 192.168.1.50:5555")
 PORT = 8765                     # the port the phone connects to
@@ -412,6 +413,28 @@ def take_ticket(ip, ticket, end):
         return True
 
 
+# Pairing by QR code (python setup.py --pair). pair.txt holds only the SHA-256 of a one-time code and the time it ends.
+# The code is taken once, from any home-network address, as a GET of the bare address, and erased at once; it leads to
+# the owner page, which pairs the phone. A used or expired code is erased too, so a photo of the QR code opens nothing.
+_pairfile = os.path.join(_dir, "pair.txt")
+
+
+def take_pair_code(secret):
+    """True once for the code of pair.txt, within its time. Under the ticket lock: two phones scanning at once get one yes."""
+    with TICKET_LOCK:
+        if not os.path.exists(_pairfile):
+            return False
+        try:
+            digest, end = open(_pairfile).read().split()
+            end = float(end)
+        except ValueError:
+            return False  # empty (already used) or not ours
+        good = hmac.compare_digest(_h(secret), digest) and time.time() < end
+        if good or time.time() >= end:
+            open(_pairfile, "w").close()  # erased: it can never be taken twice
+        return good
+
+
 def app_link(address, ticket):
     """The pairing link for the apps. `address` is the (address, port) this server listens on, never what a visitor sent."""
     return f"sga95-tvremote://{address[0]}:{address[1]}/{ticket}?t={TOKEN}&pin={PIN}" if PIN else ""
@@ -452,14 +475,57 @@ def reconnect():
         _sh = None
 
 
+def moved_tv(listing, ident=None):
+    """Where the TV is now, from the JSON of precheck.py --tvs: the device with the same Cast identity, as address:5555.
+    "" when it is not there, when there is no saved identity, or for anything that is not a home-network address."""
+    ident = TV_ID if ident is None else ident
+    try:
+        for t in json.loads(listing) if ident else []:
+            if isinstance(t, dict) and t.get("id") == ident and ipaddress.ip_address(t.get("address", "")).is_private:
+                return t["address"] + ":5555"
+    except ValueError:
+        pass
+    return ""
+
+
+def find_tv_again():
+    """The router gave the TV a new address (DHCP): look for it by its identity, never by trying devices one by one,
+    so no other device ever gets an "Allow debugging?" question. precheck.py only looks; nothing leaves the home network."""
+    try:
+        listing = subprocess.run([sys.executable, os.path.join(_dir, "precheck.py"), "--tvs"], capture_output=True,
+                                 text=True, timeout=60, creationflags=NOWIN).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return moved_tv(listing)
+
+
+def move_tv(new):
+    """Use the TV at its new address from now on, and remember it in tv.txt for the next start."""
+    global TV, _sh
+    with _lock:
+        TV, _sh = new, None
+    with open(os.path.join(_dir, "tv.txt"), "w") as f:
+        f.write(new)
+    ev("the TV has a new address: followed it", new.split(":")[0])
+    reconnect()
+
+
 def keep_linked():
     """Every 30 seconds: a TV that is missing or offline gets one adb connect. An unauthorized TV is left alone, since
     connecting again only raises another prompt on the TV; that one needs a person with the TV's own remote.
+    A TV missing for about 90 seconds may have a new address from the router: it is looked for by its identity
+    (then every 10 minutes while it stays missing), when setup.py saved one.
     A TV that answers is asked how long it has been on: after a restart the kept choices are checked (see keep_choices)."""
-    last_up = None
+    last_up, missing = None, 0
     while True:
         time.sleep(30)
         state = link_state()
+        missing = missing + 1 if state in ("none", "offline") else 0
+        if TV_ID and missing >= 3 and (missing - 3) % 20 == 0:  # after 90 s, then every 10 minutes
+            new = find_tv_again()
+            if new and new != TV:
+                move_tv(new)
+                continue
         if state in ("none", "offline"):
             reconnect()
         elif state == "device":
@@ -1608,8 +1674,10 @@ class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # keeps the connection open: one encrypted handshake per session, not per tap
     timeout = 30                   # an idle connection gives its thread back after 30 s
 
-    def reply(self, code, body=b"", ctype="text/html; charset=utf-8", cookie=""):
+    def reply(self, code, body=b"", ctype="text/html; charset=utf-8", cookie="", location=""):
         self.send_response(code)
+        if location:  # only the QR code's way to the owner page uses it
+            self.send_header("Location", location)
         if cookie:  # pairing: 90 days, sent over TLS only, hidden from page scripts, never sent from other sites
             self.send_header("Set-Cookie", f"dev={cookie}; Max-Age=7776000; Path=/; Secure; HttpOnly; SameSite=Strict")
         for name, value in (("Content-Type", ctype), ("Content-Length", str(len(body)))) + HEADERS:
@@ -1620,7 +1688,7 @@ class H(BaseHTTPRequestHandler):
     def allowed(self, path, may_pair=False):
         """The gate every request passes. Returns the part of the address after the secret, or None (= answer 404).
         Also sets self.admin and self.ticket. A refusal looks the same whatever the reason, so it reveals nothing."""
-        self.ticket = False
+        self.ticket = self.qr = False
         ip = self.client_address[0]
         if not ipaddress.ip_address(ip).is_private:  # home-network addresses only
             ev("INBOUND from non-LAN address", ip)
@@ -1649,6 +1717,13 @@ class H(BaseHTTPRequestHandler):
             ST["last_pair"] = time.strftime("%H:%M:%S ") + ip
             ev("app paired with a ticket", ip)
             return rest
+        # The QR code of setup.py --pair: once, within 10 minutes, only as a GET of the bare address.
+        if may_pair and rest == "" and secret and not (user or admin or by_ticket) and take_pair_code(secret):
+            self.admin, self.qr = False, True
+            FAILS.pop(ip, None)
+            ST["last_pair"] = time.strftime("%H:%M:%S ") + ip
+            ev("phone paired with the QR code", ip)  # in the owner panel, so a pairing the owner did not make stands out
+            return rest
         if admin or (user and cookie_ok(self.headers)):  # the plain remote also needs a paired phone
             self.admin = admin
             FAILS.pop(ip, None)
@@ -1667,7 +1742,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         """GET only reads: the page, the volume level, the owner's status numbers."""
         rest = self.allowed(self.path, may_pair=True)
-        if rest == "" and self.ticket:  # the app, pairing: it gets the cookie and nothing to read, then loads the plain remote
+        if rest == "" and self.qr:  # the QR code: on to the owner page, which pairs this phone
+            self.reply(303, location="/" + ADMIN)
+        elif rest == "" and self.ticket:  # the app, pairing: it gets the cookie and nothing to read, then loads the plain remote
             self.reply(200, b"<!doctype html><title>Paired</title>", cookie="" if cookie_ok(self.headers) else new_device())
         elif rest == "":
             cookie = ""
@@ -1761,6 +1838,9 @@ if __name__ == "__main__":
         except OSError:  # no network yet (started at logon, before Wi-Fi): wait, since stopping here would never recover
             time.sleep(5)
     print(connected, f"\nOpen on phone: https://{ip}:{PORT}/{TOKEN}\nOwner panel (remote + status): https://{ip}:{PORT}/{ADMIN}", flush=True)
+    if not DEVS:
+        print("No phone is paired yet. Easiest: in a second window, in this folder, run  python setup.py --pair  and point the "
+              "phone's camera at the code (python3 on macOS and Linux).", flush=True)
     if sys.platform == "win32":  # the watch reads tasklist and netstat, which exist on Windows only
         threading.Thread(target=watch, daemon=True).start()
     cert, key = os.path.join(_dir, "cert.pem"), os.path.join(_dir, "key.pem")

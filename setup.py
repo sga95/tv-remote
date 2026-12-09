@@ -2,13 +2,18 @@
 """Guided setup for the local TV remote. Run: python setup.py
 
 It walks through six steps, each one a function below (step_verify ... step_test), and main() runs them in order:
-check the downloaded files, find adb, ask for the TV, create the certificate, create the two secrets, run the self-check.
+check the downloaded files, find adb, find the TV, create the certificate, create the two secrets, run the self-check.
 Everything it writes is a small text file next to this script; remote_fast.py reads those files when it starts.
+Two ways, asked at the start: all-in-one (it finds the TV by itself, remembers it, and ends by starting the remote and
+showing a QR code that pairs the phone) or manual (you type the TV address and choose each step, as before).
+python setup.py --manual  goes straight to the manual way.
 
 Safe to run again: it never overwrites an existing secret, certificate or setting.
 python setup.py --check  does not change anything: it looks at everything that can go wrong and says what to do.
+python setup.py --pair   shows a one-time QR code that pairs one more phone (valid once, for 10 minutes).
+Works the same on Windows, macOS and Linux.
 Standard library only. It does not change firewall, startup or system settings: it prints the commands for you to run."""
-import ipaddress, hashlib, os, re, secrets, shutil, socket, subprocess, sys
+import ipaddress, hashlib, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, time
 
 D = os.path.dirname(os.path.abspath(__file__))  # the folder this script is in: every file is read and written here
 # Word list for the secrets. Five random words from it give about 35 bits of randomness: enough here, because the
@@ -22,6 +27,9 @@ verde volpe zebra zucca amico arco bandiera biscotto bottone campana candela cas
 estate farfalla fontana gabbiano gufo isola lepre limone lupo mulino notte olivo pantera papavero pennello pera
 pinguino piuma prugna razza rondine sentiero serpente sirena tartaruga tempesta topo tramonto trota uovo vela violino zaino""".split()
 NOWIN = 0x08000000 if os.name == "nt" else 0  # Windows: run helper programs without opening a console window
+PY = "python" if os.name == "nt" else "python3"  # the command name to type, as the guide uses it on each system
+PORT = 8765  # the remote's port (remote_fast.py)
+PAIR_SECONDS = 600  # a pairing code works once, for 10 minutes
 
 
 def say(m=""):
@@ -70,7 +78,9 @@ def step_verify():
 def step_adb():
     """Find a working adb: the saved path, then PATH, then ask. Saves the path in adb.txt unless plain "adb" already works."""
     say("2. Android Debug Bridge (adb)")
-    found = read("adb.txt") or shutil.which("adb") or ""
+    usual = [os.path.expanduser(p) for p in ("~/platform-tools/adb", "~/Downloads/platform-tools/adb", "~/Library/Android/sdk/platform-tools/adb")]
+    usual += [r"C:\platform-tools\adb.exe", "/opt/homebrew/bin/adb", "/usr/local/bin/adb"]
+    found = read("adb.txt") or shutil.which("adb") or next((p for p in usual if os.path.exists(p)), "")
     while True:
         if found:
             try:
@@ -78,7 +88,11 @@ def step_adb():
                     break
             except (OSError, subprocess.TimeoutExpired):
                 pass
-        found = ask("   adb not found. Full path to adb (get Android platform-tools from developer.android.com/tools/releases/platform-tools)")
+        say("   adb was not found. It is part of Google's free \"platform-tools\":")
+        say("     " + {"win32": "download \"SDK Platform-Tools for Windows\" from developer.android.com/tools/releases/platform-tools, unzip it to C:\\platform-tools",
+                       "darwin": "download \"SDK Platform-Tools for Mac\" from developer.android.com/tools/releases/platform-tools and unzip it in your home folder"}.get(
+                           sys.platform, "install it with the system's package manager, for example:  sudo apt install adb  (or android-tools)"))
+        found = ask("   Then type the full path to adb here (or drag the adb file into this window)")
         if not found:
             sys.exit("   adb is required. Install platform-tools and run setup again.")
         found = os.path.abspath(found.strip('"'))  # accept a path pasted with quotes or a relative one
@@ -88,14 +102,77 @@ def step_adb():
     return found
 
 
-def step_tv(adb):
-    """Ask for the TV address (home-network addresses only), save it in tv.txt and try a first connection."""
+def find_tvs():
+    """The devices with network debugging on, found by precheck.py --tvs (it only looks). [] when it is not there or fails."""
+    if not os.path.exists(path("precheck.py")):
+        return []
+    try:
+        found = json.loads(run([sys.executable, path("precheck.py"), "--tvs"], timeout=60).stdout or "[]")
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return []
+    good = []
+    for t in found if isinstance(found, list) else []:
+        try:
+            if isinstance(t, dict) and ipaddress.ip_address(t.get("address", "")).is_private:
+                good.append({"address": t["address"], "name": str(t.get("name") or ""), "model": str(t.get("model") or ""),
+                             "id": str(t.get("id") or "") if re.fullmatch(r"[0-9a-f]{64}", str(t.get("id") or "")) else ""})
+        except ValueError:
+            pass   # anything that is not a home-network address is left out
+    return good
+
+
+def remember_tv(ip, found=None):
+    """Save the TV's identity (the SHA-256 of its Cast id, from precheck.py) in tv_id.txt. With it the remote finds the TV
+    again by itself when the router gives it a new address (DHCP). Only the hash is saved; nothing is sent anywhere."""
+    found = find_tvs() if found is None else found
+    ident = next((t["id"] for t in found if t["address"] == ip and t["id"]), "")
+    if ident:
+        with open(path("tv_id.txt"), "w") as f:
+            f.write(ident)
+        say("   remembered this TV: if the router gives it a new address, the remote finds it again by itself")
+    else:
+        say("   this TV does not say who it is on the network (no Google Cast), so the remote cannot follow it to a new address.")
+        say("   Give the TV a fixed address in your router (README, \"When addresses change\").")
+
+
+def pick_tv():
+    """Look for the TV and let the person choose it by name. "" = type the address instead."""
+    if not sys.stdin.isatty():
+        return ""   # run by a script: no questions, the address comes from tv.txt or from the line below
+    say("   Looking for your TV on the home network (about 10 seconds). Keep the TV switched on...")
+    found = find_tvs()
+    if not found:
+        say("   No TV with network debugging was found. That is fine: type its address below.")
+        say("   (On the TV: Settings, Network, your Wi-Fi, IP address. And check that network debugging is ON, README Step 1.)")
+        return ""
+    for n, t in enumerate(found, 1):
+        what = (t["name"] or "a device with network debugging on") + (f" ({t['model']})" if t["model"] else "")
+        say(f"     {n}. {what}, address ending ...{t['address'].rsplit('.', 1)[-1]}")
+    if len(found) == 1:
+        a = ask("   Is this your TV? Press Enter for yes, or type n to type the address yourself", "Y")
+        ip = "" if a.lower().startswith("n") else found[0]["address"]
+    else:
+        a = ask(f"   Which one is your TV? Type its number (1 to {len(found)}), or press Enter to type the address yourself")
+        ip = found[int(a) - 1]["address"] if a.isdigit() and 1 <= int(a) <= len(found) else ""
+    if ip:
+        remember_tv(ip, found)
+    return ip
+
+
+def step_tv(adb, manual=False):
+    """Find the TV (or ask for its address, home-network addresses only), save it in tv.txt and try a first connection."""
     say("3. Your TV")
     cur = read("tv.txt")
     if cur:
         say(f"   tv.txt already set to {cur}: kept")
+        if not read("tv_id.txt") and sys.stdin.isatty() and (not manual or ask(
+                "   Remember this TV, so the remote finds it again if the router gives it a new address? It looks on the home network once. Y/n", "Y").lower()[:1] != "n"):
+            say("   Looking for it on the home network (about 10 seconds)...")
+            remember_tv(cur.split(":")[0])
         return cur.split(":")[0]
-    while True:
+    ip = "" if manual else pick_tv()
+    typed = not ip
+    while not ip:
         ip = ask("   TV address on your home network (TV settings > network; example 192.168.1.50)")
         try:
             if ipaddress.ip_address(ip).is_private:
@@ -103,7 +180,12 @@ def step_tv(adb):
         except ValueError:
             pass
         say("   that is not a private home-network address, try again")
+        ip = ""
     open(path("tv.txt"), "w").write(f"{ip}:5555")
+    if typed and sys.stdin.isatty() and ask(
+            "   Remember this TV, so the remote finds it again if the router gives it a new address? It looks on the home network once. Y/n", "Y").lower()[:1] != "n":
+        say("   Looking for it on the home network (about 10 seconds)...")
+        remember_tv(ip)
     tv_state(adb, f"{ip}:5555", tries=4)
     return ip
 
@@ -133,7 +215,7 @@ def tv_state(adb, tv, tries=1):
                 break
         except EOFError:
             break
-    say("   Not connected yet. You can continue: run  python setup.py --check  later to see what is still wrong.")
+    say(f"   Not connected yet. You can continue: run  {PY} setup.py --check  later to see what is still wrong.")
     return False
 
 
@@ -153,7 +235,7 @@ def cert_ip(ssl_bin):
     """The address the saved certificate was made for ("" if it cannot be read)."""
     if not ssl_bin or not os.path.exists(path("cert.pem")):
         return ""
-    m = re.search(r"IP Address:([0-9.]+)", run([ssl_bin, "x509", "-in", path("cert.pem"), "-noout", "-ext", "subjectAltName"]).stdout)
+    m = re.search(r"IP Address:([0-9.]+)", run([ssl_bin, "x509", "-in", path("cert.pem"), "-noout", "-text"]).stdout)  # -text: also LibreSSL
     return m.group(1) if m else ""
 
 
@@ -166,7 +248,8 @@ def step_cert(tv_ip):
         if not old or old == me:
             say("   certificate already there: kept")
             return True
-        say(f"   The certificate was made for the address {old}, but this computer is now {me}: the phone would show an error.")
+        say(f"   The certificate was made for the address {old}, but this computer is now {me}: the router gave it a new address (DHCP),")
+        say("   and the phone would show an error. A new certificate fixes it; then pair the phone again (the QR code does it).")
         try:
             again = input("   Make a new certificate now? [Y/n]: ").strip().lower()
         except EOFError:
@@ -184,6 +267,14 @@ def step_cert(tv_ip):
     r = run([ssl_bin, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "365", "-keyout", path("key.pem"), "-out", path("cert.pem"),
              "-subj", "/CN=tv-remote", "-addext", f"subjectAltName=IP:{me}"], timeout=60)
     ok = os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem"))
+    if not ok:  # an older openssl, or the LibreSSL of macOS, may not know -addext: the same request through a small config file
+        with tempfile.TemporaryDirectory() as t:
+            cfg = os.path.join(t, "req.cnf")
+            with open(cfg, "w") as f:
+                f.write(f"[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=tv-remote\n[v3]\nsubjectAltName=IP:{me}\n")
+            r = run([ssl_bin, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "365", "-keyout", path("key.pem"),
+                     "-out", path("cert.pem"), "-config", cfg], timeout=60)
+        ok = os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem"))
     say(f"   created for this computer's address {me}, valid one year" if ok else f"   failed: {r.stderr.strip()[:200]}")
     say("   If this computer's address changes, delete cert.pem and key.pem and run setup again.")
     return ok
@@ -224,7 +315,7 @@ def check():
 
     tv = read("tv.txt")
     if not tv:
-        no("the TV address is not set", "run  python setup.py  and answer the questions")
+        no("the TV address is not set", f"run  {PY} setup.py  and answer the questions")
         return sys.exit(1)
     ip = tv.split(":")[0]
     ok(f"TV address is set ({tv})")
@@ -240,7 +331,7 @@ def check():
         else:
             no("the TV does not answer", "see the lines above; the most common cause is the TV in standby (wake it with its own remote)")
     else:
-        no("adb is missing", "install Android platform-tools and run  python setup.py")
+        no("adb is missing", f"install Android platform-tools and run  {PY} setup.py")
     try:
         me = lan_ip(ip)
         ok(f"this computer is on the home network as {me}")
@@ -254,40 +345,273 @@ def check():
     if os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem")):
         made = cert_ip(openssl_bin())
         if made and me and made != me:
-            no(f"the certificate was made for {made}, this computer is now {me}", "run  python setup.py  and answer Y to the new certificate; then open the links again on the phone")
+            no(f"the certificate was made for {made}, this computer is now {me}", f"run  {PY} setup.py  and answer Y to the new certificate; then open the links again on the phone")
         else:
             ok("the certificate matches this computer")
     else:
-        no("there is no certificate", "run  python setup.py")
+        no("there is no certificate", f"run  {PY} setup.py")
     for f, what in (("token.txt", "plain link"), ("admin.txt", "owner link")):
-        ok(f"{f} exists ({what})") if read(f) else no(f"{f} is missing", "start the remote once (python remote_fast.py) or run  python setup.py")
-    ok("a phone is paired") if os.path.exists(path("device.txt")) else no("no phone is paired yet", "open the OWNER link once on the phone (it is in admin.txt, after https://<this computer>:8765/)")
+        ok(f"{f} exists ({what})") if read(f) else no(f"{f} is missing", f"start the remote once ({PY} remote_fast.py) or run  {PY} setup.py")
+    ok("a phone is paired") if os.path.exists(path("device.txt")) else no("no phone is paired yet", f"run  {PY} setup.py --pair  and point the phone's camera at the code")
     if me:
         try:
             socket.create_connection((me, 8765), 3).close()
             ok("the remote is running and answers on port 8765")
         except OSError:
-            no("the remote is not running", "start it with  python remote_fast.py  (leave that window open), then run this check again")
-    say("\nAll good." if not bad else f"\n{len(bad)} problem(s). Fix the first one, then run  python setup.py --check  again.")
+            no("the remote is not running", f"start it with  {PY} remote_fast.py  (leave that window open), then run this check again")
+    say("\nAll good." if not bad else f"\n{len(bad)} problem(s). Fix the first one, then run  {PY} setup.py --check  again.")
     say("If the phone still cannot open the page while everything above is OK: the phone must be on the SAME Wi-Fi (not a guest network),")
     say("and on Windows the firewall must allow port 8765 (README, \"When something does not work\").")
     sys.exit(1 if bad else 0)
 
 
+# ============================================================ QR code, for --pair
+# A QR code drawn in the terminal, so the phone's camera can open the one-time pairing address: nothing to type.
+# Byte mode, error correction level M, versions 1 to 10 (up to 213 bytes). Written from the QR standard (ISO/IEC 18004);
+# the standard library has no QR code.
+QR_BLOCKS = {1: (10, [16]), 2: (16, [28]), 3: (26, [44]), 4: (18, [32] * 2), 5: (24, [43] * 2), 6: (16, [27] * 4),
+             7: (18, [31] * 4), 8: (22, [38] * 2 + [39] * 2), 9: (22, [36] * 3 + [37] * 2), 10: (26, [43] * 4 + [44])}
+QR_ALIGN = {1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34], 7: [6, 22, 38], 8: [6, 24, 42],
+            9: [6, 26, 46], 10: [6, 28, 50]}
+
+
+def _gf_mul(x, y):
+    """Multiplication in GF(256) with the QR polynomial 0x11D."""
+    z = 0
+    for i in reversed(range(8)):
+        z = (z << 1) ^ ((z >> 7) * 0x11D)
+        z ^= ((y >> i) & 1) * x
+    return z
+
+
+def _rs_ecc(data, degree):
+    """Reed-Solomon error correction bytes of one block."""
+    gen, root = [0] * (degree - 1) + [1], 1
+    for _ in range(degree):
+        for j in range(degree):
+            gen[j] = _gf_mul(gen[j], root)
+            if j + 1 < degree:
+                gen[j] ^= gen[j + 1]
+        root = _gf_mul(root, 2)
+    rem = [0] * degree
+    for b in data:
+        factor = b ^ rem.pop(0)
+        rem.append(0)
+        for i, coef in enumerate(gen):
+            rem[i] ^= _gf_mul(coef, factor)
+    return rem
+
+
+def qr_matrix(text):
+    """The QR code of a text as rows of True (dark) / False (light), without the quiet zone."""
+    data = text.encode("utf-8")
+    for ver in range(1, 11):
+        ecc, blocks = QR_BLOCKS[ver]
+        count_bits = 8 if ver < 10 else 16
+        if 4 + count_bits + 8 * len(data) <= 8 * sum(blocks):
+            break
+    else:
+        raise ValueError("too long for a QR code of version 10")
+    bits = [0, 1, 0, 0] + [(len(data) >> i) & 1 for i in reversed(range(count_bits))]
+    bits += [(b >> i) & 1 for b in data for i in reversed(range(8))]
+    capacity = 8 * sum(blocks)
+    bits += [0] * min(4, capacity - len(bits))
+    bits += [0] * (-len(bits) % 8)
+    words = [int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8)]
+    pad = 0
+    while len(words) < sum(blocks):
+        words.append((0xEC, 0x11)[pad % 2])
+        pad += 1
+    split, at = [], 0
+    for n in blocks:
+        split.append(words[at:at + n])
+        at += n
+    final = [blk[i] for i in range(max(blocks)) for blk in split if i < len(blk)]
+    eccs = [_rs_ecc(blk, ecc) for blk in split]
+    final += [e[i] for i in range(ecc) for e in eccs]
+
+    size = 17 + 4 * ver
+    dark = [[False] * size for _ in range(size)]
+    fixed = [[False] * size for _ in range(size)]
+
+    def put(x, y, value):
+        dark[y][x], fixed[y][x] = value, True
+
+    for i in range(size):  # timing patterns
+        put(6, i, i % 2 == 0)
+        put(i, 6, i % 2 == 0)
+    for cx, cy in ((3, 3), (size - 4, 3), (3, size - 4)):  # finder patterns with their light border
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                if 0 <= cx + dx < size and 0 <= cy + dy < size:
+                    put(cx + dx, cy + dy, max(abs(dx), abs(dy)) not in (2, 4))
+    pos = QR_ALIGN[ver]
+    for i, ax in enumerate(pos):  # alignment patterns, except where a finder pattern is
+        for j, ay in enumerate(pos):
+            if (i, j) in ((0, 0), (0, len(pos) - 1), (len(pos) - 1, 0)):
+                continue
+            for dy in range(-2, 3):
+                for dx in range(-2, 3):
+                    put(ax + dx, ay + dy, max(abs(dx), abs(dy)) != 1)
+
+    def format_bits(mask):  # level M (00) and the mask, with their BCH check, in both copies
+        rem = mask
+        for _ in range(10):
+            rem = (rem << 1) ^ ((rem >> 9) * 0x537)
+        b = (mask << 10 | rem) ^ 0x5412
+        bit = lambda i: (b >> i) & 1 == 1
+        for i in range(6):
+            put(8, i, bit(i))
+        put(8, 7, bit(6))
+        put(8, 8, bit(7))
+        put(7, 8, bit(8))
+        for i in range(9, 15):
+            put(14 - i, 8, bit(i))
+        for i in range(8):
+            put(size - 1 - i, 8, bit(i))
+        for i in range(8, 15):
+            put(8, size - 15 + i, bit(i))
+        put(8, size - 8, True)  # the dark module
+
+    format_bits(0)  # reserves the format areas
+    if ver >= 7:
+        rem = ver
+        for _ in range(12):
+            rem = (rem << 1) ^ ((rem >> 11) * 0x1F25)
+        b = ver << 12 | rem
+        for i in range(18):
+            put(size - 11 + i % 3, i // 3, (b >> i) & 1 == 1)
+            put(i // 3, size - 11 + i % 3, (b >> i) & 1 == 1)
+
+    i, right = 0, size - 1  # the data, in two-column zigzags from the bottom right
+    while right >= 1:
+        if right == 6:
+            right = 5
+        for vert in range(size):
+            for j in range(2):
+                x = right - j
+                y = size - 1 - vert if ((right + 1) & 2) == 0 else vert
+                if not fixed[y][x] and i < len(final) * 8:
+                    dark[y][x] = (final[i >> 3] >> (7 - (i & 7))) & 1 == 1
+                    i += 1
+        right -= 2
+
+    masks = (lambda y, x: (x + y) % 2 == 0, lambda y, x: y % 2 == 0, lambda y, x: x % 3 == 0,
+             lambda y, x: (x + y) % 3 == 0, lambda y, x: (y // 2 + x // 3) % 2 == 0,
+             lambda y, x: x * y % 2 + x * y % 3 == 0, lambda y, x: (x * y % 2 + x * y % 3) % 2 == 0,
+             lambda y, x: ((x + y) % 2 + x * y % 3) % 2 == 0)
+
+    def penalty(m):
+        score = 0
+        for line in m + [list(c) for c in zip(*m)]:  # runs of five or more, and finder-like patterns
+            run_len = 1
+            for a, b in zip(line, line[1:]):
+                run_len = run_len + 1 if a == b else 1
+                score += 3 if run_len == 5 else (1 if run_len > 5 else 0)
+            s = "".join("1" if v else "0" for v in line)
+            score += 40 * (s.count("10111010000") + s.count("00001011101"))
+        for y in range(size - 1):  # 2 x 2 blocks of one colour
+            for x in range(size - 1):
+                if m[y][x] == m[y][x + 1] == m[y + 1][x] == m[y + 1][x + 1]:
+                    score += 3
+        darks = sum(map(sum, m))
+        return score + 10 * (abs(darks * 20 - size * size * 10) // (size * size))
+
+    best = None
+    for k, rule in enumerate(masks):
+        format_bits(k)
+        m = [[dark[y][x] ^ (not fixed[y][x] and rule(y, x)) for x in range(size)] for y in range(size)]
+        p = penalty(m)
+        if best is None or p < best[0]:
+            best = (p, m)
+    return best[1]
+
+
+def qr_lines(m, quiet=4):
+    """The code as text lines: two rows of modules per line (upper and lower half blocks)."""
+    size = len(m) + 2 * quiet
+    get = lambda y, x: 0 <= y - quiet < len(m) and 0 <= x - quiet < len(m) and m[y - quiet][x - quiet]
+    chars = {(False, False): " ", (True, False): "▀", (False, True): "▄", (True, True): "█"}
+    return ["".join(chars[(get(y, x), get(y + 1, x))] for x in range(size)) for y in range(0, size, 2)]
+
+
+def show_qr(text):
+    """Print the QR code black on white, whatever the colours of the terminal."""
+    if os.name == "nt":  # let the Windows console understand colour codes (Windows 10 and later)
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            h, mode = k.GetStdHandle(-11), ctypes.c_uint32()
+            if k.GetConsoleMode(h, ctypes.byref(mode)):
+                k.SetConsoleMode(h, mode.value | 4)
+        except (OSError, AttributeError):
+            pass
+    for line in qr_lines(qr_matrix(text)):
+        print("   \x1b[30;107m" + line + "\x1b[0m", flush=True)
+
+
+def pair():
+    """python setup.py --pair : a QR code that pairs one phone, once, within 10 minutes.
+    The code holds a new random pairing secret. Only its SHA-256 and its end time are saved (pair.txt, readable by this user
+    only); the remote takes it once and then forgets it. A photo of the code taken later opens nothing."""
+    tv = read("tv.txt")
+    if not tv or not (os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem"))):
+        sys.exit(f"The remote is not set up yet. Run  {PY} setup.py  first: it ends by showing this code.")
+    try:
+        me = lan_ip(tv.split(":")[0])
+    except OSError:
+        sys.exit("This computer is not on the home network: connect it to the same Wi-Fi as the TV and try again.")
+    code = secrets.token_urlsafe(16)
+    fd = os.open(path("pair.txt"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(f"{hashlib.sha256(code.encode()).hexdigest()} {int(time.time()) + PAIR_SECONDS}\n")
+    say("\nPair your phone: point its camera at this square\n")
+    show_qr(f"https://{me}:{PORT}/{code}")
+    say(f"\n   No camera? Type this into the phone's browser:  https://{me}:{PORT}/{code}")
+    say("")
+    say("   1. The phone must be on the same Wi-Fi as the TV.")
+    say("   2. Open the camera, point it at the square, tap the link that appears.")
+    say("   3. The browser warns that the connection is not private. That is expected: this computer made its own certificate.")
+    say("      iPhone (Safari): Show Details, then \"visit this website\". Android (Chrome): Advanced, then Proceed.")
+    say("   4. The remote opens and this phone is paired. Bookmark the page.")
+    say("")
+    say("   This code works ONCE, for 10 minutes. Whoever scans it first gets in: show it only to your own phone,")
+    say(f"   and do not take a photo or screenshot of it. Used or too late? Run  {PY} setup.py --pair  again.")
+    try:
+        socket.create_connection((me, PORT), 2).close()
+    except OSError:
+        say(f"   The remote is not running yet: start it within 10 minutes ({PY} remote_fast.py), then scan.")
+
+
 def main():
     if "--check" in sys.argv:
         return check()
+    if "--pair" in sys.argv:
+        return pair()
     say("Local TV remote: guided setup\n")
+    manual = "--manual" in sys.argv
+    if not manual and sys.stdin.isatty():
+        say("How do you want to set it up?")
+        say("  1. All-in-one (recommended): it finds the TV by itself and ends with a QR code for your phone.")
+        say("  2. Manual: you type the TV address yourself and choose each step, as in the guide's \"Setup by hand\".")
+        manual = ask("Type 1 or 2", "1").strip() == "2"
+        say("")
     step_verify()
     adb = step_adb()
-    tv = step_tv(adb)
+    tv = step_tv(adb, manual)
     cert = step_cert(tv)
     step_secrets()
     step_test()
     say("\nDone. Next:")
-    say("  - Start it:  python remote_fast.py   (the console prints your two URLs; they are also in token.txt and admin.txt)")
-    say("  - On the phone open the OWNER URL once: that pairs the phone. Then bookmark it.")
-    say("  - Something does not work? Run  python setup.py --check  and follow what it says.")
+    say(f"  - Start it:  {PY} remote_fast.py   (leave that window open: closing it stops the remote)")
+    say(f"  - Pair the phone:  {PY} setup.py --pair   shows a QR code: point the phone's camera at it")
+    say(f"  - Something does not work? Run  {PY} setup.py --check  and follow what it says.")
+    say("  - Tip: in your router, give this computer a fixed address (\"DHCP reservation\"). If its address changes, the phone")
+    say(f"    must be paired again after  {PY} setup.py  (README, \"When addresses change\"). The TV is followed by itself.")
+    if sys.platform == "darwin":
+        say("  - macOS asks two things the first time: allow \"python3\" to accept incoming connections (firewall), and")
+        say("    allow Terminal to find devices on the local network. Answer Allow to both: without them the phone or the TV cannot be reached.")
+        say("  - Start at login (optional): README, \"Start it by itself on a Mac\".")
     if sys.platform == "win32":
         say("  - Windows firewall (administrator PowerShell, once), only if inbound traffic is blocked:")
         say("      New-NetFirewallRule -DisplayName 'TV Remote' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet -Program '<path to pythonw.exe>' -Profile Private")
@@ -295,6 +619,16 @@ def main():
     if not cert:
         say("\nThe certificate is missing: fix that first, the remote will not start without it.")
         sys.exit(1)
+    if manual:
+        say(f"\nManual way: start the remote yourself ({PY} remote_fast.py), then pair the phone with  {PY} setup.py --pair")
+        say("(a QR code) or by typing the owner link from admin.txt into the phone's browser.")
+    elif sys.stdin.isatty() and ask("\nStart the remote now and show the QR code for your phone? Press Enter for yes, or type n", "Y").lower()[:1] != "n":
+        pair()
+        say("\nStarting the remote. Leave this window open: closing it stops the remote.\n")
+        try:
+            sys.exit(subprocess.run([sys.executable, path("remote_fast.py")], cwd=D).returncode)
+        except KeyboardInterrupt:
+            say("\nThe remote stopped.")
 
 
 if __name__ == "__main__":

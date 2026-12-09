@@ -31,6 +31,8 @@ One small Python file. Nothing leaves your home network.
 | --- | :---: | --- |
 | Windows computer on Wi-Fi, phone and TV on the same Wi-Fi | ✅ | The usual case. Tested on Windows 11. |
 | Raspberry Pi on Wi-Fi, always on | ✅ | Tested on a Pi 5 with Alpine Linux. |
+| Mac (macOS) that stays on | 🟡 | Same Python code, Mac steps written (see "Running on a Mac"). Not yet tried on a real Mac. |
+| Linux computer (Ubuntu, Debian, Fedora and similar) | 🟡 | Same steps as the Pi with the system's own packages (see "Running on Linux"). |
 | Computer on a network cable to the same router | 🟡 | Same network, so it should work. The address changes: new certificate, pair the phone again. |
 | Computer behind a powerline adapter, in another room | 🟡 | Works like a cable. Check the Windows network profile (Private, not Public). |
 | Mesh Wi-Fi, or an extender that keeps one network | 🟡 | One network, so it should work. |
@@ -45,7 +47,7 @@ One small Python file. Nothing leaves your home network.
 | More than one TV with one copy of the remote | ❌ | One TV per copy. |
 | Samsung (Tizen), LG (webOS), Roku, Hisense VIDAA | ❌ | They have no adb, the only way this remote talks to a TV. |
 
-TV brands in detail: [Which TVs](#which-tvs). Each setup is drawn below. Start with the check marks, and run `python setup.py --check` if you are unsure: it tells you what is wrong on your side.
+TV brands in detail: [Which TVs](#which-tvs). Each setup is drawn below. Not sure? Before downloading the remote, run `precheck.py` (Step 3): it looks at this computer, the network and the TVs, changes nothing, and says READY or what is missing. After the setup, `python setup.py --check` tells you what is wrong on your side.
 
 ## The remote, part by part
 
@@ -266,7 +268,7 @@ On a phone the pictures stack one under the other; on a wide screen they sit sid
 
 ## Get it running
 
-**You need** a Windows computer that stays on while you use the remote, an Android TV or Google TV on the same Wi-Fi, and a phone on that same Wi-Fi (not a guest network). About 20 minutes. Everything is free. Tested on Windows 11 and on a Raspberry Pi 5 with Alpine Linux (see "Running on a Raspberry Pi" below). Take the steps in order. After each step there is **what you should see**; if you see something else, go to **If not**. Every step also works for most Android TV brands (Sony, Philips, TCL, Hisense, Xiaomi, Nvidia Shield and others); only the menu names differ a little.
+**You need** a computer that stays on while you use the remote (Windows, a Mac or Linux; the steps below are written for Windows, and "Running on a Mac" and "Running on Linux" further down give the same steps with their commands), an Android TV or Google TV on the same Wi-Fi, and a phone on that same Wi-Fi (not a guest network). About 20 minutes. Everything is free. Tested on Windows 11 and on a Raspberry Pi 5 with Alpine Linux (see "Running on a Raspberry Pi" below). Take the steps in order. After each step there is **what you should see**; if you see something else, go to **If not**. Every step also works for most Android TV brands (Sony, Philips, TCL, Hisense, Xiaomi, Nvidia Shield and others); only the menu names differ a little.
 
 ### Step 1. Switch on debugging on the TV
 
@@ -295,9 +297,19 @@ python --version
 
 **If not:** "python is not recognised": run the Python installer again, choose Modify or Repair, and make sure "Add python.exe to PATH" is ticked; then close and reopen PowerShell. An error on adb: check the folder is exactly `C:\platform-tools` and that `adb.exe` is inside it.
 
-### Step 3. Download the remote and check it is the real one
+### Step 3. Check that it will work here, then download the remote and check it is the real one
 
-**Do:** open github.com/sga95/tv-remote/releases/latest and download `tv-remote-<version>.zip`. On the same page copy the **SHA-256** line. Then in PowerShell (replace the file name with the one you downloaded):
+**First, check before you download.** Switch the TV on. Open github.com/sga95/tv-remote/releases/latest and download only `precheck.py`, a small file. Check it like the zip below (its SHA-256 is in the release notes), then run it from the Downloads folder:
+
+```
+python $HOME\Downloads\precheck.py
+```
+
+(On a Mac or Linux: `python3 ~/Downloads/precheck.py`.)
+
+It only looks and changes nothing: this computer, the home network, and the TVs on it. It finds Android TVs the way a phone finds a TV to cast to, tells apart Samsung, LG, Roku and VIDAA TVs (they cannot be used), and tries network debugging on the home network. Addresses are shown by their last number only, so its output can be shared when asking for help. **You should see:** `READY` at the end. **If not:** it says `NOT READY` and what to fix first: do not download the remote yet, fix it and run the check again.
+
+**Then download the remote.** On the same page download `tv-remote-<version>.zip`. On the same page copy the **SHA-256** line. Then in PowerShell (replace the file name with the one you downloaded):
 
 ```
 Get-FileHash $HOME\Downloads\tv-remote-<version>.zip -Algorithm SHA256
@@ -323,15 +335,15 @@ Get-FileHash $HOME\Downloads\tv-remote-<version>.zip -Algorithm SHA256
 python setup.py
 ```
 
-Answer the questions: if it asks for the path to adb, type `C:\platform-tools\adb.exe`. When it asks for the TV address, type the number from step 1. **Now look at the TV screen**: a box asks "Allow debugging?". Tick **Always allow from this computer** and choose **OK**. Back in the window, press Enter if it says to.
+It first asks which way: **1. All-in-one** (recommended, press Enter) or **2. Manual** (you type the TV address and choose each step; also `python setup.py --manual`). Then answer the questions. It finds adb by itself in `C:\platform-tools`; if it asks, type the full path of `adb.exe`. Then it **looks for the TV by itself** (about 10 seconds, keep the TV on) and shows it by name, for example `1. Living room (...), address ending ...50`: press Enter if it is yours. If it finds nothing, type the address from step 1. The setup **remembers the TV** by its identity (only its SHA-256, in `tv_id.txt`), so the remote finds it again if the router gives it a new address (see [When addresses change](#when-addresses-change)). **Now look at the TV screen**: a box asks "Allow debugging?". Tick **Always allow from this computer** and choose **OK**. Back in the window, press Enter if it says to.
 
-**You should see:** the lines `1.` to `6.`, a line saying the TV answers, `all checks passed`, and then `Done. Next:`.
+**You should see:** the lines `1.` to `6.`, a line saying the TV answers, `all checks passed`, `Done. Next:`, and the question **Start the remote now and show the QR code for your phone?** Press Enter: that does step 6 and shows the code of step 7 in this same window.
 
 **If not:** the setup says what is wrong in plain words and lets you try again. Fix it and press Enter, or type `s` and Enter to skip. You can run `python setup.py --check` at any moment to see everything that is wrong and what to do (it never changes anything). A STOP line about a file not matching means the download is damaged: go back to step 3.
 
 ### Step 6. Start the remote
 
-**Do:** type this, and **leave the window open** (closing it stops the remote):
+**Do:** if you pressed Enter at the end of step 5, it is already running: go to step 7. Later, to start it again, type this in the folder, and **leave the window open** (closing it stops the remote):
 
 ```
 python remote_fast.py
@@ -339,17 +351,21 @@ python remote_fast.py
 
 If Windows asks to allow Python through the firewall, tick **Private networks** and choose **Allow access**.
 
-**You should see:** two lines starting with `https://`: the **plain link** and the **owner link**. The owner link is also saved in the file `admin.txt` (open it with Notepad).
+**You should see:** two lines starting with `https://`: the **plain link** and the **owner link**. The owner link is also saved in the file `admin.txt`. You do not need to type either of them: step 7 pairs the phone with a QR code.
 
 **If not:** an error mentioning the certificate or `tv.txt`: run `python setup.py` again. "Address already in use": another copy is running, see the table below.
 
-### Step 7. Open it on the phone and pair it
+### Step 7. Pair the phone with its camera
 
-**Do:** on the phone (same Wi-Fi) open the browser and type the **owner link** exactly. The browser says the connection is **not private** or **not secure**. This is expected: your own computer made the certificate. Tap **Advanced** (Safari on iPhone: **Show Details**), then **continue** or **visit this website**. Bookmark the page.
+**Do:** the window shows a black and white square, a QR code. On the phone (same Wi-Fi as the TV) open the **camera**, point it at the square and tap the link that appears. The browser says the connection is **not private** or **not secure**. This is expected: your own computer made the certificate. Tap **Advanced** (Safari on iPhone: **Show Details**), then **continue** or **visit this website**. Bookmark the page. No camera, or the code does not scan: type the line under the square into the phone's browser.
 
-**You should see:** the remote with its buttons. Opening the owner link once **paired the phone**: from now on the plain link also works on this phone.
+To pair **another phone** later, or when the code has expired: keep the remote running, open a second PowerShell window in the same folder and run `python setup.py --pair` (on a Mac or Linux: `python3 setup.py --pair`).
 
-**If not:** the page does not open or a white or black page: see the table below.
+**Why this is safe.** The code holds a new random secret that works **once, for 10 minutes**, and only on the home network. The computer keeps only its SHA-256 (in `pair.txt`, readable by your user only) and erases it as soon as it is used or expired, so a photo of the screen taken afterwards opens nothing. Whoever scans it first gets in: show it only to your own phone, and do not take a screenshot of it. Every pairing is listed in the owner panel ("phone paired with the QR code").
+
+**You should see:** the remote with its buttons: the code opened the **owner page**, and that **paired the phone**. From now on the plain link also works on this phone.
+
+**If not:** "not found" right away: the code was already used or is older than 10 minutes; run `python setup.py --pair` again. The page does not open, or a white or black page: see the table below. Typing the owner link from `admin.txt` still works too.
 
 ### Step 8. Try it
 
@@ -369,6 +385,94 @@ See "Running on Windows" below. Until then, run step 6 each time you want to use
 <br>
 
 Put the TV address in `tv.txt` (and the adb path in `adb.txt` if adb is not on PATH), create `cert.pem` and `key.pem` for the computer's LAN address with OpenSSL, then run `python remote_fast.py`. The secrets are created on first start and kept in `token.txt` and `admin.txt`.
+
+In between: `python setup.py --manual` asks for the TV address instead of looking for it, does each step with you and starts nothing by itself. At the end start the remote yourself, then pair the phone with `python setup.py --pair` or by typing the owner link from `admin.txt`.
+
+</details>
+
+<details>
+<summary><b>Running on a Mac</b> (the same steps with Mac commands; not yet tried on a real Mac)</summary>
+
+<br>
+
+The remote is the same Python code on a Mac. These steps are written from how macOS works and checked against the code, but **no one has run them on a real Mac yet**: if something differs, please open an issue.
+
+All commands go into **Terminal**: open Finder, Applications, Utilities, Terminal (or press Cmd+Space and type `Terminal`). Type one line, press Enter, wait for it to finish.
+
+**Step 1 on a Mac:** the same, on the TV.
+
+**Step 2 on a Mac. Two free programs** (OpenSSL is already part of macOS).
+1. **Python**: python.org/downloads, the macOS installer, open it and press Continue until it ends.
+2. **Android platform-tools** (it contains `adb`): developer.android.com/tools/releases/platform-tools, "SDK Platform-Tools for Mac". Double-click the zip in Downloads: a folder `platform-tools` appears. Move it into your home folder (in Finder: Go, Home).
+
+Check:
+
+```bash
+python3 --version
+```
+
+```bash
+~/platform-tools/adb version
+```
+
+**You should see:** `Python 3.x` and `Android Debug Bridge version ...`. **If not:** macOS says adb "cannot be opened because the developer cannot be verified": open System Settings, Privacy & Security, scroll down, choose **Open Anyway** next to adb, then run the line again.
+
+**Step 3 on a Mac. Check, then download.** Download `precheck.py` from the latest release, check it and run it:
+
+```bash
+shasum -a 256 ~/Downloads/precheck.py
+```
+
+```bash
+python3 ~/Downloads/precheck.py
+```
+
+The first line must print the SHA-256 shown in the release notes. Only when the check ends with `READY`: download the zip and check it the same way (`shasum -a 256 ~/Downloads/tv-remote-<version>.zip`).
+
+**Step 4 on a Mac.** Double-click the zip in Downloads: a folder appears. In Terminal type `cd ` (with a space), drag that folder from Finder into the Terminal window, press Enter.
+
+**Step 5 on a Mac.** `python3 setup.py`. It finds adb in your home folder by itself, looks for the TV, and at the end offers to start the remote and show the QR code.
+
+**Step 6 on a Mac.** The first time, macOS asks two things. Answer **Allow** to both: "Do you want the application python3 to accept incoming network connections?" (the firewall: without it the phone cannot reach the remote) and "Terminal would like to find and connect to devices on your local network" (without it the remote cannot reach the TV). Pressed Don't Allow by mistake: System Settings, Privacy & Security, **Local Network**, switch Terminal on; and System Settings, Network, Firewall, Options, allow python3. The Mac must stay awake while you use the remote: start it with `caffeinate -i python3 remote_fast.py` (caffeinate is part of macOS and keeps the Mac awake only while the remote runs).
+
+**Step 7 on a Mac.** The same QR code; another phone later: `python3 setup.py --pair` in a second Terminal window in the same folder.
+
+**Start it by itself on a Mac (optional).** In Terminal, inside the remote's folder, paste this block. It writes a small start file for your user (no administrator rights), with the remote's output sent nowhere, so no secret ends up in a log:
+
+```bash
+D="$(pwd)"; P="$(command -v python3)"; F=~/Library/LaunchAgents/io.github.sga95.tvremote.plist
+mkdir -p ~/Library/LaunchAgents ~/Library/Logs
+cat > "$F" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>io.github.sga95.tvremote</string>
+<key>ProgramArguments</key><array><string>/usr/bin/caffeinate</string><string>-i</string><string>$P</string><string>$D/remote_fast.py</string></array>
+<key>WorkingDirectory</key><string>$D</string>
+<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+<key>StandardOutPath</key><string>/dev/null</string>
+<key>StandardErrorPath</key><string>$HOME/Library/Logs/tv-remote.err</string>
+</dict></plist>
+EOF
+launchctl bootstrap gui/$(id -u) "$F" && echo "started, and it will start at every login"
+```
+
+Stop it and remove it: `launchctl bootout gui/$(id -u)/io.github.sga95.tvremote` and then `rm ~/Library/LaunchAgents/io.github.sga95.tvremote.plist`. Not tried: whether macOS asks the Local Network question again for a remote started this way. If the phone or the TV cannot be reached after a restart, stop it as above and start it from Terminal instead.
+
+</details>
+
+<details>
+<summary><b>Running on Linux</b> (Ubuntu, Debian, Fedora and similar computers)</summary>
+
+<br>
+
+The same steps as on Windows, with the system's own packages. Open a terminal.
+
+- **Step 2:** `sudo apt install python3 adb openssl` (Debian, Ubuntu, Raspberry Pi OS) or `sudo dnf install python3 android-tools openssl` (Fedora).
+- **Step 3:** check with `sha256sum ~/Downloads/precheck.py`, run `python3 ~/Downloads/precheck.py`, and download the zip only after `READY`.
+- **Steps 4 to 7:** `unzip ~/Downloads/tv-remote-<version>.zip -d ~/tv-remote`, go into the folder, then `python3 setup.py`. It ends with the QR code. Another phone later: `python3 setup.py --pair`.
+- **Firewall:** if the system blocks incoming connections (ufw), allow the remote's port from the home network only: `sudo ufw allow from <your home network, for example 192.168.1.0/24> to any port 8765 proto tcp`.
+- **Start it by itself:** the Raspberry Pi guides in `docs/agents/` set it up as a service (OpenRC, tested; systemd, given and marked not tested). Run the remote as your normal user, never as root.
 
 </details>
 
@@ -527,6 +631,14 @@ Apple allows an app outside the App Store only when it is signed with an Apple a
 
 **Google Play Protect.** An install through adb can show "Harmful app blocked: Free My TV". The file is the real release (hash and signature match); Google flags apps that hold an accessibility service and install other apps. Choosing "Install anyway" holds for that file, and a new version can ask again. Do not give Free My TV the "install unknown apps" permission: update it with the steps above, so every file passes a hash check. The remote's check marks it `CHECK` under "apps allowed to install apps" while that permission is on. Research and countermeasures: *link to be added when the Play Protect study is published*.
 
+## When addresses change
+
+Most home routers hand out addresses by themselves (DHCP), and an address can change after a restart of the router or a long time off.
+
+- **The TV gets a new address: nothing to do.** When the setup remembered the TV (`tv_id.txt`), the remote notices that the TV stopped answering, waits 90 seconds, then looks on the home network once for the TV with that identity, and again every 10 minutes while it is missing. It asks the same question as `precheck.py --tvs`, follows only the TV with the same identity, never tries other devices one by one (so no other device shows an "Allow debugging?" box), writes the new address in `tv.txt` and lists it in the owner panel ("the TV has a new address: followed it"). A TV that is not a Google Cast device has no identity to remember: give it a fixed address in the router.
+- **The computer gets a new address: pair the phone again.** The certificate and the phone's pairing are made for the computer's address, on purpose: a phone never trusts another address. Run `python setup.py`, answer **Y** to the new certificate, start the remote again, then `python setup.py --pair`. An installed phone app must be paired again too (Open in the app).
+- **To avoid both:** in the router's page look for "DHCP reservation", "static lease" or "address reservation" and reserve an address for the computer (and for the TV). Each router names it differently; it is usually under LAN or DHCP settings.
+
 ## When something does not work
 
 First run `python setup.py --check`. It looks at everything below that it can see and tells you what to do. It changes nothing.
@@ -637,7 +749,7 @@ Every promise above, and the check behind it (`python test_remote_fast.py`). "No
 | Five wrong secrets lock the address, the owner still gets in | lockout checks | tested |
 | Requests and secrets are never logged | log check | tested |
 | No third-party package: every script of the project imports only Python's standard library, so there is nothing to install with pip and no package name that could be invented or squatted | standard-library check over every `.py` file (Python 3.10 or later) | tested |
-| No way to call out except adb to the TV (code) | import list, no dynamic code, only adb/tasklist/netstat started, only the TV address dialled, tripwire at run time | tested, see limits below |
+| No way to call out except adb to the TV (code) | import list, no dynamic code, only adb/tasklist/netstat and the project's own `precheck.py --tvs` started, only the TV address dialled, tripwire at run time | tested, see limits below |
 | The page cannot load from or send to anywhere else; strict headers | page checks and exact CSP check | tested |
 | The page holds no link, except one on the owner page: **Open in the app**, a `sga95-tvremote://` address built from the server's own address, a one-time ticket and the plain secret, never from the request and never with the owner secret | exact-link, one-link and no-`Host` checks | tested |
 | The ticket in that link pairs one app once, only from the address the owner page was sent to, within 10 minutes, by GET only, and opens nothing else | ticket checks: once, other address, ended, replaced, POST, `/vol`, `/stats`, locked address, the answer holds no secret, the next request on the same connection, the count and the record on the owner panel, other addresses, the lock | tested |
@@ -687,6 +799,7 @@ Covers closed-by-default, pairing, forged cookie, allowlisted keys only, number 
 | --- | --- |
 | `remote_fast.py` | The whole server and page. Standard library only. |
 | `test_remote_fast.py` | Assert checks, run on a temporary copy with its own secrets. |
+| `precheck.py` | The check before the download: this computer, the home network and the TVs on it. Only looks, changes and downloads nothing; says READY or what is missing. Also published on its own in each release. |
 | `setup.py` | Guided setup: checks the files, finds adb, asks for the TV, creates the certificate and secrets, runs the checks. |
 | `make_package.py` | Builds the one-file download with its SHA-256 (for maintainers). |
 | `cve_data.json` | Known Android security fixes (Critical and High) from the official bulletins, with source and date. Read by the Optimize panel. |
@@ -711,6 +824,8 @@ Files that exist only on your computer, next to the script:
 | `token.txt` | Secret for the plain remote URL. `setup.py` writes five random words; if the server has to create it itself (no setup) it uses a random URL-safe string instead. |
 | `admin.txt` | Second secret for the owner URL, same rule as `token.txt`. |
 | `device.txt` | SHA-256 hashes of paired cookies, one per line. Created on pairing. |
+| `tv_id.txt` | Only when the setup remembered the TV: the SHA-256 of the TV's Google Cast identity, used to find the TV again after its address changed. |
+| `pair.txt` | Only while a QR code is waiting: the SHA-256 of its one-time code and the time it ends. Written by `python setup.py --pair`, readable by your user only, emptied by the remote as soon as the code is used or expired. |
 
 The secret files and the key are never committed or published. The code holds no personal data.
 
