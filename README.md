@@ -319,7 +319,7 @@ For a Windows computer that stays on at home: no Raspberry Pi needed. **You need
    - iPhone (Safari): tap **Share** (the square with the arrow), then **Add to Home Screen**, then **Add**.
    - Android (Chrome): tap **⋮**, then **Add to Home screen**, then **Add**.
 
-**Done.** The remote starts by itself every time you sign in to Windows: keep the computer on while you use it. An app instead of the page: [the iPhone app](#iphone-ios-15-or-later).
+**Done.** The remote starts by itself every time you sign in to Windows: keep the computer on while you use it. An app instead of the page: [the iPhone app](#iphone-ios-15-or-later) (it needs an Apple ID).
 
 - A second phone, or the square was too late (it works **once**, for **10 minutes**): double-click **install.cmd** again, it keeps everything and shows a new square.
 - Remove the start at sign-in: "Running on Windows" below. Check that the download is the real one: [Step 3](#step-3-check-that-it-will-work-here-then-download-the-remote-and-check-it-is-the-real-one).
@@ -668,6 +668,8 @@ What the app does and does not do:
 ### iPhone (iOS 15 or later)
 
 **The simple way: iloader, from a computer.** Apple allows an app outside the App Store only when it is signed with an Apple account; with a free Apple ID that signature lasts 7 days. [iloader](https://github.com/nab138/iloader) (open source, not affiliated) signs and installs the app from a Windows computer or a Mac, by cable. This is how the maintainer installs it.
+
+**This needs an Apple ID**: you sign in to it in iloader, which uses it to have Apple sign the app. No Apple ID, or you do not want to use it here? Use the page on the home screen ([the quick way](#the-quick-way-windows), part C): the same remote, no account.
 
 1. On the computer install **iTunes from Apple's website**, not from the Microsoft Store: [apple.com/itunes](https://www.apple.com/itunes/). (On a Mac skip this step.)
 2. Install **iloader**: from [its release page](https://github.com/nab138/iloader/releases/latest) download the installer for your computer and run it.

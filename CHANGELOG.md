@@ -1,7 +1,7 @@
 # Changelog
 
 ## 2026-12-09 (README: the quick way and the iPhone app, click by click)
-- Asked by the maintainer: links and steps nobody can get wrong. "The quick way (Windows)" is now three parts (TV, computer, phone) with one action per line, the exact words Windows, the TV and `install.cmd` show, and a direct link to the latest release; the iPhone steps with iloader now have their links (iTunes from Apple, iloader's release page, the latest release) and one action per line. The same guide, with direct links to the 2.0.0 files, is for the notes of release 2.0.0 (the maintainer pastes it there: this session cannot edit releases).
+- Asked by the maintainer: links and steps nobody can get wrong. "The quick way (Windows)" is now three parts (TV, computer, phone) with one action per line, the exact words Windows, the TV and `install.cmd` show, and a direct link to the latest release; the iPhone steps with iloader now have their links (iTunes from Apple, iloader's release page, the latest release) and one action per line, and say in bold before the first step that they need an Apple ID (iloader signs in with it), with the page on the home screen as the way without one. The same guide, with direct links to the 2.0.0 files, is for the notes of release 2.0.0 (the maintainer pastes it there: this session cannot edit releases).
 - Not checked from here: the links to apple.com and to iloader's release page (this session cannot open those sites), and the steps themselves on a real Windows computer.
 
 ## 2.0.0 (2026-12-09)
