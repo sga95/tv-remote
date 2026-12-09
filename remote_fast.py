@@ -1028,6 +1028,9 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 
 /* Privacy panel: what the TV reported (#pvt) and the two switches. A switch that is .on means "blocked". */
 #prv,#secb,#gst{grid-template-columns:repeat(2,1fr)}
+/* The "?" next to a switch (.q), and the line under the row that says what the switch does (.hlp). */
+.sw{display:flex;gap:2px;min-width:0}.sw button:first-child{flex:1;min-width:0}.seg .q{flex:0 0 30px;padding:0;font-weight:700}
+.hlp{margin:8px 4px 0;font-size:13px;line-height:1.4;color:var(--mu)}
 #gsh{margin:-4px 2px 0;font-size:12px;line-height:1.4;color:var(--mu)}
 #how summary{list-style:none;font-size:13px;color:var(--mu);cursor:pointer;display:flex;align-items:center;gap:8px}
 #how summary::-webkit-details-marker{display:none}
@@ -1408,6 +1411,21 @@ const showSecurity = j => {
   btb.classList.toggle('on', j.bt == 'off');
   window.secTrust && secTrust(j);
 };
+// The "?" next to a switch: what the switch does, shown under its row; tapped again, hidden. Written out here, nothing is asked.
+const HELP = {
+  mic: 'Microphone: turns the Android block of the microphone on or off (Android 12 and later). While it is on, every app gets silence, whatever permission it holds, and voice search does not hear you. Nothing is uninstalled.',
+  cam: 'Camera: turns the Android block of the camera on or off (Android 12 and later). While it is on, every app gets a black picture. Greyed out when the TV has no camera.',
+  cast: 'Cast: turns the Google Cast receiver of the TV off, or on again. Off: no phone or computer on the Wi-Fi can send video to the TV, and you cannot cast either; its network ports close. Nothing is uninstalled.',
+  adl: 'Ad personalisation: sets or removes the Android request "limit ad tracking". Apps that honour it stop personalising ads. It is a request, not a block: whether an app honours it cannot be checked from here.',
+  ext: 'Unused services: turns off six system parts at once, or on again: the three Privacy Sandbox ad services, the "device nearby" pop-ups, the Android TV remote service (the Google TV phone app stops working as a remote) and the shop demo of Philips TVs. Nothing is uninstalled. The remote sets your choice again after a TV restart.',
+  kex: 'Key expiry: Android forgets an accepted remote key after 7 days (the factory setting), and then someone must press OK on the TV again. NEVER keeps accepted keys: keep the keys accepted on the TV to the ones you know.',
+  btb: 'Bluetooth: turns the Bluetooth radio of the TV off, or on again. Off closes the flaws that arrive by radio, but Bluetooth remotes, headphones and speakers stop working: the remote that came with the TV too, if it is a Bluetooth one. The remote sets your choice again after a TV restart.'
+};
+const help = (id, q) => {
+  const row = q.closest('section'), p = row.nextElementSibling, same = !p.hidden && p.dataset.id == id;
+  p.hidden = same; p.dataset.id = id; p.textContent = HELP[id];
+  row.querySelectorAll('.q').forEach(b => b.classList.toggle('on', b == q && !same));
+};
 const readSecurity = () => { document.getElementById('sct').onclick = null; dim(SECB, '...'); return fetch('/'+T+'/security').then(r => r.json()).then(showSecurity).catch(() => showSecurity({})); };
 // A switch: ask for the opposite of what the TV last reported, then read the TV again (Cast needs a few seconds to start or stop).
 const secure = what => {
@@ -1661,7 +1679,7 @@ window.secTrust = j => {
   trustBox.replaceChildren();
   if (!names.length) return;
   const note = document.createElement('p'), row = document.createElement('section');
-  note.id = 'trn';
+  note.id = 'trn'; note.className = 'hlp';
   note.textContent = 'Trust an app only if you installed it yourself and know why it needs this access: the VPN app you chose, '
     + 'a home screen that shows what is playing. Trusting changes nothing on the TV: the check then says ok for it. Tap again to take it back.';
   row.className = 'seg'; row.id = 'trb';
@@ -1813,15 +1831,17 @@ def page(tok, admin=False, app=""):
         '<p>The full guide is in the README on GitHub, github.com/sga95/tv-remote, section "A touchpad replaces the arrow '
         'keys". Written out, not linked: the remote\'s page holds no address outside your home.</p></details>'
         '<h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
-        '<section class=seg id=prv><button id=mic disabled onpointerdown="priv(\'mic\')">Microphone</button>'
-        '<button id=cam disabled onpointerdown="priv(\'cam\')">Camera</button></section>'
+        '<section class=seg id=prv><span class=sw><button id=mic disabled onpointerdown="priv(\'mic\')">Microphone</button><button class=q onclick="help(\'mic\',this)" aria-label="What Microphone does">?</button></span>'
+        '<span class=sw><button id=cam disabled onpointerdown="priv(\'cam\')">Camera</button><button class=q onclick="help(\'cam\',this)" aria-label="What Camera does">?</button></span></section>'
+        '<p class=hlp hidden></p>'
         '<button id=rev onclick="revoke(this)">Revoke all permissions</button>'
         '<h2>Security</h2><p id=sct>Asking the TV...</p>'
-        '<section class=seg id=secb><button id=cast disabled onpointerdown="secure(\'cast\')">Cast</button>'
-        '<button id=adl disabled onpointerdown="secure(\'ads\')">Ad personalisation</button>'
-        '<button id=ext disabled onpointerdown="secure(\'unused\')">Unused services</button>'
-        '<button id=kex disabled onpointerdown="secure(\'keys\')">Key expiry</button>'
-        '<button id=btb disabled onpointerdown="secure(\'bt\')">Bluetooth</button></section>'
+        '<section class=seg id=secb><span class=sw><button id=cast disabled onpointerdown="secure(\'cast\')">Cast</button><button class=q onclick="help(\'cast\',this)" aria-label="What Cast does">?</button></span>'
+        '<span class=sw><button id=adl disabled onpointerdown="secure(\'ads\')">Ad personalisation</button><button class=q onclick="help(\'adl\',this)" aria-label="What Ad personalisation does">?</button></span>'
+        '<span class=sw><button id=ext disabled onpointerdown="secure(\'unused\')">Unused services</button><button class=q onclick="help(\'ext\',this)" aria-label="What Unused services does">?</button></span>'
+        '<span class=sw><button id=kex disabled onpointerdown="secure(\'keys\')">Key expiry</button><button class=q onclick="help(\'kex\',this)" aria-label="What Key expiry does">?</button></span>'
+        '<span class=sw><button id=btb disabled onpointerdown="secure(\'bt\')">Bluetooth</button><button class=q onclick="help(\'btb\',this)" aria-label="What Bluetooth does">?</button></span></section>'
+        '<p class=hlp hidden></p>'
         '<h2>Known flaws</h2><div id=cvt>Asking the TV...</div>'
         '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
         '<button id=tunebtn disabled onclick="tune(this)">Optimize now</button>'

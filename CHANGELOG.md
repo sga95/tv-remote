@@ -1,19 +1,27 @@
 # Changelog
 
-## 2.0.3 (2026-12-09)
-Security panel: a VPN line, and the owner can mark the apps they trust.
+## 2.1.2 (2026-12-09)
+Keyboard: Clear empties the TV's field even when the TV missed some erases. Security panel: a VPN line, trusted apps, and a `?` next to each switch that says what it does.
+
+- Asked by the maintainer: one release for the fix and the new features, numbered 2.1.2 (2.0.2 was never published).
+
+Keyboard (the fix):
+
+- Reported by the maintainer with 2.0.1: after typing "Jurassic park", **Clear** left "Ju" in the TV's search field. Clear sent as many erases as the page had typed (13, in one command); the TV acted on 11. Then the page counted the field as empty, so a second Clear sent nothing and the phone had no way to erase the rest.
+- Now Clear always sends 40 erases (the most the page can type, `TYPE_MAX`), every time. An erase in an empty field does nothing in the usual Android apps, so the extra ones are harmless; letters the TV missed go too, and a second tap works.
+- Not known yet: why the TV missed two. Likely a TV busy refreshing its results while the erases arrive; but "Ju" is also how the page sends a word typed with a short pause after two letters (it sends what changed 0.4 s after the last letter), and the first letters may land differently on some TVs (for example, opening the full search screen). If Clear leaves letters again with 2.1.2, that is the next thing to look at.
+- Checks: a test that Clear sends `del/40` and resets what the page counts as typed. In Chromium, typing "Ju", then "rassic park", then Clear twice sends `type/Ju`, `type/rassic park`, `del/40`, `del/40` (2.0.1 sent `del/13` and then nothing). Not yet tried on the TV.
+
+Security panel: VPN line and trusted apps:
 
 - Asked by the maintainer: someone who uses a VPN on the TV, or other apps that need this kind of access, should be able to set an exception, with the page guiding them. A VPN app sees all the traffic of the TV, so the check now has a line for it: the app set as "always-on VPN" (and whether the TV blocks traffic outside it) and the app behind each VPN connected now, by the owner user id Android gives in `dumpsys connectivity` (Android 11 and newer).
 - On the owner page, under the check, one `Trust: <app>` button for each app the check names, with a short note on when to use it. A trusted app counts as `ok` and is named apart; another app on the same line still makes it `CHECK`. Trusting changes nothing on the TV. The names are kept in `trusted.txt` next to the remote; only a name the last check showed can be added, at most 100; each change is recorded in the owner panel. A paired phone has no buttons.
 - Checks: VPN parsing (connected VPN by user id, always-on with lockdown, an answer that is not a package name is ignored, a VPN over Wi-Fi that Android describes as `WIFI|VPN`); trust and untrust for the owner only, a name the check did not show, a bad name and an empty one refused, the file written, the record kept, nothing sent to the TV; the buttons on the owner page only. In Chromium, against a stand-in server: the VPN line reads `CHECK`, a tap on `Trust: <app>` turns it to `ok ... trusted by the owner`, a second tap takes it back, no page error. Not yet tried on a TV with a VPN.
 
-## 2.0.2 (2026-12-09)
-Keyboard: Clear empties the TV's field even when the TV missed some erases.
+The `?` next to each switch:
 
-- Reported by the maintainer with 2.0.1: after typing "Jurassic park", **Clear** left "Ju" in the TV's search field. Clear sent as many erases as the page had typed (13, in one command); the TV acted on 11. Then the page counted the field as empty, so a second Clear sent nothing and the phone had no way to erase the rest.
-- Now Clear always sends 40 erases (the most the page can type, `TYPE_MAX`), every time. An erase in an empty field does nothing in the usual Android apps, so the extra ones are harmless; letters the TV missed go too, and a second tap works.
-- Not known yet: why the TV missed two. Likely a TV busy refreshing its results while the erases arrive; but "Ju" is also how the page sends a word typed with a short pause after two letters (it sends what changed 0.4 s after the last letter), and the first letters may land differently on some TVs (for example, opening the full search screen). If Clear leaves letters again with 2.0.2, that is the next thing to look at.
-- Checks: a test that Clear sends `del/40` and resets what the page counts as typed. In Chromium, typing "Ju", then "rassic park", then Clear twice sends `type/Ju`, `type/rassic park`, `del/40`, `del/40` (2.0.1 sent `del/13` and then nothing). Not yet tried on the TV.
+- Asked by the maintainer: a question mark next to Cast, Ad personalisation and the other switches that explains what each one does. The Privacy panel (Microphone, Camera) and the Security panel (Cast, Ad personalisation, Unused services, Key expiry, Bluetooth) now have a `?` next to each switch; a tap shows under the row what the switch does and what it costs, a second tap hides it. The texts are written in the page and follow these notes and the README; nothing is asked of the TV and the switch is not pressed. The note above the trust buttons now uses the same small grey text.
+- Checks: each of the seven switches has its `?` and its text, on the owner page and on a paired phone's page, with one help line under each row. In Chromium: the `?` of Cast shows its text under the Security row, the `?` of Bluetooth replaces it and a second tap hides it, the `?` of Microphone shows under the Privacy row; no request is sent, the page stays 390 pixels wide, no page error.
 
 ## 2.0.1 (2026-12-09)
 The page gets the remote's icon on the home screen; the self-check passes inside the download.

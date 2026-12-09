@@ -268,6 +268,11 @@ os.remove(ns["TRUST_FILE"])
 owner_page, plain_page = ns["page"]("x", True), ns["page"]("x", False)
 assert "window.secTrust = " in owner_page and "window.secTrust = " not in plain_page, "the trust buttons are on the owner page only"
 assert "line(j.vpn, 'VPN (sees all the traffic of the TV)')" in plain_page, "both pages show the VPN line"
+# The "?" next to each switch of the Privacy and Security panels, with its text, on both pages; one help line under each row.
+for p in (owner_page, plain_page):
+    for key in ("mic", "cam", "cast", "adl", "ext", "kex", "btb"):
+        assert p.count(f"onclick=\"help('{key}',this)\"") == 1 and p.count(f"\n  {key}: '") == 1, key + ": a ? and what it does"
+    assert p.count("<p class=hlp hidden></p>") == 2, "one help line under the Privacy row and one under the Security row"
 # Bluetooth switch and kept choices: the last press is saved; a choice the TV undid by itself is recorded and set again.
 ns["adb"] = lambda *a, **k: sec_answer("", "")
 assert ns["security"]()["bt"] == "on"
