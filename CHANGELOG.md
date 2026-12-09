@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Asked by the maintainer: Telegram alerts from the Pi. New runbook [docs/agents/pi-telegram-alerts.md](docs/agents/pi-telegram-alerts.md): a cron watch every 2 minutes sends a message when the remote stops answering (service stopped, port 8765 closed, no route, router not answering), when it is back with how long it was down, and once per boot. No change to the remote's code; nothing secret is sent. Checks: the watch run against stand-in commands (start, service down and back, Wi-Fi drop reported when it ends). Not yet run on the Pi.
+
 ## 2.1.2 (2026-12-09)
 Keyboard: Clear empties the TV's field even when the TV missed some erases. Security panel: a VPN line, trusted apps, and a `?` next to each switch that says what it does.
 
