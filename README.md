@@ -637,7 +637,7 @@ What the app does and does not do:
 **The simple way: iloader, from a computer.** Apple allows an app outside the App Store only when it is signed with an Apple account; with a free Apple ID that signature lasts 7 days. [iloader](https://github.com/nab138/iloader) (open source, not affiliated) signs and installs the app from a Windows computer or a Mac, by cable. This is how the maintainer installs it.
 
 1. On the computer install iloader from its release page. On Windows it also needs iTunes from Apple's website (not the Microsoft Store version).
-2. From github.com/sga95/tv-remote/releases/latest download `TVRemote-<version>-unsigned.ipa` and check its SHA-256 (written in the release notes) like the zip in Step 3.
+2. From github.com/sga95/tv-remote/releases/latest download `TVRemote-<version>-unsigned.ipa` (attached to the release from 2.0.0) and check its SHA-256 (written in the release notes) like the zip in Step 3.
 3. Connect the iPhone by cable and unlock it. In iloader sign in with an Apple ID (a separate free one is fine: it is used only to sign), choose **Import IPA**, pick the file and install it.
 4. The first time, on the iPhone: Settings, General, **VPN & Device Management**, trust your Apple ID; then Settings, Privacy & Security, **Developer Mode** on (the phone restarts).
 5. Open the owner page in the phone's browser (the QR code of the setup opens it) and tap **Open in the app**, then **Pair**. In Brave a message "cannot open the page" may appear even when the app opens: press OK.

@@ -1,6 +1,10 @@
 # Changelog
 
-## 2026-12-09 (the quick way on Windows: install.cmd; iPhone with iloader)
+## 2.0.0 (2026-12-09)
+Stable: the quick way on Windows (install.cmd), and the iPhone app 1.0.0 attached to the release.
+
+- Asked by the maintainer: this release becomes the latest one in place of 1.3.0, so the guide (which downloads from the latest release) gives the new remote, `install.cmd` and the iPhone app. It holds everything of the 2.0.0 betas below. Published stable before the weeks of daily use the README asks for: the maintainer runs the 2.0.0 betas on a Raspberry Pi and an iPhone, and `install.cmd` has not run on a real Windows computer yet.
+- The iPhone app 1.0.0 (`TVRemote-1.0.0-unsigned.ipa`, the same file as the app build 1.0.0) is attached to this release, with its SHA-256 in the release notes, for iloader or SideStore.
 - Asked by the maintainer: make it simple for people without a Raspberry Pi, before the stable release.
 - New `install.cmd` in the download, for a Windows computer that stays on. Double-click it in the unzipped folder: it installs what is missing (Python, Android platform-tools, Git for Windows) with winget, the installer that comes with Windows, then asks to be run again; the second time it runs the guided setup (`setup.py --install`), registers the task "TV Remote" that starts the remote at every sign-in without administrator rights, starts it, and shows the QR code for the phone (`setup.py --pair`). Run again, it keeps everything and shows a new QR code. It is plain text and does only what its first lines say: no download of its own, no other setting.
 - `make_package.py` keeps the Windows line ends of `.cmd` files (it turns every other text file to plain line ends): `cmd.exe` misreads a batch file without them.
