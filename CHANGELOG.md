@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-beta.3 (2026-12-09)
+Known flaws: brighter colours.
+
+- Asked by the maintainer: the colours of the Known flaws panel were hard to see in Brave on the iPhone (the green looked grey at night). The marks now use brighter colours: green `#3ddc84`, yellow `#ffc93c`, red `#ff5c5c` (were `#8fb59a`, `#e6c07b`, `#ff8a80`). Only the panel changes; checked in Chromium on a phone-sized screen, not yet seen on the phone.
+- Reported by the maintainer with remote 2.0.0-beta.2 (README only): the second tap on **Open in the app** after coming back to the owner page worked, with no wrong secret in the owner panel. Brave on the iPhone still shows its own message "cannot open the page because the address is invalid" at each tap, even when the app opens; the README says to press OK. Not explained: the link is a plain one, and Safari was not tried.
+- Pre-release, like the betas before: not yet used by the maintainer in daily life.
+
 ## 2.0.0-beta.2 (2026-12-09)
 Open in the app: a new link when you come back to the owner page.
 
