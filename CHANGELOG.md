@@ -1,11 +1,14 @@
 # Changelog
 
-## 2026-12-09 (Known flaws: solved by this app, reduced by this app)
+## 1.4.0-beta.10 (2026-12-09)
+Known flaws panel: who closed each way (solved by this app, reduced by this app, not present).
+
 - Asked by the maintainer: in the Known flaws panel, write "solved by this app" in green and "reduced by this app" in yellow.
 - Bluetooth is marked **SOLVED BY THIS APP** (green) when it is off and the Bluetooth switch of the Security panel turned it off (the kept choice in `choices.txt`); off for another reason it stays **CLOSED** (green), on it is OPEN. The flaws that need an app on the TV are **REDUCED BY THIS APP** (yellow). NFC on a TV without a reader is marked **NOT PRESENT** (green) instead of CLOSED (asked by the maintainer: "NOT PRESENT instead of closed"): there is no reader to close, and nothing is credited to this app. Open and undetermined ways are never credited to the app.
 - Each line now shows the way, its mark on a second line, and the number; the counts at the top use the same labels.
 - Checks: tests for who closed each way (switch used, Bluetooth off on the TV, switch used but Bluetooth on again, NFC not present, open ways). In Chromium on a phone-sized screen with the tested TV's numbers: SOLVED BY THIS APP 2, NOT PRESENT 3, OPEN 7, ? 3, REDUCED BY THIS APP 316. Not yet seen on a real phone.
 - Reported by the maintainer (README only, no code): the Raspberry Pi was updated to 1.4.0-beta.9 with the update script and works; iPhone test build 0.1.4, installed with iloader over 0.1.3, shows the new icon and the opening animation, and kept its pairing (no new pairing needed after the update). Not reported yet: the keys and the Known flaws panel on the phone.
+- Pre-release, like the other betas: not yet used by the maintainer in daily life.
 
 ## 2026-12-09 (phone apps: new icon, opening animation on iPhone)
 - Asked by the maintainer: an icon of a TV that does not watch, and on the iPhone an opening animation where the TV closes its eye. Android icon too.
