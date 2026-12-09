@@ -21,7 +21,8 @@ for f in FILES:
     data = open(os.path.join(D, f), "rb").read()
     text = not f.endswith((".jpg", ".svg"))  # the picture is binary: no line-ending change, no text scan
     if text:
-        data = data.replace(b"\r\n", b"\n")  # same bytes on every machine
+        if not f.endswith(".cmd"):  # cmd.exe misreads a batch file without Windows line ends: install.cmd keeps them
+            data = data.replace(b"\r\n", b"\n")  # same bytes on every machine
         for bad in FORBIDDEN:
             if bad in data:
                 sys.exit(f"STOP: {f} contains {bad!r}, remove it before publishing")

@@ -786,6 +786,7 @@ assert not re.search(r"https?://|Invoke-WebRequest|curl|bitsadmin|certutil|Set-E
 assert re.findall(r'"%PY%" (setup\.py[^\r]*)', text) == ["setup.py --install", "setup.py --pair"], "it runs the setup and the QR code, nothing else in Python"
 assert text.count("Register-ScheduledTask") == 1 and "-TaskName 'TV Remote'" in text and "-AtLogOn -User $env:USERNAME" in text, "one task, at this user's sign-in"
 with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
-    assert '"install.cmd"' in f.read(), "the download holds install.cmd"
+    mk = f.read()
+assert '"install.cmd"' in mk and 'if not f.endswith(".cmd"):' in mk, "the download holds install.cmd, with its Windows line ends"
 
 print("all checks passed")
