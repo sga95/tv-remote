@@ -709,7 +709,8 @@ REACH = {"CVE-2026-28639": "nfc", "CVE-2026-49882": "nfc", "CVE-2026-49884": "nf
 
 
 # What the remote and its guide do about each way in, for the Known flaws panel. "closed": that way cannot reach the
-# TV now; "open": it can; "reduced": narrower thanks to the remote, but not closed; "unknown": nobody can say.
+# TV now; "absent": the TV does not have that part at all (no NFC reader); "open": it can; "reduced": narrower
+# thanks to the remote, but not closed; "unknown": nobody can say.
 # "by" says who closed or narrowed it: "app" (this remote did it, the page writes "solved by this app" or "reduced by
 # this app") or "tv" (the TV itself, for example it has no NFC reader). Written plainly on purpose: a way the remote
 # needs (network debugging) is marked open, and Bluetooth counts as solved by this app only when its switch was used.
@@ -726,12 +727,12 @@ WAYS = {
 def shield(m, bt, nfc, kept=()):
     """The flaws of missing() sorted by the way they reach the TV, each with whether that way is closed now and by whom.
     bt and nfc are what the TV reports (True, False, or None when it does not say); kept is saved_choices().
-    Example: [{"way": "nfc", "state": "closed", "by": "tv", "why": "this TV has no NFC reader", "cves": [...]},
+    Example: [{"way": "nfc", "state": "absent", "by": "tv", "why": "this TV has no NFC reader", "cves": [...]},
               ..., {"way": "app", "state": "reduced", "by": "app", "why": "...", "count": 820}]"""
     if not m:
         return []
     ways = dict(WAYS)
-    ways["nfc"] = {False: ("closed", "this TV has no NFC reader"),
+    ways["nfc"] = {False: ("absent", "this TV has no NFC reader"),
                    True: ("open", "this TV has an NFC reader: someone a few centimetres from it")}.get(
                        nfc, ("unknown", "the TV does not say whether it has an NFC reader"))
     ways["bluetooth"] = {False: ("closed", "Bluetooth is off: turned off with the Bluetooth switch of the Security "
@@ -1383,7 +1384,8 @@ const aged = date => date ? date + ' (' + monthsSince(date) + ' months old)' : '
 // server says is ever read as markup.
 const WAYS = {nfc: 'NFC', bluetooth: 'Bluetooth', adb: 'Network debugging', wifi: 'Wi-Fi', content: 'Content that apps open',
               unknown: 'Way not determined', app: 'An app on the TV'};
-const MARKS = {open: ['OPEN', 'bad'], unknown: ['?', 'unk'], reduced: ['REDUCED', 'mid'], closed: ['CLOSED', 'good']};
+const MARKS = {open: ['OPEN', 'bad'], unknown: ['?', 'unk'], reduced: ['REDUCED', 'mid'], closed: ['CLOSED', 'good'],
+               absent: ['NOT PRESENT', 'good']};
 const mark = r => r.by == 'app' && r.state == 'closed' ? ['SOLVED BY THIS APP', 'good']
   : r.by == 'app' && r.state == 'reduced' ? ['REDUCED BY THIS APP', 'mid'] : MARKS[r.state];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -1409,8 +1411,8 @@ const showFlaws = (box, j) => {
   const m = j.missing || {}, rows = j.shield || [];
   if ('critical' in m) {
     box.append(el('p', '', 'Known Android fixes this TV does not have: ' + m.critical + ' critical, ' + m.high + ' high.'));
-    // The ways from a distance first (open, not determined, closed), then the flaws that need an app on the TV.
-    const order = ['open', 'unknown', 'closed', 'reduced'];
+    // The ways from a distance first (open, not determined, closed, not present), then the flaws that need an app on the TV.
+    const order = ['open', 'unknown', 'closed', 'absent', 'reduced'];
     if (m.remote.length) {
       box.append(el('p', 'head', 'Usable from a distance (RCE): ' + m.remote.length));
       const tally = el('p', 'tally');   // how many flaws from a distance each mark covers
