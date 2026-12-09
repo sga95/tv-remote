@@ -1031,6 +1031,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 /* The "?" next to a switch (.q), and the line under the row that says what the switch does (.hlp). */
 .sw{display:flex;gap:2px;min-width:0}.sw button:first-child{flex:1;min-width:0}.seg .q{flex:0 0 30px;padding:0;font-weight:700}
 .hlp{margin:8px 4px 0;font-size:13px;line-height:1.4;color:var(--mu)}
+.act{gap:8px}.act .q{flex:0 0 56px;font-weight:700}.act .q.on{box-shadow:inset 0 0 0 1.5px var(--ac)}
 #gsh{margin:-4px 2px 0;font-size:12px;line-height:1.4;color:var(--mu)}
 #how summary{list-style:none;font-size:13px;color:var(--mu);cursor:pointer;display:flex;align-items:center;gap:8px}
 #how summary::-webkit-details-marker{display:none}
@@ -1419,6 +1420,9 @@ const HELP = {
   adl: 'Ad personalisation: sets or removes the Android request "limit ad tracking". Apps that honour it stop personalising ads. It is a request, not a block: whether an app honours it cannot be checked from here.',
   ext: 'Unused services: turns off six system parts at once, or on again: the three Privacy Sandbox ad services, the "device nearby" pop-ups, the Android TV remote service (the Google TV phone app stops working as a remote) and the shop demo of Philips TVs. Nothing is uninstalled. The remote sets your choice again after a TV restart.',
   kex: 'Key expiry: Android forgets an accepted remote key after 7 days (the factory setting), and then someone must press OK on the TV again. NEVER keeps accepted keys: keep the keys accepted on the TV to the ones you know.',
+  rev: 'Revoke all permissions: takes the microphone and camera permission away from every app on the TV that holds it. Android closes an app when it loses a permission, so an app you are watching may restart. There is no undo button: an app asks again the next time it needs the permission, and you decide then.',
+  tunebtn: 'Optimize now: closes the streaming apps of this remote that are not on screen (never the one you are watching), ends the background processes Android marks as safe to end and asks every app to drop its cache files. Then the numbers above show the change. Nothing is uninstalled and no setting changes.',
+  rst: 'Clean restart: after you confirm, notes the privacy and security state of the TV, runs the same clean-up as Optimize now, restarts the TV (about a minute; what is playing stops), waits for it, then lists every change that leaves the TV more exposed than before. Keep this page open until it reports.',
   btb: 'Bluetooth: turns the Bluetooth radio of the TV off, or on again. Off closes the flaws that arrive by radio, but Bluetooth remotes, headphones and speakers stop working: the remote that came with the TV too, if it is a Bluetooth one. The remote sets your choice again after a TV restart.'
 };
 const help = (id, q) => {
@@ -1834,7 +1838,7 @@ def page(tok, admin=False, app=""):
         '<section class=seg id=prv><span class=sw><button id=mic disabled onpointerdown="priv(\'mic\')">Microphone</button><button class=q onclick="help(\'mic\',this)" aria-label="What Microphone does">?</button></span>'
         '<span class=sw><button id=cam disabled onpointerdown="priv(\'cam\')">Camera</button><button class=q onclick="help(\'cam\',this)" aria-label="What Camera does">?</button></span></section>'
         '<p class=hlp hidden></p>'
-        '<button id=rev onclick="revoke(this)">Revoke all permissions</button>'
+        '<section class="sw act"><button id=rev onclick="revoke(this)">Revoke all permissions</button><button class=q onclick="help(\'rev\',this)" aria-label="What Revoke all permissions does">?</button></section><p class=hlp hidden></p>'
         '<h2>Security</h2><p id=sct>Asking the TV...</p>'
         '<section class=seg id=secb><span class=sw><button id=cast disabled onpointerdown="secure(\'cast\')">Cast</button><button class=q onclick="help(\'cast\',this)" aria-label="What Cast does">?</button></span>'
         '<span class=sw><button id=adl disabled onpointerdown="secure(\'ads\')">Ad personalisation</button><button class=q onclick="help(\'adl\',this)" aria-label="What Ad personalisation does">?</button></span>'
@@ -1844,8 +1848,8 @@ def page(tok, admin=False, app=""):
         '<p class=hlp hidden></p>'
         '<h2>Known flaws</h2><div id=cvt>Asking the TV...</div>'
         '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
-        '<button id=tunebtn disabled onclick="tune(this)">Optimize now</button>'
-        '<button id=rst onclick="restart(this)">Clean restart</button>'
+        '<section class="sw act"><button id=tunebtn disabled onclick="tune(this)">Optimize now</button><button class=q onclick="help(\'tunebtn\',this)" aria-label="What Optimize now does">?</button></section><p class=hlp hidden></p>'
+        '<section class="sw act"><button id=rst onclick="restart(this)">Clean restart</button><button class=q onclick="help(\'rst\',this)" aria-label="What Clean restart does">?</button></section><p class=hlp hidden></p>'
         + (f'<a id=app href="{app}">Open in the app</a>' if admin and app else "")
         + ("<pre id=st></pre>" if admin else "")
         + (f'<p id=ver>tv-remote {VERSION} {CHANNEL}</p>' if VERSION else "") + '</footer>')
