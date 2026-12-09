@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.0-beta.9 (2026-12-09)
+Known flaws panel: what this remote closes, and what it does not.
+
+- Asked by the maintainer: make the known flaws easier to see, and mark which ones this project's setup avoids.
+- New **Known flaws** panel in the settings, between Security and Optimize. It shows what was at the bottom of the Optimize panel: the age of the security patch, the known Android fixes the TV lacks and the parts still updated through the store. The Optimize panel keeps memory, storage and time on.
+- The flaws usable from a distance (RCE) are grouped by the way they reach the TV, and each way is marked, open ones first, in colour: **CLOSED** (green) when the TV reports that way shut now (no NFC reader; Bluetooth off, which the Security panel switch keeps off after restarts), **OPEN** (red) for network debugging (this remote needs it), Wi-Fi and content that apps open, **?** when the bulletin or the TV does not say, and **REDUCED** (yellow) for the privilege, data and crash flaws, which need an app already on the TV (counted, not listed). At the top, one count per mark (`OPEN 7`, `? 3`, `CLOSED 5`); then one line per way with its number, and an arrow that opens the reason and the CVE numbers (asked by the maintainer: "more readable, arrows to open details, a number next to each"). An opened line stays open when the panel is read again. Checked on the tested TV's numbers (Android 14, patch 2025-07, Bluetooth off): 15 from a distance, 5 closed now, 7 open, 3 not determined.
+- Written plainly on purpose: the earlier text said a network-debugging flaw needs "a paired key". The bulletins do not state that, and it could not be checked here, so that way is now marked open.
+- Server: the read-only question of the panel also asks `pm has-feature android.hardware.nfc`; `shield()` sorts the flaws and marks each way. The page builds the coloured lines from text nodes only, and the two panels share one question to the TV.
+- README: the panel, a table of each way with its mark and why, and in "Running on a Raspberry Pi" why the TV should keep a fixed address there (the outbound rule lets the remote talk only to the TV, so following a TV to a new address cannot work on the Pi).
+- Checks: tests for every mark with Bluetooth and NFC off, on and not reported, network debugging never closed, every flaw in exactly one way, and nothing claimed without the list. In Chromium on a phone-sized screen with the tested TV's numbers: the colours, the order, one question to the TV per load. Not yet seen on a real phone.
+- Pre-release, like the other betas: not yet used by the maintainer in daily life.
+
 ## 1.4.0-beta.8 (2026-12-09)
 Easier install: check first, the TV found by name, the phone paired with a QR code, Mac and Linux guides, addresses that change.
 

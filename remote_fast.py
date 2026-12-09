@@ -289,13 +289,14 @@ TUNE["restart"] = TUNE["run"] + "; reboot"
 # The read-only question for the Optimize panel: memory, storage of the data partition, seconds since the TV started,
 # the Android version and the date of the last security patch the TV received. Last, the three parts of Android that
 # the app store keeps updating even when the TV maker has stopped: the WebView (the web engine inside apps),
-# Google Play services and the "Google Play system update" (system modules Google updates itself).
+# Google Play services and the "Google Play system update" (system modules Google updates itself). Then whether
+# Bluetooth is on and whether the TV has an NFC reader at all, for the Known flaws panel.
 TUNE_ASK = ("grep -E 'MemTotal|MemAvailable' /proc/meminfo; echo @disk; df /data | tail -1; echo @up; cat /proc/uptime; "
             "echo @os; getprop ro.build.version.release; getprop ro.build.version.security_patch; "
             "echo @layers; dumpsys webviewupdate | grep 'Current WebView package'; "
             "dumpsys package com.google.android.gms | grep -m1 lastUpdateTime; "
             "dumpsys package com.google.android.modulemetadata | grep -m1 versionName; "
-            "echo @bt; settings get global bluetooth_on")
+            "echo @bt; settings get global bluetooth_on; echo @nfc; pm has-feature android.hardware.nfc")
 
 # ============================================================ 3. Secrets and pairing
 # Two secrets, each one the first part of an address:
@@ -707,6 +708,45 @@ REACH = {"CVE-2026-28639": "nfc", "CVE-2026-49882": "nfc", "CVE-2026-49884": "nf
          "CVE-2026-58822": "content", "CVE-2026-58857": "content"}
 
 
+# What the remote and its guide do about each way in, for the Known flaws panel. "closed": that way cannot reach the
+# TV now; "open": it can; "reduced": narrower thanks to the remote, but not closed; "unknown": nobody can say.
+# Written plainly on purpose: a way the remote needs (network debugging) is marked open, not reduced.
+WAYS = {
+    "adb": ("open", "network debugging is on, and this remote needs it. Keep the TV on a network only your own devices use "
+                    "(README, \"Home setups, drawn\"); the Security panel lists the TV's open doors"),
+    "wifi": ("open", "a device on the same wireless network. A TV on a cable, or on a network of its own, keeps other "
+                     "devices away (README, \"Home setups, drawn\")"),
+    "content": ("open", "a video, font or protected stream that an app opens. Fewer apps make it smaller"),
+    "unknown": ("unknown", "the bulletin does not say enough to tell how it arrives"),
+}
+
+
+def shield(m, bt, nfc):
+    """The flaws of missing() sorted by the way they reach the TV, each with whether that way is closed now.
+    bt and nfc are what the TV reports (True, False, or None when it does not say).
+    Example: [{"way": "nfc", "state": "closed", "why": "this TV has no NFC reader", "cves": ["CVE-2026-28639", ...]},
+              ..., {"way": "app", "state": "reduced", "why": "...", "count": 820}]"""
+    if not m:
+        return []
+    ways = dict(WAYS)
+    ways["nfc"] = {False: ("closed", "this TV has no NFC reader"),
+                   True: ("open", "this TV has an NFC reader: someone a few centimetres from it")}.get(
+                       nfc, ("unknown", "the TV does not say whether it has an NFC reader"))
+    ways["bluetooth"] = {False: ("closed", "Bluetooth is off. Turned off with the Bluetooth switch of the Security "
+                                           "panel, it is kept off by this remote, also after the TV restarts"),
+                         True: ("open", "Bluetooth is ON: anyone within radio range. Turn it off with the Bluetooth "
+                                        "switch of the Security panel")}.get(
+                             bt, ("unknown", "the TV does not say whether Bluetooth is on"))
+    rows = [{"way": way, "state": ways[way][0], "why": ways[way][1], "cves": m["reach"][way]}
+            for way in ("nfc", "bluetooth", "adb", "wifi", "content", "unknown") if m["reach"].get(way)]
+    local = m["critical"] + m["high"] - len(m["remote"])
+    if local:  # privilege, information and denial-of-service flaws: they need code already running on the TV
+        rows.append({"way": "app", "state": "reduced", "count": local,
+                     "why": "it needs an app already on the TV. This remote installs no app, and the Security panel "
+                            "flags every app that can install apps, read the screen or read notifications"})
+    return rows
+
+
 def missing(android, patch):
     """The Critical and High fixes published after the TV's last patch that apply to its Android version; {} if unknown.
     A bulletin of month M is contained in every patch level dated M or later, so "after" means a later month.
@@ -735,12 +775,14 @@ def health():
         return found[1] if found else ""
 
     try:
-        mem, disk, up, system, layers, bt = re.split(r"@disk|@up|@os|@layers|@bt", ask(TUNE_ASK, timeout=10))
+        mem, disk, up, system, layers, bt, nfc = re.split(r"@disk|@up|@os|@layers|@bt|@nfc", ask(TUNE_ASK, timeout=10))
         kb = {name: int(value) for name, value in re.findall(r"(MemTotal|MemAvailable):\s+(\d+)", mem)}
         size, used, free = (int(n) for n in disk.split()[1:4])  # df prints: device, size, used, free (in kB), percent, mount point
         # Only real version numbers and dates are passed on to the page, never free text from the TV.
         android, patch = find(r"([\d.]+)", system), find(r"(\d{4}-\d{2}-\d{2})", system)
-        return {"missing": missing(android, patch),
+        known = missing(android, patch)
+        bt, nfc = {"1": True, "0": False}.get(bt.strip()), {"true": True, "false": False}.get(nfc.strip())  # None: not said
+        return {"missing": known, "shield": shield(known, bt, nfc),
                 "ram_free": kb["MemAvailable"] // 1024, "ram_total": kb["MemTotal"] // 1024,
                 "disk_free": free // 1024, "disk_total": size // 1024,
                 "seconds": int(float(up.split()[0])), "hours": int(float(up.split()[0]) // 3600),
@@ -748,7 +790,7 @@ def health():
                 "webview": find(r"WebView package[^\n]*?, ([\d.]+)\)", layers),
                 "play_services": find(r"lastUpdateTime=(\d{4}-\d{2}-\d{2})", layers),
                 "play_system": find(r"versionName=(\d{4}-\d{2}-\d{2})", layers),
-                "bluetooth": {"1": True, "0": False}.get(bt.strip())}  # None: the TV does not say
+                "bluetooth": bt, "nfc": nfc}
     except (subprocess.TimeoutExpired, OSError, ValueError, KeyError, IndexError):  # no answer, or not the answer expected
         return {}
 
@@ -948,7 +990,16 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 #how figure{margin:12px 0 0}
 #how svg{display:block;width:100%;max-width:300px;height:auto;margin:0 auto}
 #how figcaption,#how p{margin:6px 2px 0;font-size:12px;line-height:1.4;color:var(--mu);text-align:center}
-#pvt,#opt,#sct{margin:0;padding:12px;border-radius:16px;background:#0f0f15;border:1px solid var(--bd);font:12px/1.5 ui-monospace,monospace;color:var(--mu);white-space:pre-wrap}
+/* Known flaws panel: a count per mark, one line per way with an arrow that opens its reason and CVE numbers. */
+#cvt p{margin:0 0 6px}#cvt .head{color:var(--tx);margin-top:10px}#cvt .note{margin-top:8px;font-size:11px}
+#cvt .bad{color:#ff8a80}#cvt .mid{color:#e6c07b}#cvt .good{color:#8fb59a}#cvt .unk{color:var(--tx)}
+#cvt .tally{display:flex;flex-wrap:wrap;gap:6px}#cvt .tally span{padding:2px 8px;border-radius:999px;border:1px solid currentColor}
+#cvt summary{list-style:none;display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--bd);cursor:pointer}
+#cvt summary::-webkit-details-marker{display:none}
+#cvt summary::before{content:'\\25B8';color:var(--mu);width:10px}#cvt details[open]>summary::before{content:'\\25BE'}
+#cvt .mark{min-width:58px;font-weight:600}#cvt .way{flex:1;color:var(--tx)}#cvt .n{font-weight:700;font-size:14px;min-width:28px;text-align:right}
+#cvt .why,#cvt .ids{padding:0 0 8px 18px}#cvt .ids{color:var(--tx)}
+#pvt,#opt,#sct,#cvt{margin:0;padding:12px;border-radius:16px;background:#0f0f15;border:1px solid var(--bd);font:12px/1.5 ui-monospace,monospace;color:var(--mu);white-space:pre-wrap}
 
 /* Warning when adb cannot use the TV (#lnk): fixed over the page, so the layout does not move */
 #lnk{position:fixed;top:0;left:0;right:0;z-index:9;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:#3a1f1f;color:#ffd7d7;font-size:13px;border-bottom:1px solid #6b3434}
@@ -1319,54 +1370,83 @@ const gained = (now, was) => was == null || now == was ? '' : ' (' + (now > was 
 // Android publishes security fixes every month, so each month of age is one round of fixes this TV does not have.
 const monthsSince = date => { const then = new Date(date), now = new Date(); return (now.getFullYear() - then.getFullYear()) * 12 + now.getMonth() - then.getMonth(); };
 const aged = date => date ? date + ' (' + monthsSince(date) + ' months old)' : 'the TV does not say';
-// How the flaws usable from a distance arrive, and whether that way is open on this TV now.
-const REACH = {
-  nfc: ['NFC', () => 'needs an NFC reader a few centimetres away; most TVs have none'],
-  bluetooth: ['Bluetooth', bt => bt === false ? 'Bluetooth is off: closed now' : bt ? 'Bluetooth is ON: open within radio range' : 'within radio range while Bluetooth is on'],
-  adb: ['Network debugging', () => 'only with a paired key; see the Security panel for open doors'],
-  wifi: ['Wi-Fi', () => 'a device on the same wireless network'],
-  content: ['Content apps open', () => 'videos, fonts, protected streams: fewer apps, a player with its own decoders'],
-  unknown: ['Not determined', () => 'the bulletin does not say enough'],
+// Known flaws panel. The server sorts the flaws by the way they reach the TV and says whether that way is closed now
+// (shield() in the server). The page shows a count per mark, then one line per way with its number, the open ones
+// first; an arrow opens the reason and the CVE numbers. Built from elements and text only: nothing the TV or the
+// server says is ever read as markup.
+const WAYS = {nfc: 'NFC', bluetooth: 'Bluetooth', adb: 'Network debugging', wifi: 'Wi-Fi', content: 'Content that apps open',
+              unknown: 'Way not determined', app: 'An app on the TV'};
+const MARKS = {open: ['OPEN', 'bad'], unknown: ['?', 'unk'], reduced: ['REDUCED', 'mid'], closed: ['CLOSED', 'good']};
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const fold = (title, cls, n, key, open) => {   // one line with an arrow; its details are added by the caller
+  const d = el('details'), s = el('summary');
+  d.dataset.key = key; d.open = open.includes(key);
+  if (cls[0]) s.append(el('span', 'mark ' + cls[1], cls[0]));
+  s.append(el('span', 'way', title), el('span', 'n ' + cls[1], n));
+  d.append(s);
+  return d;
 };
-const reachLines = (reach, bt) => Object.keys(REACH).filter(k => reach[k]).map(k =>
-  '\\n    ' + REACH[k][0] + ': ' + reach[k].length + ' (' + REACH[k][1](bt) + ')').join('');
-const patchLine = j => {
+const showFlaws = (box, j) => {
+  const open = [...box.querySelectorAll('details[open]')].map(d => d.dataset.key);   // keep what was opened
+  box.textContent = '';
+  if (!j.patch) box.append(el('p', '', 'Security patch: the TV does not say'));
+  else {
+    const months = monthsSince(j.patch);
+    box.append(el('p', '', 'Android ' + j.android + ', security patch ' + j.patch + ' (' + months + ' months old)'));
+    if (months > 6) box.append(el('p', 'bad', 'WARNING: no security update for ' + months + ' months. Check for a system update in the TV menu;'
+      + ' if none comes any more, see "When updates stop" in the README.'));
+  }
+  const m = j.missing || {}, rows = j.shield || [];
+  if ('critical' in m) {
+    box.append(el('p', '', 'Known Android fixes this TV does not have: ' + m.critical + ' critical, ' + m.high + ' high.'));
+    if (m.remote.length) {
+      box.append(el('p', 'head', 'Usable from a distance (RCE): ' + m.remote.length));
+      const tally = el('p', 'tally');   // how many flaws from a distance each mark covers
+      ['open', 'unknown', 'closed'].forEach(state => {
+        const n = rows.filter(r => r.state == state && r.cves).reduce((sum, r) => sum + r.cves.length, 0);
+        if (n) tally.append(el('span', MARKS[state][1], MARKS[state][0] + ' ' + n));
+      });
+      box.append(tally);
+    }
+    // The ways from a distance first (open, not determined, closed), then the flaws that need an app on the TV.
+    const order = ['open', 'unknown', 'closed', 'reduced'];
+    order.forEach(state => rows.filter(r => r.state == state).forEach(r => {
+      if (r.way == 'app') box.append(el('p', 'head', 'Needing an app already on the TV (privilege, data, crash): ' + r.count));
+      const d = fold(WAYS[r.way], MARKS[state], String(r.cves ? r.cves.length : r.count), r.way, open);
+      d.append(el('p', 'why', r.why.charAt(0).toUpperCase() + r.why.slice(1) + '.'));
+      if (r.cves) d.append(el('p', 'ids', r.cves.join('\\n')));
+      box.append(d);
+    }));
+    box.append(el('p', 'note', 'Bulletins ' + m.first + ' to ' + m.last + ', list made on ' + m.made
+      + '. Newer flaws are not in it, and not every one affects a TV.'));
+  }
   // The parts the app store keeps updating after the TV maker has stopped. They do not replace system patches,
   // but while they are fresh a good share of the usual ways in (web content, Google's own services) stays patched.
-  const layers = '\\nStill updated through the store:'
-    + '\\n  WebView (web engine inside apps): ' + (j.webview || 'the TV does not say')
-    + '\\n  Google Play services: ' + aged(j.play_services)
-    + '\\n  Google Play system update: ' + aged(j.play_system);
-  if (!j.patch) return '\\nSecurity patch: the TV does not say' + layers;
-  const months = monthsSince(j.patch);
-  // Known fixes the TV does not have, counted by the server from the list that ships with the remote (no lookup online).
-  const m = j.missing || {};
-  const known = !('critical' in m) ? ''
-    : '\\nKnown Android fixes this TV does not have (bulletins ' + m.first + ' to ' + m.last + '): ' + m.critical + ' critical, ' + m.high + ' high.'
-      + (m.remote.length ? '\\n  Usable from a distance (RCE): ' + m.remote.slice(0, 8).join(', ') + (m.remote.length > 8 ? ' and ' + (m.remote.length - 8) + ' more' : '') : '')
-      + reachLines(m.reach || {}, j.bluetooth)
-      + '\\n  List made on ' + m.made + ' from the Android Security Bulletins. Newer flaws are not in it, and not every one affects a TV.';
-  return '\\nAndroid ' + j.android + ', security patch ' + j.patch + ' (' + months + ' months old)'
-    + (months > 6 ? '\\nWARNING: no security update for ' + months + ' months. Check for a system update in the TV menu;'
-      + ' if none comes any more, see "When updates stop" in the README.' : '') + known + layers;
+  const store = fold('Still updated through the store', ['', ''], '3', 'store', open);
+  store.append(el('p', 'why', 'WebView (web engine inside apps): ' + (j.webview || 'the TV does not say')
+    + '\\nGoogle Play services: ' + aged(j.play_services) + '\\nGoogle Play system update: ' + aged(j.play_system)));
+  box.append(store);
 };
 const showHealth = j => {
   const text = document.getElementById('opt');
   const tuneBtn = document.getElementById('tunebtn');
   tuneBtn.textContent = 'Optimize now'; tuneBtn.disabled = !('ram_free' in j);
-  if (!('ram_free' in j)) { noAnswer(text, readHealth); return; }
+  const flaws = document.getElementById('cvt');
+  if (!('ram_free' in j)) { noAnswer(text, readHealth); noAnswer(flaws, readHealth); return; }
+  showFlaws(flaws, j);
   const was = before || {};
   text.textContent = note + 'Memory free: ' + j.ram_free + ' of ' + j.ram_total + ' MB' + gained(j.ram_free, was.ram_free)
     + '\\nStorage free: ' + j.disk_free + ' of ' + j.disk_total + ' MB' + gained(j.disk_free, was.disk_free)
     + '\\nOn for: ' + (j.hours < 48 ? j.hours + ' h' : Math.floor(j.hours / 24) + ' days')
-    + (j.hours >= 168 ? '\\nOn for over a week: a clean restart clears more than Optimize can.' : '')
-    + patchLine(j);
+    + (j.hours >= 168 ? '\\nOn for over a week: a clean restart clears more than Optimize can.' : '');
   before = null;
   last = j;
 };
 let last = null;     // the numbers now on screen
 let note = '';       // the report of the last clean restart, kept above the numbers until the page is closed
-const readHealth = () => { document.getElementById('opt').onclick = null; return fetch('/'+T+'/health').then(r => r.json()).then(showHealth).catch(() => showHealth({})); };
+let asking = null;   // the question to the TV now on its way, shared by the Optimize and Known flaws panels
+const readHealth = () => { document.getElementById('opt').onclick = document.getElementById('cvt').onclick = null;
+  return asking || (asking = fetch('/'+T+'/health').then(r => r.json()).then(showHealth).catch(() => showHealth({})).finally(() => asking = null)); };
 
 // Clean restart. 1) Take a picture of what matters: the privacy blocks, who holds the permissions, the security
 // settings, the open ports and who holds them. 2) Clean up and restart the TV. 3) Wait until it answers again with a
@@ -1433,7 +1513,8 @@ const tune = el => {
   press('tune/run'); el.textContent = 'Optimizing...';
   setTimeout(() => { el.disabled = false; readHealth(); }, 5000);
 };
-new IntersectionObserver(seen => { seen[0].isIntersecting && readHealth(); }).observe(document.getElementById('opt'));
+new IntersectionObserver(seen => { seen.some(s => s.isIntersecting) && readHealth(); }).observe(document.getElementById('opt'));
+new IntersectionObserver(seen => { seen.some(s => s.isIntersecting) && readHealth(); }).observe(document.getElementById('cvt'));
 
 // ---------------------------------------------------------------- Link to the TV
 // Every 20 seconds, ask how adb sees the TV. Anything but "device" shows a warning with what to do, so a dead link is
@@ -1644,6 +1725,7 @@ def page(tok, admin=False, app=""):
         '<button id=ext disabled onpointerdown="secure(\'unused\')">Unused services</button>'
         '<button id=kex disabled onpointerdown="secure(\'keys\')">Key expiry</button>'
         '<button id=btb disabled onpointerdown="secure(\'bt\')">Bluetooth</button></section>'
+        '<h2>Known flaws</h2><div id=cvt>Asking the TV...</div>'
         '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
         '<button id=tunebtn disabled onclick="tune(this)">Optimize now</button>'
         '<button id=rst onclick="restart(this)">Clean restart</button>'
