@@ -1,6 +1,8 @@
 # Changelog
 
-## 2026-12-09 (easier install: check first, the TV found by name, the phone paired with a QR code, Mac and Linux guides, addresses that change)
+## 1.4.0-beta.8 (2026-12-09)
+Easier install: check first, the TV found by name, the phone paired with a QR code, Mac and Linux guides, addresses that change.
+
 - Asked by the maintainer: make installing easy for people who do not know what they are doing, keep privacy and security at the maximum, and cover Windows, macOS and Linux with the iPhone.
 - **The setup finds the TV.** Step 3 of `setup.py` runs `precheck.py --tvs` (it only looks) and offers the devices with network debugging on by name and model, for example "1. Living room (...), address ending ...50": Enter picks it. Only home-network addresses are offered; typing the address still works, and a setup run by a script (no terminal) asks nothing new.
 - **The phone is paired with a QR code.** `python setup.py --pair` draws a QR code in the terminal (black on white whatever the terminal colours; Windows 10 and later included). It holds a new random code (128 bits) that works once, for 10 minutes, as a plain page request from the home network: it leads to the owner page, which pairs the phone as before. The computer keeps only the code's SHA-256 and its end time in `pair.txt` (mode 600), and the remote empties that file as soon as the code is used or expired, so a photo of the screen taken later opens nothing. A wrong code does not use it up and counts towards the lockout like any wrong secret; a POST or a longer address cannot take it. Each use is listed in the owner panel. At the end of the first setup it offers to start the remote and show the code in the same window. The remote also says, at start, when no phone is paired yet. The QR code is written for this project from the QR standard (byte mode, level M, versions 1 to 10), standard library only.
@@ -20,6 +22,7 @@
 - It only looks: it changes nothing, opens no file, starts no program and downloads nothing; its multicast questions have TTL 1 and never pass the home router. Addresses are printed by their last number only, so the output can be shared when asking for help.
 - The release now also publishes `precheck.py` on its own, with its SHA-256 in the release notes. README: Step 3 starts with the check, "Will it work for me?" and "Read the code" name it. It is also in the download.
 - Checks: tests for the answer readers (a Cast answer with compressed names; cut answers, an empty one and a pointer loop are refused; Samsung, LG and Roku told apart only by the SERVER line) and for the verdict in five cases (ready; debugging off; only a TV without adb; no TV; a VPN), and that the script imports nothing that downloads, writes or starts programs. The port scan and the multicast question were run against a fake TV on the loopback address. Not yet run on a real home network.
+- Pre-release, like the other betas: not yet used by the maintainer in daily life.
 
 ## 1.4.0-beta.7 (2026-12-09)
 - New keyboard, asked by the maintainer: "anonymous, and easy to move around while typing". The keyboard key, next to Menu, opens a field at the top of the screen; type on the phone and the search field on the TV follows (0.4 s after you stop, only what changed is sent: letters erased, then letters typed, in order). The panel has the arrows, OK and Back to move around the results without closing the phone's keyboard, plus **Search** (Enter), **Clear** and **Done**.
