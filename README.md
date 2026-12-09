@@ -284,14 +284,47 @@ On a phone the pictures stack one under the other; on a wide screen they sit sid
 
 ## The quick way (Windows)
 
-For a Windows computer that stays on at home: no Raspberry Pi needed. About 10 minutes, everything free.
+For a Windows computer that stays on at home: no Raspberry Pi needed. **You need:** a Windows 10 or 11 computer, an Android TV or Google TV, a phone, all three on the **same Wi-Fi** (not a guest network). About 10 minutes, everything free. Do the steps in order and do only what each one says.
 
-1. **On the TV**: switch on debugging, as in [Step 1](#step-1-switch-on-debugging-on-the-tv) below (press **Build** 7 times, then in **Developer options** switch on **USB debugging** and **Network debugging**).
-2. **On the computer**: open github.com/sga95/tv-remote/releases/latest, download `tv-remote-<version>.zip`, right click it and choose **Extract All**.
-3. In the extracted folder **double-click `install.cmd`**. If Windows says "Windows protected your PC", choose **More info**, then **Run anyway**: the file is plain text and you can read it first (right click, **Edit**). The first time it installs what is missing (Python, Android platform-tools, Git for Windows) with winget, the installer that comes with Windows; Windows asks for permission: answer **Yes**. Then it asks you to **double-click it again**. The second time it looks for the TV: on the TV choose **Always allow from this computer** and **OK**. It sets everything up, makes the remote start by itself every time you sign in to Windows, and shows a **QR code**. If Windows asks whether Python may use the network, tick **Private networks** and choose **Allow**.
-4. **On the phone**, on the same Wi-Fi: point the camera at the QR code and open the link. The browser warns that the connection is not private: that is expected, because your own computer made the certificate ([Step 7](#step-7-pair-the-phone-with-its-camera) says why); continue. Add the page to the home screen. An app instead of the page: [the phone app](#optional-the-phone-app).
+**A. On the TV (once).**
 
-Keep the computer on while you use the remote. Another phone, or the QR code was too late: double-click `install.cmd` again (it keeps everything and shows a new code). Remove the start at sign-in: "Running on Windows" below. Checking that the download is the real one: [Step 3](#step-3-check-that-it-will-work-here-then-download-the-remote-and-check-it-is-the-real-one). Something does not work: [When something does not work](#when-something-does-not-work). On a Mac, on Linux or on a Raspberry Pi, or to do each step yourself: the step by step guide below.
+1. Open **Settings**, then **About** (on some TVs: **System**, then **About**; or **Device Preferences**, then **About**).
+2. Go down to **Build** (or "Android TV OS build", or "Build number"). Press **OK** on it **7 times**, until the TV says you are now a developer.
+3. Press **Back** once. Open **Developer options**.
+4. Switch **USB debugging** to **ON**. If you also see **Network debugging** (or "ADB debugging", "Wireless debugging"), switch it **ON** too.
+5. Leave the TV **switched on**.
+
+**B. On the computer.**
+
+1. Open **[the latest release](https://github.com/sga95/tv-remote/releases/latest)**. Under **Assets** click **tv-remote-&lt;version&gt;.zip** (for example `tv-remote-2.0.0.zip`). The file goes to your **Downloads** folder.
+2. Open **Downloads**. Right click the zip, choose **Extract All...**, then **Extract**.
+3. A folder opens. Open the folder **tv-remote-&lt;version&gt;** inside it, until you see the file **install.cmd**.
+4. **Double-click install.cmd.**
+   - A blue box says "Windows protected your PC": click **More info**, then **Run anyway**. (The file is plain text: to read it first, right click it, **Edit**.)
+   - The first time it installs three free programs (Python, Android platform-tools, Git for Windows) with winget, the installer that comes with Windows. Each time Windows asks "Do you want to allow this app to make changes to your device?": click **Yes**.
+   - If the black window says "Close this window and double-click install.cmd again": close it and **double-click install.cmd again**. If it does not say that, it simply goes on.
+5. The window now sets everything up:
+   - "Is this your TV?": press **Enter**.
+   - **Look at the TV**: a box says "Allow debugging?". Tick **Always allow from this computer**, then choose **OK**.
+   - If Windows asks whether Python may use the network: tick **Private networks**, click **Allow**.
+6. At the end the black window shows a **big square (QR code)**. Leave it open.
+
+**C. On the phone.**
+
+1. Open the **camera**, point it at the square, tap the link that appears.
+2. The browser warns that the connection is not private. That is expected: your own computer made the certificate ([Step 7](#step-7-pair-the-phone-with-its-camera) says why).
+   - iPhone (Safari): tap **Show Details**, then **visit this website**, then **Visit Website**.
+   - Android (Chrome): tap **Advanced**, then **Proceed**.
+3. The remote opens. Put it on the home screen:
+   - iPhone (Safari): tap **Share** (the square with the arrow), then **Add to Home Screen**, then **Add**.
+   - Android (Chrome): tap **⋮**, then **Add to Home screen**, then **Add**.
+
+**Done.** The remote starts by itself every time you sign in to Windows: keep the computer on while you use it. An app instead of the page: [the iPhone app](#iphone-ios-15-or-later).
+
+- A second phone, or the square was too late (it works **once**, for **10 minutes**): double-click **install.cmd** again, it keeps everything and shows a new square.
+- Remove the start at sign-in: "Running on Windows" below. Check that the download is the real one: [Step 3](#step-3-check-that-it-will-work-here-then-download-the-remote-and-check-it-is-the-real-one).
+- Something does not work: the black window says what to do; more in [When something does not work](#when-something-does-not-work).
+- On a Mac, on Linux or on a Raspberry Pi, or to do each step yourself: the step by step guide below.
 
 ## Get it running, step by step
 
@@ -636,12 +669,15 @@ What the app does and does not do:
 
 **The simple way: iloader, from a computer.** Apple allows an app outside the App Store only when it is signed with an Apple account; with a free Apple ID that signature lasts 7 days. [iloader](https://github.com/nab138/iloader) (open source, not affiliated) signs and installs the app from a Windows computer or a Mac, by cable. This is how the maintainer installs it.
 
-1. On the computer install iloader from its release page. On Windows it also needs iTunes from Apple's website (not the Microsoft Store version).
-2. From github.com/sga95/tv-remote/releases/latest download `TVRemote-<version>-unsigned.ipa` (attached to the release from 2.0.0) and check its SHA-256 (written in the release notes) like the zip in Step 3.
-3. Connect the iPhone by cable and unlock it. In iloader sign in with an Apple ID (a separate free one is fine: it is used only to sign), choose **Import IPA**, pick the file and install it.
-4. The first time, on the iPhone: Settings, General, **VPN & Device Management**, trust your Apple ID; then Settings, Privacy & Security, **Developer Mode** on (the phone restarts).
-5. Open the owner page in the phone's browser (the QR code of the setup opens it) and tap **Open in the app**, then **Pair**. In Brave a message "cannot open the page" may appear even when the app opens: press OK.
-6. **Every 7 days** the app stops opening until it is signed again: connect the phone and install the same file again with iloader. The pairing is kept.
+1. On the computer install **iTunes from Apple's website**, not from the Microsoft Store: [apple.com/itunes](https://www.apple.com/itunes/). (On a Mac skip this step.)
+2. Install **iloader**: from [its release page](https://github.com/nab138/iloader/releases/latest) download the installer for your computer and run it.
+3. Open **[the latest release](https://github.com/sga95/tv-remote/releases/latest)**. Under **Assets** click **TVRemote-&lt;version&gt;-unsigned.ipa** (attached to the release from 2.0.0). To check it is the real one: its SHA-256 is in the release notes, check it like the zip in Step 3.
+4. Connect the iPhone to the computer with its cable. Unlock the iPhone. If it asks "Trust This Computer?": tap **Trust** and type your code.
+5. Open **iloader**. Sign in with an Apple ID (a second, free one is fine: it is used only to sign the app). Choose **Import IPA**, pick the `.ipa` file from **Downloads**, and wait until it says the app is installed.
+6. On the iPhone, the first time only: **Settings**, **General**, **VPN & Device Management**, tap your Apple ID, tap **Trust**.
+7. On the iPhone, the first time only: **Settings**, **Privacy & Security**, **Developer Mode**, switch it **ON**, tap **Restart**. After the restart tap **Turn On** and type your code.
+8. On the computer double-click **install.cmd** again (or run `setup.py --pair`): a new square appears. On the iPhone scan it with the camera, then tap **Open in the app**, then **Open**, then **Pair**. In Brave a message "cannot open the page" may appear even when the app opens: tap **OK**.
+9. **Every 7 days** the app stops opening until it is signed again: connect the iPhone and do step 5 again with the same file. The pairing is kept.
 
 **With SideStore, on the phone itself.** Apple allows an app outside the App Store only when it is signed with an Apple account. [SideStore](https://sidestore.io) (AGPL-3.0, community project, not affiliated) does that on the phone with a free Apple account. **This needs an Apple ID**: the remote's "no account" promise holds for the remote and inside the app, not for Apple's signing. With a free account the app must be refreshed in SideStore every 7 days, at most 3 such apps can be active (SideStore itself counts as one), and Apple allows 10 new app identifiers per 7 days.
 
