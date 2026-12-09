@@ -990,7 +990,15 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 #how figure{margin:12px 0 0}
 #how svg{display:block;width:100%;max-width:300px;height:auto;margin:0 auto}
 #how figcaption,#how p{margin:6px 2px 0;font-size:12px;line-height:1.4;color:var(--mu);text-align:center}
-#cvt .bad{color:#ff8a80}#cvt .mid{color:#e6c07b}#cvt .good{color:#8fb59a}
+/* Known flaws panel: a count per mark, one line per way with an arrow that opens its reason and CVE numbers. */
+#cvt p{margin:0 0 6px}#cvt .head{color:var(--tx);margin-top:10px}#cvt .note{margin-top:8px;font-size:11px}
+#cvt .bad{color:#ff8a80}#cvt .mid{color:#e6c07b}#cvt .good{color:#8fb59a}#cvt .unk{color:var(--tx)}
+#cvt .tally{display:flex;flex-wrap:wrap;gap:6px}#cvt .tally span{padding:2px 8px;border-radius:999px;border:1px solid currentColor}
+#cvt summary{list-style:none;display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--bd);cursor:pointer}
+#cvt summary::-webkit-details-marker{display:none}
+#cvt summary::before{content:'\\25B8';color:var(--mu);width:10px}#cvt details[open]>summary::before{content:'\\25BE'}
+#cvt .mark{min-width:58px;font-weight:600}#cvt .way{flex:1;color:var(--tx)}#cvt .n{font-weight:700;font-size:14px;min-width:28px;text-align:right}
+#cvt .why,#cvt .ids{padding:0 0 8px 18px}#cvt .ids{color:var(--tx)}
 #pvt,#opt,#sct,#cvt{margin:0;padding:12px;border-radius:16px;background:#0f0f15;border:1px solid var(--bd);font:12px/1.5 ui-monospace,monospace;color:var(--mu);white-space:pre-wrap}
 
 /* Warning when adb cannot use the TV (#lnk): fixed over the page, so the layout does not move */
@@ -1363,44 +1371,61 @@ const gained = (now, was) => was == null || now == was ? '' : ' (' + (now > was 
 const monthsSince = date => { const then = new Date(date), now = new Date(); return (now.getFullYear() - then.getFullYear()) * 12 + now.getMonth() - then.getMonth(); };
 const aged = date => date ? date + ' (' + monthsSince(date) + ' months old)' : 'the TV does not say';
 // Known flaws panel. The server sorts the flaws by the way they reach the TV and says whether that way is closed now
-// (shield() in the server); the page only writes it out, the worst first, so what is still open is read first.
+// (shield() in the server). The page shows a count per mark, then one line per way with its number, the open ones
+// first; an arrow opens the reason and the CVE numbers. Built from elements and text only: nothing the TV or the
+// server says is ever read as markup.
 const WAYS = {nfc: 'NFC', bluetooth: 'Bluetooth', adb: 'Network debugging', wifi: 'Wi-Fi', content: 'Content that apps open',
-              unknown: 'Way not determined', app: 'An app on the TV (privilege, data or crash flaws)'};
-const MARK = {open: 'OPEN    ', unknown: '?       ', reduced: 'REDUCED ', closed: 'CLOSED  '};
-// Each line in the colour of its state, so what is still open stands out. Built from text nodes only: nothing the
-// TV or the server says is ever read as markup.
-const paint = (el, text) => {
-  el.textContent = '';
-  text.split('\\n').forEach(line => {
-    const span = document.createElement('span');
-    span.textContent = line + '\\n';
-    span.className = /^(OPEN|WARNING)/.test(line) ? 'bad' : /^REDUCED/.test(line) ? 'mid' : /^CLOSED/.test(line) ? 'good' : '';
-    el.append(span);
-  });
+              unknown: 'Way not determined', app: 'An app on the TV'};
+const MARKS = {open: ['OPEN', 'bad'], unknown: ['?', 'unk'], reduced: ['REDUCED', 'mid'], closed: ['CLOSED', 'good']};
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const fold = (title, cls, n, key, open) => {   // one line with an arrow; its details are added by the caller
+  const d = el('details'), s = el('summary');
+  d.dataset.key = key; d.open = open.includes(key);
+  if (cls[0]) s.append(el('span', 'mark ' + cls[1], cls[0]));
+  s.append(el('span', 'way', title), el('span', 'n ' + cls[1], n));
+  d.append(s);
+  return d;
 };
-const flawLines = j => {
+const showFlaws = (box, j) => {
+  const open = [...box.querySelectorAll('details[open]')].map(d => d.dataset.key);   // keep what was opened
+  box.textContent = '';
+  if (!j.patch) box.append(el('p', '', 'Security patch: the TV does not say'));
+  else {
+    const months = monthsSince(j.patch);
+    box.append(el('p', '', 'Android ' + j.android + ', security patch ' + j.patch + ' (' + months + ' months old)'));
+    if (months > 6) box.append(el('p', 'bad', 'WARNING: no security update for ' + months + ' months. Check for a system update in the TV menu;'
+      + ' if none comes any more, see "When updates stop" in the README.'));
+  }
   const m = j.missing || {}, rows = j.shield || [];
-  if (!('critical' in m)) return '';
-  const n = state => rows.filter(r => r.state == state && r.cves).reduce((sum, r) => sum + r.cves.length, 0);
-  return '\\n\\nKnown Android fixes this TV does not have (bulletins ' + m.first + ' to ' + m.last + '): ' + m.critical + ' critical, ' + m.high + ' high.'
-    + (m.remote.length ? '\\nUsable from a distance (RCE): ' + m.remote.length + '. Closed now: ' + n('closed') + ', open: ' + n('open')
-      + (n('unknown') ? ', not determined: ' + n('unknown') : '') + '.' : '')
-    + Object.keys(MARK).map(state => rows.filter(r => r.state == state).map(r => '\\n' + MARK[state] + WAYS[r.way] + ' ('
-      + (r.cves ? r.cves.length : r.count) + '): ' + r.why + (r.cves ? '\\n        ' + r.cves.join(', ') : '')).join('')).join('')
-    + '\\nList made on ' + m.made + ' from the Android Security Bulletins. Newer flaws are not in it, and not every one affects a TV.';
-};
-const patchLine = j => {
+  if ('critical' in m) {
+    box.append(el('p', '', 'Known Android fixes this TV does not have: ' + m.critical + ' critical, ' + m.high + ' high.'));
+    if (m.remote.length) {
+      box.append(el('p', 'head', 'Usable from a distance (RCE): ' + m.remote.length));
+      const tally = el('p', 'tally');   // how many flaws from a distance each mark covers
+      ['open', 'unknown', 'closed'].forEach(state => {
+        const n = rows.filter(r => r.state == state && r.cves).reduce((sum, r) => sum + r.cves.length, 0);
+        if (n) tally.append(el('span', MARKS[state][1], MARKS[state][0] + ' ' + n));
+      });
+      box.append(tally);
+    }
+    // The ways from a distance first (open, not determined, closed), then the flaws that need an app on the TV.
+    const order = ['open', 'unknown', 'closed', 'reduced'];
+    order.forEach(state => rows.filter(r => r.state == state).forEach(r => {
+      if (r.way == 'app') box.append(el('p', 'head', 'Needing an app already on the TV (privilege, data, crash): ' + r.count));
+      const d = fold(WAYS[r.way], MARKS[state], String(r.cves ? r.cves.length : r.count), r.way, open);
+      d.append(el('p', 'why', r.why.charAt(0).toUpperCase() + r.why.slice(1) + '.'));
+      if (r.cves) d.append(el('p', 'ids', r.cves.join('\\n')));
+      box.append(d);
+    }));
+    box.append(el('p', 'note', 'Bulletins ' + m.first + ' to ' + m.last + ', list made on ' + m.made
+      + '. Newer flaws are not in it, and not every one affects a TV.'));
+  }
   // The parts the app store keeps updating after the TV maker has stopped. They do not replace system patches,
   // but while they are fresh a good share of the usual ways in (web content, Google's own services) stays patched.
-  const layers = '\\n\\nStill updated through the store:'
-    + '\\n  WebView (web engine inside apps): ' + (j.webview || 'the TV does not say')
-    + '\\n  Google Play services: ' + aged(j.play_services)
-    + '\\n  Google Play system update: ' + aged(j.play_system);
-  if (!j.patch) return 'Security patch: the TV does not say' + flawLines(j) + layers;
-  const months = monthsSince(j.patch);
-  return 'Android ' + j.android + ', security patch ' + j.patch + ' (' + months + ' months old)'
-    + (months > 6 ? '\\nWARNING: no security update for ' + months + ' months. Check for a system update in the TV menu;'
-      + ' if none comes any more, see "When updates stop" in the README.' : '') + flawLines(j) + layers;
+  const store = fold('Still updated through the store', ['', ''], '3', 'store', open);
+  store.append(el('p', 'why', 'WebView (web engine inside apps): ' + (j.webview || 'the TV does not say')
+    + '\\nGoogle Play services: ' + aged(j.play_services) + '\\nGoogle Play system update: ' + aged(j.play_system)));
+  box.append(store);
 };
 const showHealth = j => {
   const text = document.getElementById('opt');
@@ -1408,7 +1433,7 @@ const showHealth = j => {
   tuneBtn.textContent = 'Optimize now'; tuneBtn.disabled = !('ram_free' in j);
   const flaws = document.getElementById('cvt');
   if (!('ram_free' in j)) { noAnswer(text, readHealth); noAnswer(flaws, readHealth); return; }
-  paint(flaws, patchLine(j));
+  showFlaws(flaws, j);
   const was = before || {};
   text.textContent = note + 'Memory free: ' + j.ram_free + ' of ' + j.ram_total + ' MB' + gained(j.ram_free, was.ram_free)
     + '\\nStorage free: ' + j.disk_free + ' of ' + j.disk_total + ' MB' + gained(j.disk_free, was.disk_free)
@@ -1700,7 +1725,7 @@ def page(tok, admin=False, app=""):
         '<button id=ext disabled onpointerdown="secure(\'unused\')">Unused services</button>'
         '<button id=kex disabled onpointerdown="secure(\'keys\')">Key expiry</button>'
         '<button id=btb disabled onpointerdown="secure(\'bt\')">Bluetooth</button></section>'
-        '<h2>Known flaws</h2><p id=cvt>Asking the TV...</p>'
+        '<h2>Known flaws</h2><div id=cvt>Asking the TV...</div>'
         '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
         '<button id=tunebtn disabled onclick="tune(this)">Optimize now</button>'
         '<button id=rst onclick="restart(this)">Clean restart</button>'
