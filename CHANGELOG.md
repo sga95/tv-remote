@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-09 (2.0.0-beta tried on the Pi and the iPhone)
+- README only, no code. Reported by the maintainer: the Raspberry Pi runs 2.0.0-beta (updated with the update script). iPhone app 1.0.0, installed with iloader over 0.1.4: the name "SGA SecRemote" shows whole under the icon (not shortened), the pairing was kept, and the Known flaws panel shows NFC as NOT PRESENT. Not reported yet: the keys from the app.
+
 ## 2.0.0-beta (2026-12-09)
 New name: SGA SecRemote. The version jumps to 2.0.0 with the name, and the phone apps to 1.0.0 (asked by the maintainer); it stays a pre-release.
 
