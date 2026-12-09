@@ -131,6 +131,13 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
             panel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -32),
         ])
         openRemote()
+        if !UIAccessibility.isReduceMotionEnabled {   // the remote loads behind the opening animation, see Intro.swift
+            let intro = IntroView(background: pageColor)
+            intro.frame = view.bounds
+            intro.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(intro)
+            intro.play()
+        }
     }
 
     // MARK: the web view

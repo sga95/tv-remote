@@ -29,7 +29,7 @@ xcrun --sdk iphoneos swiftc \
   -target "arm64-apple-ios$MIN" -sdk "$SDK" \
   -swift-version 5 -parse-as-library -O -wmo \
   -module-name "$NAME" \
-  "$SRC/Logic.swift" "$SRC/App.swift" \
+  "$SRC/Logic.swift" "$SRC/App.swift" "$SRC/Intro.swift" \
   -o "$APP/$NAME" 2>&1 | tee "$OUT/swiftc.log"
 # A delegate method whose shape is slightly off still compiles, with a warning, and is then never called.
 # For this app that would switch off the certificate check, so every warning stops the build.

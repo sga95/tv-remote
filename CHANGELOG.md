@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-09 (phone apps: new icon, opening animation on iPhone)
+- Asked by the maintainer: an icon of a TV that does not watch, and on the iPhone an opening animation where the TV closes its eye. Android icon too.
+- iPhone: `ios/mkicon.py` draws the purple neon icon; new `ios/Intro.swift` plays the animation once when the app opens (the eye closes at 0.45 s, the picture fades out at 1.25 s), a tap skips it, and it is not shown when the phone is set to reduce motion. `build.sh` compiles the new file.
+- Android: the adaptive icon is redrawn as vector files (foreground, background with a soft glow, and a single-colour version for themed icons).
+- The apps keep their identity (same bundle and package id), so an installed app is updated in place: the pairing should stay. To be tried with the next iPhone test build (0.1.4) installed over 0.1.3.
+- Checks: the icon and the animation were drawn and looked at frame by frame on this computer. The Swift and Android code is compiled for the first time by the workflows of this pull request. Not yet seen on a phone.
+
 ## 1.4.0-beta.9 (2026-12-09)
 Known flaws panel: what this remote closes, and what it does not.
 
