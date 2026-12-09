@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-09 (Known flaws: solved by this app, reduced by this app)
+- Asked by the maintainer: in the Known flaws panel, write "solved by this app" in green and "reduced by this app" in yellow.
+- Bluetooth is marked **SOLVED BY THIS APP** (green) when it is off and the Bluetooth switch of the Security panel turned it off (the kept choice in `choices.txt`); off for another reason it stays **CLOSED** (green), on it is OPEN. The flaws that need an app on the TV are **REDUCED BY THIS APP** (yellow). NFC closed because the TV has no reader stays CLOSED: the credit goes to the TV, not to this app. Open and undetermined ways are never credited to the app.
+- Each line now shows the way, its mark on a second line, and the number; the counts at the top use the same labels.
+- Checks: tests for who closed each way (switch used, Bluetooth off on the TV, switch used but Bluetooth on again, NFC, open ways). In Chromium on a phone-sized screen with the tested TV's numbers: SOLVED BY THIS APP 2, CLOSED 3, OPEN 7, ? 3, REDUCED BY THIS APP 316. Not yet seen on a real phone.
+
 ## 2026-12-09 (phone apps: new icon, opening animation on iPhone)
 - Asked by the maintainer: an icon of a TV that does not watch, and on the iPhone an opening animation where the TV closes its eye. Android icon too.
 - iPhone: `ios/mkicon.py` draws the purple neon icon; new `ios/Intro.swift` plays the animation once when the app opens (the eye closes at 0.45 s, the picture fades out at 1.25 s), a tap skips it, and it is not shown when the phone is set to reduce motion. `build.sh` compiles the new file.
