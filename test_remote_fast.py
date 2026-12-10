@@ -197,19 +197,31 @@ ns["adb"] = lambda *a, **k: "\n#next#\n".join((
     "package:com.example.cast uid:10050\npackage:com.netflix.ninja uid:10070\n",
     "UID NAME\n 2000 adbd\n19998 some@1.0-daemon\n10050 com.example.cast\n", "", "null", "0", "    versionName=2.0\n", "null\nnull\n", ""))
 assert ns["security"]() == {"accessibility": [], "listeners": ["com.example.launcher"], "location_on": False, "hotword_on": False,
-                            "installers": [], "usage": [], "ads_limited": False, "cast": "on", "unused": "none", "keys": "week", "bt": "off", "home_version": "2.0",
+                            "installers": [], "usage": [], "ads_limited": False, "cast": "on", "unused": "none", "keys": "week", "bt": "off", "home_version": "2.0", "home_off": "",
                             "vpn": [], "vpn_always": "", "vpn_lockdown": False, "trusted": [],
                             "ports": [[5555, "network debugging (adb, what this remote uses)", "adbd"], [8008, "Cast", "com.example.cast"],
                                       [40000, "unknown", "some@1.0-daemon"], [41000, "unknown", "the system"]]}, "security report is parsed from the TV's answer"
 ns["adb"] = lambda *a, **k: "garbage"
 # Unused services: "on" while one of the TV's unused services is enabled, "off" when all the ones it has are disabled.
-def sec_answer(installed, disabled, expiry="null", listeners="null", vpn_set="null\nnull", vpn_now=""):
-    return "\n#next#\n".join(["null", listeners, "0", "0", "", "", "null", "0\n0", "", installed, "UID NAME\n", disabled, expiry, "1", "",
+def sec_answer(installed, disabled, expiry="null", listeners="null", vpn_set="null\nnull", vpn_now="", home=""):
+    return "\n#next#\n".join(["null", listeners, "0", "0", "", "", "null", "0\n0", "", installed, "UID NAME\n", disabled, expiry, "1", home,
                               vpn_set, vpn_now])
 ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:fusion.android.tv.demo uid:10002\n",
                                        "package:com.android.adservices.api\n")
 assert ns["security"]()["unused"] == "on", "one unused service still enabled"
 assert ns["security"]()["home_version"] == "", "no Free My TV on the TV: no version, no line"
+# Free My TV turned off on the TV (Google Play Protect can do that to an app it rates as harmful): CHECK, never ok.
+fmt, fmt_user = "package:io.freemytv uid:10140\n", "    versionName=2.0.0\n"
+ns["adb"] = lambda *a, **k: sec_answer(fmt, "", home=fmt_user)
+assert (ns["security"]()["home_version"], ns["security"]()["home_off"]) == ("2.0.0", ""), "installed and on: the ok line"
+ns["adb"] = lambda *a, **k: sec_answer(fmt, "package:io.freemytv\n", home=fmt_user)
+assert ns["security"]()["home_off"] == "disabled", "in the list of disabled apps"
+ns["adb"] = lambda *a, **k: sec_answer(fmt, "", home=fmt_user + "    User 0: ceDataInode=1 installed=true hidden=false suspended=true distractionFlags=0 stopped=false enabled=0\n")
+assert ns["security"]()["home_off"] == "suspended", "Android reports it suspended"
+ns["adb"] = lambda *a, **k: sec_answer("", "package:io.freemytv\n")
+assert (ns["security"]()["home_version"], ns["security"]()["home_off"]) == ("", ""), "not installed: no line at all"
+assert "grep -e versionName= -e ' suspended=true'" in ns["SEC_ASK"], "one dumpsys for the version and the suspended state"
+assert all("TURNED OFF on the TV (' + j.home_off" in ns["page"]("x", o) for o in (True, False)), "the CHECK line on both pages"
 ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:fusion.android.tv.demo uid:10002\n",
                                        "package:com.android.adservices.api\npackage:fusion.android.tv.demo\n")
 assert ns["security"]()["unused"] == "off", "all unused services the TV has are disabled"

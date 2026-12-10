@@ -257,7 +257,8 @@ def keep_choices(why):
 # The read-only question, in seventeen parts separated by "#next#": accessibility services, apps that read notifications,
 # location, voice hotword, apps allowed to install apps, apps allowed to read usage, the advertising request,
 # the Cast receiver (installed? disabled?), the network ports the TV listens on with the user id that owns each,
-# two lists that turn a user id into a name: the installed apps and the running programs, the disabled apps, the key expiry, Bluetooth, the version of the home screen app (Free My TV) if it is installed,
+# two lists that turn a user id into a name: the installed apps and the running programs, the disabled apps, the key expiry, Bluetooth, the version of the home screen app (Free My TV) if it is installed
+# (with "suspended=true" when Android reports it suspended),
 # and the VPN: the app set as "always-on VPN" and whether it blocks traffic outside the VPN, then the user id that owns
 # each VPN connected now (Android's own description of its networks, where a VPN reads "Transports: WIFI|VPN" or
 # "Transports: VPN"; "OwnerUid" is there from Android 11). A VPN app sees all the TV's traffic.
@@ -268,7 +269,7 @@ SEC_ASK = "; echo '#next#'; ".join((
     "settings get secure limit_ad_tracking",
     "pm list packages | grep -c " + CAST + "; pm list packages -d | grep -c " + CAST,
     "ss -ltne | grep LISTEN", "pm list packages -U", "ps -A -o UID,NAME", "pm list packages -d", "settings get global " + KEY_EXPIRY,
-    "settings get global bluetooth_on", "dumpsys package " + LAUNCHER + " | grep -m1 versionName",
+    "settings get global bluetooth_on", "dumpsys package " + LAUNCHER + " | grep -e versionName= -e ' suspended=true'",
     "settings get secure always_on_vpn_app; settings get secure always_on_vpn_lockdown",
     "dumpsys connectivity | grep -o 'Transports: [A-Z|]*VPN[^]]*OwnerUid: [0-9]*'"))
 # Trusted apps. The owner can mark an app the check shows (the VPN app they chose, a home screen that reads notifications
@@ -696,6 +697,11 @@ def security():
     # A line without "uid:" belongs to the system itself (user id 0).
     have = [pkg for pkg in UNUSED if "package:" + pkg + " " in apps + " "]
     unused = "none" if not have else "off" if all("package:" + pkg in off.split() for pkg in have) else "on"
+    # Free My TV: its version, and whether the TV has turned it off. The version can be read from an app that is off, so
+    # the line said ok even then. Google Play Protect can turn off an app it rates as harmful (Free My TV issue #611):
+    # how it does is not documented, so both ways are read, disabled (the list of disabled apps) and suspended.
+    version = next((ln.partition("=")[2].strip() for ln in home.splitlines() if "versionName=" in ln), "")
+    home_off = "" if not version else "disabled" if "package:" + LAUNCHER in off.split() else "suspended" if "suspended=true" in home else ""
     # The VPN: the always-on app, and the apps behind each user id that owns a VPN connected now.
     always, lockdown = (vpn_set.split() + ["null", "null"])[:2]
     always = always if PKG.fullmatch(always) else ""
@@ -715,7 +721,8 @@ def security():
             "cast": "none" if not installed else "off" if disabled else "on", "unused": unused,
             "keys": "never" if expiry.strip() == "0" else "week",
             "bt": "on" if bt.strip() == "1" else "off" if bt.strip() == "0" else "none",
-            "home_version": home.strip().partition("=")[2].strip(),  # "" when Free My TV is not installed
+            "home_version": version,  # "" when Free My TV is not installed
+            "home_off": home_off,
             "vpn": vpn, "vpn_always": always, "vpn_lockdown": lockdown == "1", "trusted": sorted(trusted()),
             "ports": [[port, PORTS.get(port, "unknown"), doors[port]] for port in sorted(doors)]}
 
@@ -1404,7 +1411,9 @@ const showSecurity = j => {
     + (j.vpn_always ? ', always on' + (j.vpn_lockdown ? ', no traffic outside it' : '') : '')
     + '\\n' + (j.location_on ? 'CHECK Location: on' : 'ok    Location: off')
     + '\\n' + (j.hotword_on ? 'CHECK Voice hotword: listening' : 'ok    Voice hotword: off')
-    + (j.home_version ? '\\nok    Free My TV (home screen app): version ' + j.home_version : '')
+    + (j.home_version ? (j.home_off ? '\\nCHECK Free My TV (home screen app): version ' + j.home_version + ', TURNED OFF on the TV (' + j.home_off
+      + '; Google Play Protect can do this, and the TV may then have no home screen): look in Settings, Apps, Free My TV on the TV'
+      : '\\nok    Free My TV (home screen app): version ' + j.home_version) : '')
     + '\\nOpen doors on the home network:'
     + (j.ports.length ? j.ports.map(p => '\\n  ' + p[0] + '  ' + p[1] + ', held open by ' + p[2]).join('') : ' none');
   const cast = document.getElementById('cast'), ads = document.getElementById('adl');
