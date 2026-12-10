@@ -10,7 +10,7 @@ Three versions of the same work. Pick one:
 | [Guided](pi-guided.md) | seeing what happens | Seven blocks. After each one: what just happened, which logs to look at and what they must show. |
 | [Step by step](pi-step-by-step.md) | understanding the code | One command at a time, each with the part of `remote_fast.py` or `setup.py` that does the work and a command to read it. |
 
-Optional, separate: [Telegram alerts](pi-telegram-alerts.md). The Pi messages you when the remote stops answering, when it loses the network, when it comes back and when it has just started.
+Optional, separate: [Telegram alerts](pi-telegram-alerts.md). The Pi messages you when the remote stops answering, when it loses the network, when it comes back and when it has just started; it answers commands (`/status`, `/pi` for temperature, CPU, memory and disk, `/update`, `/reboot`, `/shutdown`) within seconds.
 
 All three cover the same ground: install on the Pi, start at boot as a service, check the port, save on a diskless system, fixed address, and what to do after a router or Pi restart. Tested setup: Raspberry Pi 5, Alpine Linux 3.24, OpenRC. A systemd variant is given and marked "not tested".
 

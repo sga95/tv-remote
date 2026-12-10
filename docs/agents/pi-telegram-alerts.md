@@ -1,14 +1,14 @@
 # Raspberry Pi: Telegram alerts
 
-Optional. The Pi sends you a Telegram message when the remote stops answering, when the Pi loses the network, when its address no longer matches the certificate (the phone cannot connect), when it comes back, and when the Pi has just started (a restart you did not ask for usually means a power cut). You can also write `/status` to the bot and get a status card back within seconds. It also forwards the remote's own security records (wrong secrets and lockouts, a phone or app paired, an outbound connection, a setting the TV changed by itself) within two minutes; this needs a remote newer than 2.1.2, which writes them to `alerts.txt` (when and what, never who). Once a day (09:07) it reminds you before the iPhone app (free Apple ID, 7 days) or the remote's certificate expires, and tells you about a new release of the remote or of Free My TV. Read the prompt and the rules in [README.md](README.md) first; the output lines are the same as in [All in one](pi-all-in-one.md) (`OK`, `CHANGED`, `PROBLEM`, `STOP`, `RESULT`).
+Optional. The Pi sends you a Telegram message when the remote stops answering, when the Pi loses the network, when its address no longer matches the certificate (the phone cannot connect), when it comes back, and when the Pi has just started (a restart you did not ask for usually means a power cut). You can also write commands to the bot and get an answer within seconds: `/status` (the remote), `/pi` (temperature, CPU, memory, disk, power, fan, Wi-Fi), `/update` (this Step 2 again, from GitHub), `/reboot` and `/shutdown` (clean, with a confirmation code). All messages are in English. It also forwards the remote's own security records (wrong secrets and lockouts, a phone or app paired, an outbound connection, a setting the TV changed by itself) within two minutes; this needs a remote newer than 2.1.2, which writes them to `alerts.txt` (when and what, never who). Once a day (09:07) it reminds you before the iPhone app (free Apple ID, 7 days) or the remote's certificate expires, and tells you about a new release of the remote or of Free My TV. Read the prompt and the rules in [README.md](README.md) first; the output lines are the same as in [All in one](pi-all-in-one.md) (`OK`, `CHANGED`, `PROBLEM`, `STOP`, `RESULT`).
 
 What you need: a Telegram bot made with @BotFather (its token) and your chat id (write to the bot once, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and read `"chat":{"id":...}`).
 
-What it does not do: it never restarts the remote (the service's `supervise-daemon` already does), never reads or sends a secret or a page link, never touches the firewall or the network settings. It reads `cert.pem` (the public certificate, for its address and end date), `version.txt`, and the TV address in `tv.txt` only to ping the TV. The only data it sends to Telegram: the Pi's host name, yes/no for each check, the version, dates, uptime, temperature and free memory. No address leaves the Pi.
+What it does not do: it never restarts the remote by itself (the service's `supervise-daemon` already does; only `/reboot` and `/shutdown`, confirmed with a code, stop it, with the whole Pi), never reads or sends a secret or a page link, never touches the firewall or the network settings. It reads `cert.pem` (the public certificate, for its address and end date), `version.txt`, and the TV address in `tv.txt` only to ping the TV. The only data it sends to Telegram: the Pi's host name, yes/no for each check, the version, dates, uptime, temperature, CPU, memory, disk, power, fan and Wi-Fi figures. No address leaves the Pi.
 
-Commands: the Pi asks Telegram for new messages (long polling, outbound only); nothing reaches the Pi from outside and no port is opened. Messages from any chat other than `TELEGRAM_CHAT_ID` are ignored without an answer, and so are messages older than 5 minutes. The commands are `/status`, `/iphone` and `/help`. `/iphone` (or `/iphone dd/mm`) only records the day you imported the iPhone app, in `/etc/tv-alerts/iphone`; nothing else changes anything. State under `/etc/tv-alerts` is saved with `lbu commit -d` only when it is the only unsaved change on the Pi, so a change of yours is never committed by surprise. Release checks ask the public GitHub API, without a token.
+Commands: the Pi asks Telegram for new messages (long polling, outbound only); nothing reaches the Pi from outside and no port is opened. Messages from any chat other than `TELEGRAM_CHAT_ID` are ignored without an answer, and so are messages older than 5 minutes. A service (`/etc/init.d/tv-bot`, `tv-bot --forever` under `supervise-daemon`) keeps asking, so a reply comes in a few seconds; cron runs `tv-bot` every minute as a fallback, and it exits at once while the service runs. The commands are `/status`, `/pi`, `/iphone`, `/update`, `/reboot`, `/shutdown` and `/help`. Only four change something: `/iphone` (or `/iphone dd/mm`) records the day you imported the iPhone app, in `/etc/tv-alerts/iphone`; `/update` downloads this page from the `main` branch on GitHub and runs Step 2 again, as you would by hand (so only what is published there runs); `/reboot` and `/shutdown` answer with a 4-digit code and act only when you send the same command with that code within 2 minutes (`poweroff` and `reboot`: OpenRC stops the remote cleanly first). Before acting they tell Telegram the message was read, so a restart never reads it again, and they warn you when `lbu status` lists unsaved changes. State under `/etc/tv-alerts` is saved with `lbu commit -d` only when it is the only unsaved change on the Pi, so a change of yours is never committed by surprise. Release checks ask the public GitHub API, without a token.
 
-Limit: the Pi watches itself. If it is switched off or frozen it cannot write; you learn it from the "Pi started" message when it comes back. Noticing a dead Pi from outside needs a heartbeat service on the internet, which this setup does not use.
+Limit: the Pi watches itself. If it is switched off or frozen it cannot write; you learn it from the "Pi restarted" message when it comes back. Noticing a dead Pi from outside needs a heartbeat service on the internet, which this setup does not use.
 
 ## Step 1. HUMAN: save the token and chat id on the Pi
 
@@ -45,6 +45,7 @@ for pkg in curl jq; do
   command -v $pkg >/dev/null 2>&1 && ok "$pkg installed" || { apk add -q $pkg >/dev/null 2>&1 && changed "$pkg installed (apk add $pkg)" || problem "$pkg missing and apk add $pkg failed: run it by hand"; }
 done
 
+OLDBOT=$(cat /usr/local/bin/tv-bot /etc/init.d/tv-bot 2>/dev/null | cksum)
 put() { # $1 = path; the file content comes on stdin
   T=$(mktemp); cat > "$T"
   if [ -f "$1" ] && cmp -s "$T" "$1"; then rm -f "$T"; ok "$1 up to date"
@@ -62,7 +63,7 @@ KB=""; case "$BU" in https://*) case "$BU$BT" in *'"'*|*'\'*) ;; *) KB="{\"inlin
 case "$L" in alert) I="🚨"; S=false;; warn) I="⚠️"; S=false;; ok) I="✅"; S=true;; *) I="📺"; S=true;; esac
 esc() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
 MSG="$I <b>$(esc "$T")</b>
-<i>$(esc "$(hostname)") · $(date +'%d/%m, %H:%M')</i>"
+<i>$(esc "$(hostname)") · $(date +'%d %b, %H:%M')</i>"
 [ -n "$DT" ] && MSG="$MSG
 
 <blockquote>$(esc "$DT")</blockquote>"
@@ -86,30 +87,30 @@ mins() { echo $(( ($NOW - $1) / 60 )); }
 # 1. first run since boot: a restart if the Pi is up for less than 15 minutes, else the watch just started
 if [ ! -f "$D/boot" ]; then
   UP=$(cut -d. -f1 /proc/uptime)
-  if [ "$UP" -lt 900 ]; then tv-notify warn "Pi riavviato" "Acceso da $((UP / 60)) min. Se non l'hai riavviato tu, forse è mancata la corrente." && echo "$NOW" > "$D/boot"
-  else tv-notify info "Controllo del TV Remote attivo" "Pi acceso da $((UP / 86400)) giorni e $((UP % 86400 / 3600)) ore. Controllo ogni 2 minuti." && echo "$NOW" > "$D/boot"; fi
+  if [ "$UP" -lt 900 ]; then tv-notify warn "Pi restarted" "Up for $((UP / 60)) min. If you did not restart it, the power probably went out." && echo "$NOW" > "$D/boot"
+  else tv-notify info "TV Remote watch active" "Pi up for $((UP / 86400)) days and $((UP % 86400 / 3600)) hours. Checking every 2 minutes." && echo "$NOW" > "$D/boot"; fi
 fi
 # 2. checks, first failure wins
 WHY=""
 GW=$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')
-if [ -z "$GW" ]; then WHY="rete: nessuna rotta, Wi-Fi giù?"
-elif ! ping -c1 -W3 "$GW" >/dev/null 2>&1; then WHY="rete: il router $GW non risponde"
-elif ! rc-service tv-remote status >/dev/null 2>&1; then WHY="servizio tv-remote fermo (rc-service tv-remote status)"
-elif ! netstat -ltn 2>/dev/null | grep -q ':8765 '; then WHY="nessuno ascolta sulla porta 8765"
+if [ -z "$GW" ]; then WHY="network: no route, Wi-Fi down?"
+elif ! ping -c1 -W3 "$GW" >/dev/null 2>&1; then WHY="network: the router $GW does not answer"
+elif ! rc-service tv-remote status >/dev/null 2>&1; then WHY="tv-remote service stopped (rc-service tv-remote status)"
+elif ! netstat -ltn 2>/dev/null | grep -q ':8765 '; then WHY="nothing listens on port 8765"
 else
   DIR=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
   CERT=$(openssl x509 -in "$DIR/cert.pem" -noout -ext subjectAltName 2>/dev/null | grep -o 'IP Address:[0-9.]*' | cut -d: -f2)
-  [ -z "$CERT" ] || ip -4 -o addr show scope global | grep -q " $CERT/" || WHY="il Pi ha cambiato indirizzo e il certificato non vale più: il telefono non si collega. Rimedio nel doctor di pi-all-in-one"
+  [ -z "$CERT" ] || ip -4 -o addr show scope global | grep -q " $CERT/" || WHY="the Pi's address changed and the certificate no longer matches: the phone cannot connect. Fix: the doctor in pi-all-in-one"
 fi
 STATE=$(cat "$D/state" 2>/dev/null)   # empty = up, else "<since> <reason>"
 PEND=$(cat "$D/pending" 2>/dev/null)  # a message still to send
 if [ -n "$WHY" ] && [ -z "$STATE" ]; then
-  echo "$NOW $WHY" > "$D/state"; PEND="alert|TV Remote non risponde|Dalle $(hm "$NOW")
-Causa: $WHY"
+  echo "$NOW $WHY" > "$D/state"; PEND="alert|TV Remote not answering|Since $(hm "$NOW")
+Cause: $WHY"
 elif [ -z "$WHY" ] && [ -n "$STATE" ]; then
   SINCE=${STATE%% *}; rm -f "$D/state"
-  PEND="ok|TV Remote di nuovo online|Giù dalle $(hm "$SINCE") per $(mins "$SINCE") min
-Causa: ${STATE#* }"
+  PEND="ok|TV Remote back online|Down since $(hm "$SINCE") for $(mins "$SINCE") min
+Cause: ${STATE#* }"
 fi
 if [ -n "$PEND" ]; then
   PL=${PEND%%|*}; PR=${PEND#*|}
@@ -129,8 +130,8 @@ if [ -n "$U" ] && [ -L "$DIR/alerts.txt" ]; then
     NEW=$(tail -c +$((OFF + 1)) "$A" | cut -c12- | tail -n 10)
     N=$(tail -c +$((OFF + 1)) "$A" | grep -c .)
     echo "$NEW" | grep -Eq 'LOCKED|locked out|OUTBOUND|INBOUND|paired|not paired' && LV=alert || LV=warn
-    tv-notify "$LV" "Sicurezza: $N eventi dal telecomando" "$NEW${N:+
-Dettagli nel pannello del proprietario.}" && echo "$SZ" > "$D/alerts-off"
+    tv-notify "$LV" "Security: $N events from the remote" "$NEW${N:+
+Details in the owner panel.}" && echo "$SZ" > "$D/alerts-off"
   else echo "$SZ" > "$D/alerts-off"; fi
 fi
 exit 0
@@ -145,64 +146,190 @@ W=${TV_WATCH_DIR:-/run/tv-remote-watch}
 yes() { echo "✅ $1"; }
 no()  { echo "❌ $1"; }
 L=$(
-  rc-service tv-remote status >/dev/null 2>&1 && yes "Servizio attivo" || no "Servizio fermo"
-  netstat -ltn 2>/dev/null | grep -q ':8765 ' && yes "Porta 8765 in ascolto" || no "Porta 8765 chiusa"
+  rc-service tv-remote status >/dev/null 2>&1 && yes "Service running" || no "Service stopped"
+  netstat -ltn 2>/dev/null | grep -q ':8765 ' && yes "Port 8765 listening" || no "Port 8765 closed"
   GW=$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')
-  [ -n "$GW" ] && ping -c1 -W3 "$GW" >/dev/null 2>&1 && yes "Rete e router ok" || no "Rete giù o router muto"
+  [ -n "$GW" ] && ping -c1 -W3 "$GW" >/dev/null 2>&1 && yes "Network and router ok" || no "Network down or router silent"
   CERT=$(openssl x509 -in "$DIR/cert.pem" -noout -ext subjectAltName 2>/dev/null | grep -o 'IP Address:[0-9.]*' | cut -d: -f2)
-  if [ -z "$CERT" ]; then no "Certificato non trovato"
-  elif ip -4 -o addr show scope global | grep -q " $CERT/"; then yes "Indirizzo uguale al certificato"
-  else no "Indirizzo cambiato: il telefono non si collega"; fi
+  if [ -z "$CERT" ]; then no "Certificate not found"
+  elif ip -4 -o addr show scope global | grep -q " $CERT/"; then yes "Address matches the certificate"
+  else no "Address changed: the phone cannot connect"; fi
   TV=$(cut -d: -f1 "$DIR/tv.txt" 2>/dev/null)
-  [ -n "$TV" ] && ping -c1 -W3 "$TV" >/dev/null 2>&1 && yes "TV raggiungibile" || no "TV non risponde (spenta o fuori rete)"
+  [ -n "$TV" ] && ping -c1 -W3 "$TV" >/dev/null 2>&1 && yes "TV reachable" || no "TV not answering (off or off the network)"
 )
 BAD=$(printf "%s\n" "$L" | grep -c "❌")
 V=$(cat "$DIR/version.txt" 2>/dev/null); V=${V:-?}
 EXP=$(openssl x509 -in "$DIR/cert.pem" -noout -enddate 2>/dev/null | cut -d= -f2)
-[ -n "$EXP" ] && EXP=$(date -d "$(echo "$EXP" | sed 's/ GMT$//')" +%d/%m/%Y 2>/dev/null || echo "$EXP")
+[ -n "$EXP" ] && EXP=$(date -d "$(echo "$EXP" | sed 's/ GMT$//')" +"%d %b %Y" 2>/dev/null || echo "$EXP")
 UP=$(cut -d. -f1 /proc/uptime); T=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
 MEM=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
 OPEN=$(cat "$W/state" 2>/dev/null)
 IPH=$(cat /etc/tv-alerts/iphone 2>/dev/null); [ -n "$IPH" ] && IPH="
-App iPhone valida fino al $(date -d "@$((IPH + 7 * 86400))" +%d/%m)"
-INFO="Versione $V · certificato fino al ${EXP:-?}
-Pi acceso da $((UP / 86400)) g $((UP % 86400 / 3600)) h · ${T:+$((T / 1000)) °C · }$MEM MB liberi$IPH${OPEN:+
-Avviso aperto dalle $(date -d "@${OPEN%% *}" +%H:%M): ${OPEN#* }}"
-if [ "$BAD" = 0 ]; then tv-notify ok "Tutto ok" "$L
-$INFO"; else tv-notify warn "$BAD controlli non vanno" "$L
+iPhone app valid until $(date -d "@$((IPH + 7 * 86400))" +"%d %b")"
+INFO="Version $V · certificate until ${EXP:-?}
+Pi up $((UP / 86400)) d $((UP % 86400 / 3600)) h · ${T:+$((T / 1000)) °C · }$MEM MB free$IPH${OPEN:+
+Alert open since $(date -d "@${OPEN%% *}" +%H:%M): ${OPEN#* }}"
+if [ "$BAD" = 0 ]; then tv-notify ok "All good" "$L
+$INFO"; else tv-notify warn "$BAD checks failing" "$L
 $INFO"; fi
 SH
 
 put /usr/local/bin/tv-bot <<'SH'
 #!/bin/sh
-# tv-bot : answers the owner's commands on Telegram. Run by cron every minute; it waits for
-# messages for about 50 s (long polling), so a reply comes within seconds. Outbound only: the Pi
-# asks Telegram, nothing reaches the Pi from outside. Any chat but TELEGRAM_CHAT_ID is ignored.
-exec 9>/run/tv-bot.lock; flock -n 9 || exit 0
+# tv-bot [--forever] : answers the owner's commands on Telegram. Long polling, outbound only: the Pi
+# asks Telegram, nothing reaches the Pi from outside. Any chat but TELEGRAM_CHAT_ID is ignored, and
+# so is any message older than 5 minutes.
+# --forever: run by the service /etc/init.d/tv-bot, never stops, so a reply comes in a few seconds.
+# Without it: run by cron every minute as a fallback; it exits at once while the service runs.
+PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin; export PATH
+exec 9>/run/tv-bot.lock
+if [ "${1:-}" = --forever ]; then flock 9; END=0; else flock -n 9 || exit 0; END=$(( $(date +%s) + 50 )); fi
 . /etc/telegram-notify.env 2>/dev/null
-[ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] || exit 2
-W=${TV_WATCH_DIR:-/run/tv-remote-watch}; mkdir -p "$W"
-B="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}"; END=$(( $(date +%s) + 50 ))
-while [ "$(date +%s)" -lt "$END" ]; do
+[ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] || { [ "$END" = 0 ] && sleep 300; exit 2; }
+W=${TV_WATCH_DIR:-/run/tv-remote-watch}; mkdir -p "$W"; CF=/run/tv-bot-confirm
+B="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}"
+typing() { curl -sS -m 5 -d "chat_id=$TELEGRAM_CHAT_ID" -d action=typing "$B/sendChatAction" >/dev/null 2>&1 9>&-; }
+power() { # $1 = /shutdown or /reboot, $2 = the code typed, $3 = update id. Two steps: a code, then the code back.
+  if [ -n "$2" ] && [ -s "$CF" ] && read -r c code t < "$CF" && [ "$c" = "$1" ] && [ "$code" = "$2" ] && [ $(( $(date +%s) - ${t:-0} )) -lt 120 ]; then
+    rm -f "$CF"
+    curl -sS -m 10 "$B/getUpdates?offset=$(($3 + 1))&timeout=0" >/dev/null 2>&1 9>&-   # confirmed: never read again after the restart
+    if [ "$1" = /shutdown ]; then
+      tv-notify warn "Pi shutting down" "The remote stops cleanly in a few seconds.
+To switch it on again: unplug and plug in the power (or press the Pi 5's button)."
+      sleep 3; poweroff
+    else
+      tv-notify warn "Pi rebooting" "Back in 1-2 minutes: you will get \"Pi restarted\"."
+      sleep 3; reboot
+    fi
+  else
+    n=$(od -An -N2 -tu2 /dev/urandom 2>/dev/null | tr -dc 0-9); code=$(( ${n:-$$} % 9000 + 1000 )); echo "$1 $code $(date +%s)" > "$CF"
+    [ "$1" = /shutdown ] && what="Shut down" || what="Reboot"
+    U=""; command -v lbu >/dev/null 2>&1 && [ -n "$(lbu status 2>/dev/null)" ] && U="
+Careful: there are changes not saved with lbu, they will be lost. First: lbu commit -d"
+    tv-notify warn "$what the Pi?" "Send $1 $code within 2 minutes to confirm. Otherwise nothing happens.$U"
+  fi
+}
+while :; do
+  if [ "$END" = 0 ]; then WAIT=50; else WAIT=$(( END - $(date +%s) )); [ "$WAIT" -gt 0 ] || break; fi
   OFF=$(cat "$W/offset" 2>/dev/null || echo 0)
-  WAIT=$(( END - $(date +%s) )); [ "$WAIT" -gt 0 ] || break
-  R=$(curl -sS -m $((WAIT + 10)) "$B/getUpdates?offset=$OFF&timeout=$WAIT&allowed_updates=%5B%22message%22%5D" 2>/dev/null) || { sleep 5; continue; }
+  R=$(curl -sS -m $((WAIT + 10)) "$B/getUpdates?offset=$OFF&timeout=$WAIT&allowed_updates=%5B%22message%22%5D" 2>/dev/null 9>&-) || { sleep 5; continue; }
+  case "$R" in *'"ok":true'*) ;; *) sleep 10; continue ;; esac   # wrong token or another poller: no fast loop
   NOW=$(date +%s)
-  echo "$R" | jq -r --arg c "$TELEGRAM_CHAT_ID" '.result[]? | [.update_id, ((.message.chat.id // 0 | tostring) == $c), (.message.date // 0), ((.message.text // "") | split(" ")[0] | split("@")[0]), ((.message.text // "") | split(" ")[1] // "")] | @tsv' |
+  echo "$R" | jq -r --arg c "$TELEGRAM_CHAT_ID" '.result[]? | [.update_id, ((.message.chat.id // 0 | tostring) == $c), (.message.date // 0), ((.message.text // "") | split(" ")[0] | split("@")[0] | ascii_downcase), ((.message.text // "") | split(" ")[1] // "")] | @tsv' |
   while IFS="$(printf '\t')" read -r id mine when cmd arg; do
     echo $((id + 1)) > "$W/offset"
     [ "$mine" = true ] || continue                # someone else: ignored, no answer
     [ $((NOW - when)) -lt 300 ] || continue       # older than 5 minutes (Pi was off): ignored
+    typing
     case "$cmd" in
       /status) tv-status ;;
+      /pi|/temp|/cpu) tv-pi ;;
       /iphone) tv-iphone "$arg" ;;
-      /start|/help) tv-notify info "Comandi" "/status  stato del telecomando e del Pi
-/iphone  app iPhone reimportata oggi (o /iphone gg/mm): promemoria prima dei 7 giorni" ;;
-      *) tv-notify info "Comando sconosciuto" "Scrivi /status oppure /help" ;;
+      /update) tv-notify info "Updating" "Running Step 2 again from GitHub. The result follows shortly."
+        setsid tv-update </dev/null >/dev/null 2>&1 9>&- & ;;
+      /shutdown) power /shutdown "$arg" "$id" ;;
+      /reboot) power /reboot "$arg" "$id" ;;
+      /start|/help) tv-notify info "Commands" "/status  the remote and the Pi
+/pi  Pi health: temperature, CPU, memory, disk, power
+/iphone  iPhone app imported today (or /iphone dd/mm): reminder before the 7 days end
+/update  run Step 2 again from GitHub (these commands and the alerts) and get the result
+/shutdown  shut the Pi down cleanly (asks for a code)
+/reboot  restart the Pi (asks for a code)" ;;
+      *) tv-notify info "Unknown command" "Send /status, /pi or /help" ;;
     esac
   done
 done
 exit 0
+SH
+
+put /usr/local/bin/tv-pi <<'SH'
+#!/bin/sh
+# tv-pi : sends the owner a health card of the Pi: temperature, CPU (measured over 1 second), memory,
+# disk, power supply and throttling, fan, Wi-Fi signal. Read only. Sends no address.
+L=""; BAD=0
+add() { L="${L:+$L
+}$1"; }
+T=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
+if [ -n "$T" ]; then T=$((T / 1000))
+  if [ "$T" -ge 80 ]; then add "🔥 CPU at $T °C: the Pi slows down from 80 °C"; BAD=$((BAD + 1))
+  elif [ "$T" -ge 70 ]; then add "⚠️ CPU at $T °C: hot"; BAD=$((BAD + 1))
+  else add "✅ CPU at $T °C"; fi
+fi
+cpu() { awk '/^cpu / {printf "%d %d\n", $2+$3+$4+$5+$6+$7+$8+$9, $5+$6}' /proc/stat; }
+set -- $(cpu); T1=${1:-0}; I1=${2:-0}; sleep 1; set -- $(cpu); D=$(( ${1:-0} - T1 )); ID=$(( ${2:-0} - I1 ))
+NC=$(grep -c '^processor' /proc/cpuinfo); read -r L1 L5 L15 _ < /proc/loadavg
+F=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null); FM=$(cat /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq 2>/dev/null)
+FQ=""; [ -n "$F" ] && FQ=" · $((F / 1000))${FM:+/$((FM / 1000))} MHz"
+if [ "$D" -gt 0 ]; then U=$(( 100 * (D - ID) / D ))
+  [ "$U" -ge 90 ] && { add "⚠️ CPU busy: $U%"; BAD=$((BAD + 1)); } || add "✅ CPU use $U%"
+fi
+add "    load $L1 $L5 $L15 on $NC cores$FQ"
+MT=$(awk '/^MemTotal/ {print int($2/1024)}' /proc/meminfo); MA=$(awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+if [ -n "$MT" ] && [ -n "$MA" ] && [ "$MT" -gt 0 ]; then
+  [ $((MA * 100 / MT)) -lt 10 ] && { add "⚠️ Memory almost full: $MA MB free of $MT"; BAD=$((BAD + 1)); } || add "✅ Memory: $MA MB free of $MT"
+fi
+disk() { # $1 = mount point, $2 = name
+  set -- "$1" "$2" $(df -P "$1" 2>/dev/null | awk 'NR==2 {p=$5; sub("%","",p); printf "%d %d\n", p, $4/1024}')
+  [ -n "${3:-}" ] || return 0
+  if [ "$3" -ge 90 ]; then add "⚠️ $2 $3% full ($4 MB free)"; BAD=$((BAD + 1)); else add "✅ $2 $3% used ($4 MB free)"; fi
+}
+disk / "Disk"
+M=$(sed -n 's/^LBU_MEDIA=//p' /etc/lbu/lbu.conf 2>/dev/null | tr -d '"'"'")
+[ -n "$M" ] && grep -q " /media/$M " /proc/mounts && disk "/media/$M" "Boot card"
+TF=$(find /sys/devices/platform -maxdepth 3 -name get_throttled 2>/dev/null | head -n 1)
+TH=$(vcgencmd get_throttled 2>/dev/null | sed -n 's/^throttled=0x//p'); [ -n "$TH" ] || { [ -n "$TF" ] && TH=$(cat "$TF" 2>/dev/null); }
+TH=${TH#0x}; case "$TH" in ''|*[!0-9a-fA-F]*) TH="" ;; *) TH=$((0x$TH)) ;; esac
+if [ -n "$TH" ]; then
+  if [ $((TH & 1)) != 0 ]; then add "⚠️ Under-voltage now: weak power supply or long cable"; BAD=$((BAD + 1))
+  elif [ $((TH & 14)) != 0 ]; then add "⚠️ CPU slowed down now (heat or power)"; BAD=$((BAD + 1))
+  elif [ $((TH >> 16 & 15)) != 0 ]; then add "⚠️ Power ok now, but there was under-voltage or a slow-down since boot"; BAD=$((BAD + 1))
+  else add "✅ Power ok, never slowed down since boot"; fi
+fi
+for f in /sys/class/hwmon/hwmon*/fan1_input; do
+  [ -r "$f" ] || continue; R=$(cat "$f" 2>/dev/null)
+  [ -n "$R" ] && { [ "$R" -gt 0 ] && add "🌀 Fan at $R rpm" || add "🌀 Fan stopped"; }; break
+done
+WL=$(awk 'NR > 2 {sub(":","",$1); sub("\\.$","",$4); print $1, int($4); exit}' /proc/net/wireless 2>/dev/null)
+if [ -n "$WL" ]; then set -- $WL
+  if [ "$2" -ge -60 ]; then add "📶 Wi-Fi $2 dBm: good"; elif [ "$2" -ge -70 ]; then add "📶 Wi-Fi $2 dBm: fair"
+  else add "⚠️ Wi-Fi $2 dBm: weak"; BAD=$((BAD + 1)); fi
+fi
+UP=$(cut -d. -f1 /proc/uptime)
+add "Up $((UP / 86400)) d $((UP % 86400 / 3600)) h · $(ls -d /proc/[0-9]* 2>/dev/null | wc -l) processes"
+if [ "$BAD" = 0 ]; then tv-notify ok "Pi healthy" "$L"; else tv-notify warn "Pi: $BAD things to look at" "$L"; fi
+SH
+
+put /usr/local/bin/tv-update <<'SH'
+#!/bin/sh
+# tv-update : runs Step 2 of this runbook again, as published on GitHub (main), and sends the RESULT.
+# Started by /update, detached from the bot (the install may restart the bot service).
+PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin; export PATH
+exec 8>/run/tv-update.lock; flock -n 8 || { tv-notify info "Update already running" "The result follows when it ends."; exit 0; }
+U=https://raw.githubusercontent.com/sga95/tv-remote/main/docs/agents/pi-telegram-alerts.md
+S=/tmp/tv-alerts-install.sh; LOG=/run/tv-update.log
+if curl -fsS -m 30 "$U" 2>/dev/null | awk '/^cat > \/tmp\/tv-alerts-install.sh <<.EOF.$/{f=1;next} /^EOF$/{f=0} f' > "$S.new" && [ -s "$S.new" ] && sh -n "$S.new"; then
+  mv "$S.new" "$S"; sh "$S" > "$LOG" 2>&1 8>&-
+  RES=$(grep '^RESULT' "$LOG" | tail -n 1)
+  DET=$(grep -E '^  (CHANGED|PROBLEM|STOP) ' "$LOG" | sed 's/^  *//; s/   */ /' | head -n 15)
+  case "$RES" in "RESULT: OK, 0 change"*) LV=ok; TI="Already up to date" ;; "RESULT: OK"*) LV=ok; TI="Updated" ;; *) LV=warn; TI="Update with problems" ;; esac
+  tv-notify "$LV" "$TI" "${DET:+$DET
+}${RES:-No RESULT line: see $LOG on the Pi}"
+else
+  rm -f "$S.new"; tv-notify warn "Update failed" "Could not download Step 2 from GitHub (network or GitHub down). Nothing changed."
+fi
+SH
+
+put /etc/init.d/tv-bot <<'SH'
+#!/sbin/openrc-run
+# The Telegram commands of the TV remote, always on (tv-bot --forever): a reply in a few seconds.
+# Outbound long polling only, no port opened. Cron still runs tv-bot every minute as a fallback.
+description="Telegram commands of the TV remote"
+command=/usr/local/bin/tv-bot
+command_args="--forever"
+supervisor=supervise-daemon
+respawn_delay=10
+respawn_max=0
+depend() { after net tv-remote; }
 SH
 
 put /usr/local/bin/tv-save-state <<'SH'
@@ -227,10 +354,10 @@ case "${1:-}" in
     [ -n "$D" ] && [ "$D" -gt "$(date +%s)" ] && D=$(date -d "$((Y - 1))-${1#*/}-${1%/*} 12:00" +%s) ;;
   *) D="" ;;
 esac
-[ -n "$D" ] || { tv-notify info "Data non valida" "Scrivi /iphone oppure /iphone 07/12"; exit 1; }
+[ -n "$D" ] || { tv-notify info "Invalid date" "Send /iphone or /iphone 07/12 (day/month)"; exit 1; }
 echo "$D" > "$S/iphone"
-[ "$(tv-save-state)" = OK ] && KEEP="Salvato anche per i riavvii." || KEEP="Per tenerlo dopo un riavvio: lbu commit -d (ci sono altre modifiche non salvate)."
-tv-notify ok "App iPhone registrata" "Importata il $(date -d "@$D" +%d/%m), scade il $(date -d "@$((D + 7 * 86400))" +%d/%m). Ti avviso 2 giorni prima.
+[ "$(tv-save-state)" = OK ] && KEEP="Saved across restarts too." || KEEP="To keep it after a restart: lbu commit -d (there are other unsaved changes)."
+tv-notify ok "iPhone app recorded" "Imported on $(date -d "@$D" +"%d %b"), expires on $(date -d "@$((D + 7 * 86400))" +"%d %b"). You get a reminder 2 days before.
 $KEEP"
 SH
 
@@ -243,25 +370,25 @@ put /usr/local/bin/tv-daily <<'SH'
 DIR=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
 S=/etc/tv-alerts; mkdir -p "$S"; NOW=$(date +%s); CH=0
 if [ -s "$S/iphone" ]; then
-  DAY=$(( (NOW - $(cat "$S/iphone")) / 86400 )); END=$(date -d "@$(( $(cat "$S/iphone") + 7 * 86400 ))" +%d/%m)
-  if [ "$DAY" -ge 7 ]; then tv-notify alert "App iPhone scaduta" "Scaduta il $END. Reimportala con iloader via cavo, poi scrivi /iphone."
-  elif [ "$DAY" -ge 5 ]; then tv-notify warn "App iPhone in scadenza" "Scade il $END. Reimportala con iloader via cavo, poi scrivi /iphone."; fi
+  DAY=$(( (NOW - $(cat "$S/iphone")) / 86400 )); END=$(date -d "@$(( $(cat "$S/iphone") + 7 * 86400 ))" +"%d %b")
+  if [ "$DAY" -ge 7 ]; then tv-notify alert "iPhone app expired" "Expired on $END. Import it again with iloader over the cable, then send /iphone."
+  elif [ "$DAY" -ge 5 ]; then tv-notify warn "iPhone app expiring" "Expires on $END. Import it again with iloader over the cable, then send /iphone."; fi
 fi
 if [ -f "$DIR/cert.pem" ] && ! openssl x509 -in "$DIR/cert.pem" -noout -checkend 2592000 >/dev/null 2>&1; then
-  tv-notify warn "Certificato in scadenza" "Il certificato del telecomando scade entro 30 giorni ($(openssl x509 -in "$DIR/cert.pem" -noout -enddate | cut -d= -f2)). Va rifatto con setup.py e poi il telefono va abbinato di nuovo."
+  tv-notify warn "Certificate expiring" "The remote's certificate expires within 30 days ($(openssl x509 -in "$DIR/cert.pem" -noout -enddate | cut -d= -f2)). Make a new one with setup.py, then pair the phone again."
 fi
 latest() { curl -sS -m 20 "https://api.github.com/repos/$1/releases/latest" 2>/dev/null | jq -r 'select(.tag_name) | "\(.tag_name)\t\(.html_url)"'; }
 V=$(cat "$DIR/version.txt" 2>/dev/null)
 R=$(latest sga95/tv-remote); TAG=$(echo "$R" | cut -f1); URL=$(echo "$R" | cut -f2)
 if [ -n "$TAG" ] && [ -n "$V" ] && [ "${TAG#v}" != "${V#v}" ] && [ "$(cat "$S/seen-tv-remote" 2>/dev/null)" != "$TAG" ]; then
-  tv-notify info "Nuova versione del telecomando: ${TAG#v}" "Sul Pi c'è la $V. Aggiorna con il Blocco 1 di pi-all-in-one." "📦 Apri la release" "$URL" && { echo "$TAG" > "$S/seen-tv-remote"; CH=1; }
+  tv-notify info "New version of the remote: ${TAG#v}" "The Pi runs $V. Update with Block 1 of pi-all-in-one." "📦 Open the release" "$URL" && { echo "$TAG" > "$S/seen-tv-remote"; CH=1; }
 fi
 R=$(latest simbasjungles/free-my-tv); TAG=$(echo "$R" | cut -f1); URL=$(echo "$R" | cut -f2)
 if [ -n "$TAG" ]; then
   OLD=$(cat "$S/seen-free-my-tv" 2>/dev/null)
   if [ -z "$OLD" ]; then echo "$TAG" > "$S/seen-free-my-tv"; CH=1   # first run: remember, do not announce
   elif [ "$OLD" != "$TAG" ]; then
-    tv-notify info "Nuova versione di Free My TV: ${TAG#v}" "Prima: ${OLD#v}. Controlla le note prima di aggiornare il TV." "📦 Apri la release" "$URL" && { echo "$TAG" > "$S/seen-free-my-tv"; CH=1; }
+    tv-notify info "New version of Free My TV: ${TAG#v}" "Before: ${OLD#v}. Read the notes before updating the TV." "📦 Open the release" "$URL" && { echo "$TAG" > "$S/seen-free-my-tv"; CH=1; }
   fi
 fi
 [ "$CH" = 1 ] && tv-save-state >/dev/null
@@ -271,7 +398,7 @@ SH
 CR=/etc/crontabs/root; LINE='*/2 * * * * /usr/local/bin/tv-remote-watch'
 grep -qF "$LINE" "$CR" 2>/dev/null && ok "cron runs the watch every 2 minutes" || { echo "$LINE" >> "$CR"; changed "cron line added to $CR"; }
 LINE2='* * * * * /usr/local/bin/tv-bot'
-grep -qF "$LINE2" "$CR" 2>/dev/null && ok "cron runs the bot every minute" || { echo "$LINE2" >> "$CR"; changed "bot cron line added to $CR"; }
+grep -qF "$LINE2" "$CR" 2>/dev/null && ok "cron runs the bot every minute (fallback for the service)" || { echo "$LINE2" >> "$CR"; changed "bot cron line added to $CR"; }
 LINE3='7 9 * * * /usr/local/bin/tv-daily'
 grep -qF "$LINE3" "$CR" 2>/dev/null && ok "cron runs the daily check at 09:07" || { echo "$LINE3" >> "$CR"; changed "daily cron line added to $CR"; }
 TU=$(sed -n 's/^command_user="\([^:"]*\).*$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
@@ -282,14 +409,21 @@ elif [ -e "$TD/alerts.txt" ]; then problem "$TD/alerts.txt exists and is not a l
 else ln -s /run/tv-remote/alerts.txt "$TD/alerts.txt" && chown -h "$TU:$TU" "$TD/alerts.txt" && changed "security records link created ($TD/alerts.txt -> /run/tv-remote/alerts.txt)"; fi
 [ -d /etc/tv-alerts ] && ok "/etc/tv-alerts exists" || { mkdir -p /etc/tv-alerts; changed "/etc/tv-alerts created (reminder and release state)"; }
 . "$ENV"
-if curl -sS -m 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMyCommands" 2>/dev/null | grep -q '"command":"iphone"'; then ok "bot menu has /status and /iphone"
-elif curl -sS -m 15 -H 'Content-Type: application/json' -d '{"commands":[{"command":"status","description":"Stato del telecomando e del Pi"},{"command":"iphone","description":"App iPhone reimportata oggi (o /iphone gg/mm)"},{"command":"help","description":"Comandi"}]}' "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" 2>/dev/null | grep -q '"ok":true'; then changed "bot menu set: /status, /iphone, /help"
+MENU='{"commands":[{"command":"status","description":"The remote and the Pi"},{"command":"pi","description":"Pi health: temperature, CPU, memory, disk"},{"command":"iphone","description":"iPhone app imported today (or /iphone dd/mm)"},{"command":"update","description":"Run Step 2 again from GitHub"},{"command":"reboot","description":"Restart the Pi (asks for a code)"},{"command":"shutdown","description":"Shut the Pi down (asks for a code)"},{"command":"help","description":"Commands"}]}'
+if [ "$(curl -sS -m 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMyCommands" 2>/dev/null | jq -c '[.result[]?|.command,.description]' 2>/dev/null)" = "$(echo "$MENU" | jq -c '[.commands[]|.command,.description]')" ]; then ok "bot menu up to date"
+elif curl -sS -m 15 -H 'Content-Type: application/json' -d "$MENU" "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" 2>/dev/null | grep -q '"ok":true'; then changed "bot menu set: /status, /pi, /iphone, /update, /reboot, /shutdown, /help"
 else problem "could not set the bot menu (Telegram not reached?): run this block again later"; fi
+rc-update show default 2>/dev/null | grep -q '^ *tv-bot ' && ok "bot service starts at boot" || { rc-update add tv-bot default >/dev/null; changed "bot service added to the default runlevel"; }
+if ! rc-service tv-bot status >/dev/null 2>&1; then
+  rc-service tv-bot start >/dev/null 2>&1 && changed "bot service started: replies in seconds" || problem "bot service did not start (rc-service tv-bot start): cron still answers within a minute"
+elif [ "$OLDBOT" != "$(cat /usr/local/bin/tv-bot /etc/init.d/tv-bot 2>/dev/null | cksum)" ]; then
+  rc-service tv-bot restart >/dev/null 2>&1 && changed "bot service restarted with the new version" || problem "bot service did not restart: rc-service tv-bot restart"
+else ok "bot service running"; fi
 rc-update show default 2>/dev/null | grep -q '^ *crond ' && ok "crond starts at boot" || { rc-update add crond default >/dev/null; changed "crond added to the default runlevel"; }
 rc-service crond status >/dev/null 2>&1 && ok "crond is running" || { rc-service crond start >/dev/null 2>&1 && changed "crond started" || problem "crond did not start: rc-service crond start"; }
 
 if command -v lbu >/dev/null 2>&1; then
-  for f in "$ENV" /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot /usr/local/bin/tv-save-state /usr/local/bin/tv-iphone /usr/local/bin/tv-daily /etc/tv-alerts "$CR"; do
+  for f in "$ENV" /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot /usr/local/bin/tv-save-state /usr/local/bin/tv-iphone /usr/local/bin/tv-daily /usr/local/bin/tv-pi /usr/local/bin/tv-update /etc/init.d/tv-bot /etc/tv-alerts "$CR"; do
     if lbu include -l 2>/dev/null | grep -q "${f#/}"; then ok "$f is in the saved paths"
     else lbu include "$f"; changed "$f added to the saved paths"; fi
   done
@@ -306,29 +440,49 @@ Expect on the first run: `CHANGED` lines and `RESULT: OK, <n> change(s), 0 probl
 ## Step 3. Test
 
 ```sh
-tv-notify info "Prova dal Pi" "Se leggi questo, gli avvisi funzionano." && echo "TEST: sent" || echo "TEST: not sent (exit $?: 1 = Telegram not reached or wrong token/chat id, 2 = config missing)"
+tv-notify info "Test from the Pi" "If you can read this, the alerts work." && echo "TEST: sent" || echo "TEST: not sent (exit $?: 1 = Telegram not reached or wrong token/chat id, 2 = config missing)"
 ```
 
-Expect: `TEST: sent`, and the message on your phone. Within two minutes you also get "Controllo del TV Remote attivo" once, the first run of the watch. After a real restart the first message is "Pi riavviato" instead (the Pi has been up for less than 15 minutes). Messages are small cards: bold title, host and time, details in a quote.
+Expect: `TEST: sent`, and the message on your phone. Within two minutes you also get "TV Remote watch active" once, the first run of the watch. After a real restart the first message is "Pi restarted" instead (the Pi has been up for less than 15 minutes). Messages are small cards: bold title, host and time, details in a quote.
 
 Then write `/status` to the bot (it is also in the bot's `/` menu). Within a few seconds you get a card such as:
 
 ```
-✅ Tutto ok
-pi5 · 10/12, 01:20
-  ✅ Servizio attivo
-  ✅ Porta 8765 in ascolto
-  ✅ Rete e router ok
-  ✅ Indirizzo uguale al certificato
-  ✅ TV raggiungibile
-  Versione 2.1.2 · certificato fino al 18/11/2036
-  Pi acceso da 4 g 10 h · 48 °C · 7310 MB liberi
+✅ All good
+pi5 · 10 Dec, 01:20
+  ✅ Service running
+  ✅ Port 8765 listening
+  ✅ Network and router ok
+  ✅ Address matches the certificate
+  ✅ TV reachable
+  Version 2.1.3 · certificate until 18 Nov 2036
+  Pi up 4 d 10 h · 48 °C · 7310 MB free
 ```
+
+`/pi` answers with a card such as (a line shows only where the Pi has it: no fan, no Wi-Fi line on a wired Pi):
+
+```
+✅ Pi healthy
+pi5 · 10 Dec, 01:40
+  ✅ CPU at 56 °C
+  ✅ CPU use 3%
+      load 0.12 0.08 0.05 on 4 cores · 1500/2400 MHz
+  ✅ Memory: 7617 MB free of 7930
+  ✅ Disk 4% used (3800 MB free)
+  ✅ Power ok, never slowed down since boot
+  🌀 Fan at 2900 rpm
+  📶 Wi-Fi -55 dBm: good
+  Up 4 d 10 h · 112 processes
+```
+
+Thresholds: CPU 70 °C hot, 80 °C the Pi slows down; CPU use 90%; free memory under 10%; a disk 90% full; under-voltage or slow-down now or since boot (from `vcgencmd get_throttled` or the firmware's `get_throttled` file); Wi-Fi under -70 dBm. Any of these turns the card to a warning.
+
+`/reboot`: the bot answers "Reboot the Pi? Send /reboot 4821 within 2 minutes"; send exactly that, and the Pi restarts ("Pi restarted" comes back in 1-2 minutes). `/shutdown` works the same way; switch the Pi on again at its power.
 
 After you import the iPhone app with iloader, write `/iphone` (or `/iphone 07/12` for an earlier day): the bot answers with the day it expires and reminds you two days before.
 
-To see an alert for real: `rc-service tv-remote stop`, wait up to two minutes for "TV Remote non risponde", then `rc-service tv-remote start` and wait for "di nuovo online".
+To see an alert for real: `rc-service tv-remote stop`, wait up to two minutes for "TV Remote not answering", then `rc-service tv-remote start` and wait for "TV Remote back online".
 
 ## Remove
 
-`sed -i '\#/usr/local/bin/tv-remote-watch#d; \#/usr/local/bin/tv-bot#d; \#/usr/local/bin/tv-daily#d' /etc/crontabs/root`, then `rm /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot /usr/local/bin/tv-save-state /usr/local/bin/tv-iphone /usr/local/bin/tv-daily` and `rm -r /etc/tv-alerts` and, on diskless, `lbu exclude` the same paths and `lbu commit -d`. The token stays in `/etc/telegram-notify.env` until you delete it.
+`rc-service tv-bot stop; rc-update del tv-bot default`, `sed -i '\#/usr/local/bin/tv-remote-watch#d; \#/usr/local/bin/tv-bot#d; \#/usr/local/bin/tv-daily#d' /etc/crontabs/root`, then `rm /etc/init.d/tv-bot /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot /usr/local/bin/tv-pi /usr/local/bin/tv-update /usr/local/bin/tv-save-state /usr/local/bin/tv-iphone /usr/local/bin/tv-daily` and `rm -r /etc/tv-alerts` and, on diskless, `lbu exclude` the same paths and `lbu commit -d`. The token stays in `/etc/telegram-notify.env` until you delete it.
