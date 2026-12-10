@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Asked by the maintainer: `/update` on Telegram updates the remote too, and takes what to update. In the Pi runbook [docs/agents/pi-telegram-alerts.md](docs/agents/pi-telegram-alerts.md), no change to the remote:
+  - `/update remote` downloads [All in one](docs/agents/pi-all-in-one.md) from `main` and runs Block 1 with the user and the TV address of the installed service (`/etc/init.d/tv-remote`, `tv.txt`): the latest release, its SHA-256 checked, as by hand. `/update bot` runs Step 2 of the Telegram runbook again (what `/update` did before). `/update all` does both, the remote first. `/update` alone lists the three. Before, `/update` only updated the bot, so the remote stayed on 2.1.3 (seen on the maintainer's Pi).
+  - Block 1 needs the TV and, when it does not answer, waits for a person at the TV. `/update remote` asks the TV first, as the remote's user, and when it does not answer it changes nothing and says to turn it on.
+  - One card per part, titled "Remote: updated", "Bot: already up to date" and so on, with the `CHANGED`, `PROBLEM` and `STOP` lines and the `RESULT`; for the remote also "Version 2.1.3 → 2.1.4". Any address and the remote's user name in those lines are replaced (`<address>`, `<user>`): no address leaves the Pi. The daily release news now says to send `/update remote`.
+  - Checks: `sh -n` on Step 2 and on the extracted `tv-update`, `tv-bot` and `tv-daily`; Block 1 and Step 2 each extracted once from the real pages. `tv-update` against stand-in commands (curl, su, sh, tv-notify): remote with the TV on (Block 1 run with the user and the TV address, version line, addresses and user name replaced), TV off (nothing run), all with the TV off (only the bot updated), download failed, no remote installed, no argument, a second update while one runs. The bot against a stand-in Telegram: `/update`, `/update Remote`, `/update bot`, `/update ALL`, `/update foo`, `/help`. Not yet run on the Pi.
+  - On a Pi with the previous bot: send `/update` once (the old bot runs Step 2, which installs and restarts the new one), then `/update remote`.
+
 ## 2.1.4 (2026-12-10)
 The Security check says when the TV has turned the Free My TV home screen off; fixes and Pi health, restart and update from Telegram in the Pi runbooks.
 
