@@ -49,18 +49,24 @@ put() { # $1 = path; the file content comes on stdin
 
 put /usr/local/bin/tv-notify <<'SH'
 #!/bin/sh
-# tv-notify <alert|warn|info|ok> <text>  : one Telegram message. Exit 0 sent, 1 not sent, 2 no config.
+# tv-notify <alert|warn|info|ok> <title> [details]  : one Telegram card (bold title, host and time,
+# quoted details). Exit 0 sent, 1 not sent, 2 no config.
 . /etc/telegram-notify.env 2>/dev/null
-L=${1:-info}; shift 2>/dev/null; TEXT="$*"
-[ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] && [ -n "$TEXT" ] || exit 2
-case "$L" in alert) I="🚨"; S=false;; warn) I="⚠️"; S=false;; ok) I="✅"; S=true;; *) I="ℹ️"; S=true;; esac
-MSG="$I [$(hostname)] $TEXT"
+L=${1:-info}; T=${2:-}; DT=${3:-}
+[ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] && [ -n "$T" ] || exit 2
+case "$L" in alert) I="🚨"; S=false;; warn) I="⚠️"; S=false;; ok) I="✅"; S=true;; *) I="📺"; S=true;; esac
+esc() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+MSG="$I <b>$(esc "$T")</b>
+<i>$(esc "$(hostname)") · $(date +'%d/%m, %H:%M')</i>"
+[ -n "$DT" ] && MSG="$MSG
+
+<blockquote>$(esc "$DT")</blockquote>"
 URL="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
 if command -v curl >/dev/null 2>&1; then
-  OUT=$(curl -sS -m 15 --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$MSG" -d "disable_notification=$S" "$URL" 2>/dev/null)
+  OUT=$(curl -sS -m 15 --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$MSG" -d "parse_mode=HTML" -d "disable_notification=$S" "$URL" 2>/dev/null)
 else
   ENC=$(printf '%s' "$MSG" | od -An -tx1 | tr -d ' \n' | sed 's/../%&/g')
-  OUT=$(wget -qO- -T 15 --post-data "chat_id=$TELEGRAM_CHAT_ID&disable_notification=$S&text=$ENC" "$URL" 2>/dev/null)
+  OUT=$(wget -qO- -T 15 --post-data "chat_id=$TELEGRAM_CHAT_ID&parse_mode=HTML&disable_notification=$S&text=$ENC" "$URL" 2>/dev/null)
 fi
 case "$OUT" in *'"ok":true'*) exit 0;; *) exit 1;; esac
 SH
@@ -72,10 +78,11 @@ put /usr/local/bin/tv-remote-watch <<'SH'
 D=${TV_WATCH_DIR:-/run/tv-remote-watch}; mkdir -p "$D"; NOW=$(date +%s)
 hm() { date -d "@$1" +%H:%M 2>/dev/null || date +%H:%M; }
 mins() { echo $(( ($NOW - $1) / 60 )); }
-# 1. just started: say so once per boot
+# 1. first run since boot: a restart if the Pi is up for less than 15 minutes, else the watch just started
 if [ ! -f "$D/boot" ]; then
   UP=$(cut -d. -f1 /proc/uptime)
-  tv-notify info "Pi avviato $((UP / 60)) min fa. Se non l'hai riavviato tu, forse è mancata la corrente." && echo "$NOW" > "$D/boot"
+  if [ "$UP" -lt 900 ]; then tv-notify warn "Pi riavviato" "Acceso da $((UP / 60)) min. Se non l'hai riavviato tu, forse è mancata la corrente." && echo "$NOW" > "$D/boot"
+  else tv-notify info "Controllo del TV Remote attivo" "Pi acceso da $((UP / 86400)) giorni e $((UP % 86400 / 3600)) ore. Controllo ogni 2 minuti." && echo "$NOW" > "$D/boot"; fi
 fi
 # 2. checks, first failure wins
 WHY=""
@@ -88,13 +95,16 @@ fi
 STATE=$(cat "$D/state" 2>/dev/null)   # empty = up, else "<since> <reason>"
 PEND=$(cat "$D/pending" 2>/dev/null)  # a message still to send
 if [ -n "$WHY" ] && [ -z "$STATE" ]; then
-  echo "$NOW $WHY" > "$D/state"; PEND="alert|TV Remote non risponde dalle $(hm "$NOW"): $WHY"
+  echo "$NOW $WHY" > "$D/state"; PEND="alert|TV Remote non risponde|Dalle $(hm "$NOW")
+Causa: $WHY"
 elif [ -z "$WHY" ] && [ -n "$STATE" ]; then
   SINCE=${STATE%% *}; rm -f "$D/state"
-  PEND="ok|TV Remote di nuovo online. Era giù dalle $(hm "$SINCE") per $(mins "$SINCE") min (${STATE#* })."
+  PEND="ok|TV Remote di nuovo online|Giù dalle $(hm "$SINCE") per $(mins "$SINCE") min
+Causa: ${STATE#* }"
 fi
 if [ -n "$PEND" ]; then
-  if tv-notify "${PEND%%|*}" "${PEND#*|}"; then rm -f "$D/pending"; else echo "$PEND" > "$D/pending"; fi
+  PL=${PEND%%|*}; PR=${PEND#*|}
+  if tv-notify "$PL" "${PR%%|*}" "${PR#*|}"; then rm -f "$D/pending"; else echo "$PEND" > "$D/pending"; fi
 fi
 exit 0
 SH
@@ -122,10 +132,10 @@ Expect on the first run: `CHANGED` lines and `RESULT: OK, <n> change(s), 0 probl
 ## Step 3. Test
 
 ```sh
-tv-notify info "Prova dal Pi" && echo "TEST: sent" || echo "TEST: not sent (exit $?: 1 = Telegram not reached or wrong token/chat id, 2 = config missing)"
+tv-notify info "Prova dal Pi" "Se leggi questo, gli avvisi funzionano." && echo "TEST: sent" || echo "TEST: not sent (exit $?: 1 = Telegram not reached or wrong token/chat id, 2 = config missing)"
 ```
 
-Expect: `TEST: sent`, and the message on your phone. Within two minutes you also get "Pi avviato ..." once (the first run of the watch after install counts as a start).
+Expect: `TEST: sent`, and the message on your phone. Within two minutes you also get "Controllo del TV Remote attivo" once, the first run of the watch. After a real restart the first message is "Pi riavviato" instead (the Pi has been up for less than 15 minutes). Messages are small cards: bold title, host and time, details in a quote.
 
 To see an alert for real: `rc-service tv-remote stop`, wait up to two minutes for "TV Remote non risponde", then `rc-service tv-remote start` and wait for "di nuovo online".
 
