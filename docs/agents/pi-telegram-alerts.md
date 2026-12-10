@@ -15,8 +15,8 @@ Limit: the Pi watches itself. If it is switched off or frozen it cannot write; y
 As root. The token is typed without being shown and never reaches the shell history.
 
 ```sh
-umask 077; stty -echo; printf 'Bot token: '; read -r T; stty echo; echo; printf 'Chat id: '; read -r C
-printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\n' "$T" "$C" > /etc/telegram-notify.env; unset T C
+OLD=$(umask); umask 077; stty -echo; printf 'Bot token: '; read -r T; stty echo; echo; printf 'Chat id: '; read -r C
+printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\n' "$T" "$C" > /etc/telegram-notify.env; unset T C; umask "$OLD"
 ls -l /etc/telegram-notify.env
 ```
 
