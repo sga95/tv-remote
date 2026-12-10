@@ -56,6 +56,7 @@ put /usr/local/bin/tv-notify <<'SH'
 #!/bin/sh
 # tv-notify <alert|warn|info|ok> <title> [details] [button text] [button https url] : one Telegram
 # card (bold title, host and time, quoted details, optional link button). Exit 0 sent, 1 not sent, 2 no config.
+# In a terminal it also prints the card, so tv-status, tv-pi and the others show what they sent.
 . /etc/telegram-notify.env 2>/dev/null
 L=${1:-info}; T=${2:-}; DT=${3:-}; BT=${4:-}; BU=${5:-}
 KB=""; case "$BU" in https://*) case "$BU$BT" in *'"'*|*'\'*) ;; *) KB="{\"inline_keyboard\":[[{\"text\":\"$BT\",\"url\":\"$BU\"}]]}";; esac;; esac
@@ -67,6 +68,7 @@ MSG="$I <b>$(esc "$T")</b>
 [ -n "$DT" ] && MSG="$MSG
 
 <blockquote>$(esc "$DT")</blockquote>"
+[ -t 1 ] && printf '%s %s\n%s\n' "$I" "$T" "$DT"   # run by hand in a terminal: show the card there too
 URL="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
 if command -v curl >/dev/null 2>&1; then
   OUT=$(curl -sS -m 15 --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$MSG" -d "parse_mode=HTML" -d "disable_notification=$S" ${KB:+--data-urlencode "reply_markup=$KB"} "$URL" 2>/dev/null)

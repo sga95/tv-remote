@@ -7,6 +7,7 @@
   - The bot runs as an OpenRC service (`tv-bot --forever`, `supervise-daemon`) instead of only from cron, so a reply comes in a few seconds instead of up to a minute; it shows "typing" as soon as a command arrives. Cron stays as a fallback.
   - `/reboot` and `/shutdown`: a 4-digit code first, valid 2 minutes, then `reboot` or `poweroff` (OpenRC stops the remote cleanly). The message is marked read with Telegram first, so a restart never reads it again; a warning when `lbu status` lists unsaved changes.
   - `/update`: downloads the runbook from `main` and runs Step 2 again, detached from the bot (the install may restart it), then sends the CHANGED and PROBLEM lines and the RESULT.
+  - Run by hand in a terminal, `tv-status`, `tv-pi` and the other scripts also print the card they send (before, nothing showed: the card went only to Telegram).
   - Every card in English, with dates as "10 Dec". Commands: `/status`, `/pi`, `/iphone`, `/update`, `/reboot`, `/shutdown`, `/help`; the bot menu is set again when it differs.
   - Checks: the bot against a stand-in Telegram (another chat and an old message ignored, `/PI@bot` understood, a wrong code gives a new code, the right code reboots once and marks the message read, `/update` started, unknown command answered); `/pi` against stand-in sysfs files (83 °C, throttling since boot, fan, weak Wi-Fi, garbage in `get_throttled` ignored); `/update` against the runbook read from disk (the installer it extracts passes `sh -n`; OK and PROBLEM results). Not yet run on the Pi.
 
