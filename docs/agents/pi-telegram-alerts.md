@@ -1,6 +1,6 @@
 # Raspberry Pi: Telegram alerts
 
-Optional. The Pi sends you a Telegram message when the remote stops answering, when the Pi loses the network, when its address no longer matches the certificate (the phone cannot connect), when it comes back, and when the Pi has just started (a restart you did not ask for usually means a power cut). You can also write `/status` to the bot and get a status card back within seconds. Once a day (09:07) it reminds you before the iPhone app (free Apple ID, 7 days) or the remote's certificate expires, and tells you about a new release of the remote or of Free My TV. Read the prompt and the rules in [README.md](README.md) first; the output lines are the same as in [All in one](pi-all-in-one.md) (`OK`, `CHANGED`, `PROBLEM`, `STOP`, `RESULT`).
+Optional. The Pi sends you a Telegram message when the remote stops answering, when the Pi loses the network, when its address no longer matches the certificate (the phone cannot connect), when it comes back, and when the Pi has just started (a restart you did not ask for usually means a power cut). You can also write `/status` to the bot and get a status card back within seconds. It also forwards the remote's own security records (wrong secrets and lockouts, a phone or app paired, an outbound connection, a setting the TV changed by itself) within two minutes; this needs a remote newer than 2.1.2, which writes them to `alerts.txt` (when and what, never who). Once a day (09:07) it reminds you before the iPhone app (free Apple ID, 7 days) or the remote's certificate expires, and tells you about a new release of the remote or of Free My TV. Read the prompt and the rules in [README.md](README.md) first; the output lines are the same as in [All in one](pi-all-in-one.md) (`OK`, `CHANGED`, `PROBLEM`, `STOP`, `RESULT`).
 
 What you need: a Telegram bot made with @BotFather (its token) and your chat id (write to the bot once, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and read `"chat":{"id":...}`).
 
@@ -114,6 +114,24 @@ fi
 if [ -n "$PEND" ]; then
   PL=${PEND%%|*}; PR=${PEND#*|}
   if tv-notify "$PL" "${PR%%|*}" "${PR#*|}"; then rm -f "$D/pending"; else echo "$PEND" > "$D/pending"; fi
+fi
+# 3. security records written by the remote itself (alerts.txt in its folder, a link to /run: memory only)
+DIR=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+U=$(sed -n 's/^command_user="\([^:"]*\).*$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+A=/run/tv-remote/alerts.txt
+if [ -n "$U" ] && [ -L "$DIR/alerts.txt" ]; then
+  [ -f "$A" ] || { mkdir -p /run/tv-remote; install -m 600 -o "$U" -g "$U" /dev/null "$A"; }
+  SZ=$(wc -c < "$A"); OFF=$(cat "$D/alerts-off" 2>/dev/null || echo "$SZ"); HD=$(head -c 19 "$A")
+  # the remote empties the file past 64 KB: smaller, or a different first line, means start again from 0
+  { [ "$SZ" -lt "$OFF" ] || [ "$HD" != "$(cat "$D/alerts-head" 2>/dev/null || echo "$HD")" ]; } && OFF=0
+  echo "$HD" > "$D/alerts-head"
+  if [ "$SZ" -gt "$OFF" ]; then
+    NEW=$(tail -c +$((OFF + 1)) "$A" | cut -c12- | tail -n 10)
+    N=$(tail -c +$((OFF + 1)) "$A" | grep -c .)
+    echo "$NEW" | grep -Eq 'LOCKED|locked out|OUTBOUND|INBOUND|paired|not paired' && LV=alert || LV=warn
+    tv-notify "$LV" "Sicurezza: $N eventi dal telecomando" "$NEW${N:+
+Dettagli nel pannello del proprietario.}" && echo "$SZ" > "$D/alerts-off"
+  else echo "$SZ" > "$D/alerts-off"; fi
 fi
 exit 0
 SH
@@ -256,6 +274,12 @@ LINE2='* * * * * /usr/local/bin/tv-bot'
 grep -qF "$LINE2" "$CR" 2>/dev/null && ok "cron runs the bot every minute" || { echo "$LINE2" >> "$CR"; changed "bot cron line added to $CR"; }
 LINE3='7 9 * * * /usr/local/bin/tv-daily'
 grep -qF "$LINE3" "$CR" 2>/dev/null && ok "cron runs the daily check at 09:07" || { echo "$LINE3" >> "$CR"; changed "daily cron line added to $CR"; }
+TU=$(sed -n 's/^command_user="\([^:"]*\).*$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+TD=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+if [ -z "$TU" ] || [ ! -d "$TD" ]; then problem "/etc/init.d/tv-remote has no command_user or directory: security alerts left off"
+elif [ -L "$TD/alerts.txt" ]; then ok "security records link in place ($TD/alerts.txt -> /run/tv-remote/alerts.txt)"
+elif [ -e "$TD/alerts.txt" ]; then problem "$TD/alerts.txt exists and is not a link: kept. Remove it yourself to turn security alerts on"
+else ln -s /run/tv-remote/alerts.txt "$TD/alerts.txt" && chown -h "$TU:$TU" "$TD/alerts.txt" && changed "security records link created ($TD/alerts.txt -> /run/tv-remote/alerts.txt)"; fi
 [ -d /etc/tv-alerts ] && ok "/etc/tv-alerts exists" || { mkdir -p /etc/tv-alerts; changed "/etc/tv-alerts created (reminder and release state)"; }
 . "$ENV"
 if curl -sS -m 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMyCommands" 2>/dev/null | grep -q '"command":"iphone"'; then ok "bot menu has /status and /iphone"
