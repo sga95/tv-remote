@@ -31,6 +31,7 @@ cat > /tmp/tv-install.sh <<'EOF'
 # Install or bring up to date the TV remote on Alpine Linux, as an OpenRC service.
 # Usage: sh /tmp/tv-install.sh <USER> <TV_IP>. Idempotent: it changes only what is missing, and says so.
 set -u
+umask 022   # a stricter umask left in the shell (umask 077 of the token step) would hide the download from the user
 U=${1:-}; TVIP=${2:-}; N=0; P=0; RESTART=0
 ok()      { echo "  OK        $1"; }
 changed() { N=$((N+1)); echo "  CHANGED   $1"; }
@@ -70,6 +71,7 @@ else
 fi
 S=$T/tv-remote-$V
 [ -f "$S/SHA256SUMS" ] || unzip -oq "$Z" -d "$T" || stop "unzip failed"
+chmod -R a+rX "$T"   # the user copies from here; a folder left by an earlier run may be root-only
 while read -r h n; do n=${n#\*}
   [ "$(sha256sum "$S/$n" | cut -d' ' -f1)" = "$h" ] || stop "$n inside the zip does not match SHA256SUMS"
 done < "$S/SHA256SUMS"

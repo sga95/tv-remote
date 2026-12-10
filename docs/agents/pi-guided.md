@@ -8,7 +8,7 @@ Run everything as root on the Pi (`ssh <USER>@<PI_IP>`, then `su -`). Every bloc
 
 ```sh
 U=<USER>; TVIP=<TV_IP>
-H=/home/$U; D=$H/tv-remote; T=/tmp/tv-remote-dl; mkdir -p "$T"
+umask 022; H=/home/$U; D=$H/tv-remote; T=/tmp/tv-remote-dl; mkdir -p "$T"
 as_user() { su -s /bin/sh "$U" -c "export HOME=$H; $1"; }
 ok() { echo "  OK        $1"; }; changed() { echo "  CHANGED   $1"; }; problem() { echo "  PROBLEM   $1"; }
 [ "$(id -u)" = 0 ] && [ "$U" != root ] && id "$U" >/dev/null && ok "root shell, remote user $U, folder $D"
@@ -49,7 +49,7 @@ echo "latest release: $V  published SHA-256: $WANT"
   || { wget -qO "$Z.part" "https://github.com/sga95/tv-remote/releases/download/v$V/tv-remote-$V.zip"
        [ "$(sha256sum "$Z.part" | cut -d' ' -f1)" = "$WANT" ] && mv "$Z.part" "$Z" && ok "downloaded, SHA-256 matches" \
        || { mv "$Z.part" "$Z.rejected"; problem "SHA-256 differs: STOP, do not use it (SECURITY.md)"; }; }
-S=$T/tv-remote-$V; [ -f "$Z" ] && { [ -f "$S/SHA256SUMS" ] || unzip -oq "$Z" -d "$T"; }
+S=$T/tv-remote-$V; [ -f "$Z" ] && { [ -f "$S/SHA256SUMS" ] || unzip -oq "$Z" -d "$T"; chmod -R a+rX "$T"; }
 [ -d "$D" ] || { as_user "mkdir -p '$D'"; changed "folder $D created"; }
 while read -r h n; do n=${n#\*}
   [ "$(sha256sum "$S/$n" | cut -d' ' -f1)" = "$h" ] || { problem "$n does not match SHA256SUMS: STOP"; break; }
