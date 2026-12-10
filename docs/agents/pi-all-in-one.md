@@ -54,7 +54,11 @@ echo "2/8 program files"
 # Downloaded as root into /tmp: the remote's own user may be barred from the internet by the outbound rule.
 J=$(wget -qO- https://api.github.com/repos/sga95/tv-remote/releases/latest) || stop "cannot read the latest release on GitHub"
 V=$(echo "$J" | grep -o '"tag_name": *"v[0-9.]*"' | sed 's/.*"v\([0-9.]*\)"/\1/')
-WANT=$(echo "$J" | grep -o 'SHA-256: [0-9a-f]\{64\}' | cut -d' ' -f2)
+WANT=$(echo "$J" | python3 -c 'import json, sys
+j = json.load(sys.stdin); z = "tv-remote-%s.zip" % j.get("tag_name", "v")[1:]
+d = next((a.get("digest") or "" for a in j.get("assets", []) if a.get("name") == z), "")
+print(d[7:] if d.startswith("sha256:") else "")' 2>/dev/null)   # the zip's SHA-256 as GitHub lists it
+[ -n "$WANT" ] || WANT=$(echo "$J" | grep -o '[^(]SHA-256: [0-9a-f]\{64\}' | tail -n 1 | sed 's/.*: //')   # else the zip's line in the notes
 [ -n "$V" ] && [ -n "$WANT" ] || stop "the release page shows no version or no SHA-256"
 mkdir -p "$T"; Z=$T/tv-remote-$V.zip
 if [ -f "$Z" ] && [ "$(sha256sum "$Z" | cut -d' ' -f1)" = "$WANT" ]; then ok "release $V already downloaded to $T and checked"

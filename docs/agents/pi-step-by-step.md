@@ -36,10 +36,10 @@ cd ~/tv-remote && grep -n "^import\|^from" remote_fast.py setup.py
 Run (reads only):
 
 ```sh
-wget -qO- https://api.github.com/repos/sga95/tv-remote/releases/latest | grep -oE '"tag_name": *"v[0-9.]+"|SHA-256: [0-9a-f]{64}'
+wget -qO- https://api.github.com/repos/sga95/tv-remote/releases/latest | grep -oE '"tag_name": *"v[0-9.]+"|"name": *"tv-remote-[0-9.]+\.zip"|"digest": *"sha256:[0-9a-f]{64}"'
 ```
 
-Expect: `"tag_name": "v<version>"` and `SHA-256: <64 hex>`. Note both.
+Expect: `"tag_name": "v<version>"`, then `"name": "tv-remote-<version>.zip"` and right after it `"digest": "sha256:<64 hex>"` (other files of the release have their own name and digest lines: take the one after the zip). Note the version and those 64 hex characters: they are the zip's SHA-256, the same as the line `SHA-256:` on its own in the release notes (the one in brackets, near the top, is `precheck.py`'s).
 
 In the code: the release workflow (`.github/workflows/release.yml`) builds the zip with `make_package.py`, which gives the same bytes for the same files (fixed dates and order), so the SHA-256 on the page is the fingerprint of the one true file.
 

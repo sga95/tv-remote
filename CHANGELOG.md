@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed, reported by the maintainer on the Pi with 2.1.3: Block 1 of the Pi runbooks stopped with "SHA-256 differs" although the zip was the right one. It read every `SHA-256:` in the release notes, and since `precheck.py` got its own SHA-256 in the notes (2.0.0) there are two, so it compared the zip with both at once. Now it takes the zip's SHA-256 that GitHub lists for the zip itself (the release's `digest`, read with python3), and only if that is missing the zip's own line in the notes; the step by step runbook says which line to note. Checks: the 2.1.3 release as GitHub serves it gives f5ea2578…12c5 (the zip), and notes with no colon still give the zip by its digest.
 - Asked by the maintainer: Pi health on request, a bot that answers at once, a clean shutdown and an update from the chat, and every Telegram message in English. In the Pi runbook [docs/agents/pi-telegram-alerts.md](docs/agents/pi-telegram-alerts.md), no change to the remote:
   - `/pi`: CPU temperature, CPU use measured over 1 second, load and frequency, memory, disk and boot card, power (under-voltage or slow-down now or since boot), fan, Wi-Fi signal; a warning card past set limits (70 °C, 90% CPU, memory under 10%, disk 90%, any throttling, Wi-Fi under -70 dBm).
   - The bot runs as an OpenRC service (`tv-bot --forever`, `supervise-daemon`) instead of only from cron, so a reply comes in a few seconds instead of up to a minute; it shows "typing" as soon as a command arrives. Cron stays as a fallback.
