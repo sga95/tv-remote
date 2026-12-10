@@ -186,7 +186,7 @@ sh /tmp/tv-install.sh <USER> <TV_IP>
 
 Expect on a first install: `CHANGED` lines for what was set up, `TODO pair the phone`, and `RESULT: OK, <n> change(s), 0 problem(s)`. Then pair the phone and run the same last line again: `RESULT: OK, 0 change(s), 0 problem(s)`.
 
-Updating to a new release is the same command: only the files that differ are copied (one `CHANGED` line each), the service is restarted once, and the settings, the certificate and the secrets stay.
+Updating to a new release is the same command: only the files that differ are copied (one `CHANGED` line each), the service is restarted once, and the settings, the certificate and the secrets stay. With [Telegram alerts](pi-telegram-alerts.md) set up, `/update remote` runs this same block on the Pi from the chat (the TV must be on) and sends back the `CHANGED`, `PROBLEM` and `RESULT` lines, with any address and the user name replaced.
 
 Not in this block, on purpose, because a wrong rule can lock everyone out of a headless Pi: the firewall (README "Running on a Raspberry Pi", step 5, and the outbound rule in [../proofs/outbound-rule-2026-11-18.md](../proofs/outbound-rule-2026-11-18.md)) and a static address set on the Pi itself ([Guided](pi-guided.md), G7). The router reservation is the safe way to a fixed address.
 
