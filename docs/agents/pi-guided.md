@@ -38,7 +38,12 @@ python3 --version; adb version | head -1; openssl version
 ```sh
 J=$(wget -qO- https://api.github.com/repos/sga95/tv-remote/releases/latest)
 V=$(echo "$J" | grep -o '"tag_name": *"v[0-9.]*"' | sed 's/.*"v\([0-9.]*\)"/\1/')
-WANT=$(echo "$J" | grep -o 'SHA-256: [0-9a-f]\{64\}' | cut -d' ' -f2); Z=$T/tv-remote-$V.zip
+WANT=$(echo "$J" | python3 -c 'import json, sys
+j = json.load(sys.stdin); z = "tv-remote-%s.zip" % j.get("tag_name", "v")[1:]
+d = next((a.get("digest") or "" for a in j.get("assets", []) if a.get("name") == z), "")
+print(d[7:] if d.startswith("sha256:") else "")' 2>/dev/null)   # the zip's SHA-256 as GitHub lists it
+[ -n "$WANT" ] || WANT=$(echo "$J" | grep -o '[^(]SHA-256: [0-9a-f]\{64\}' | tail -n 1 | sed 's/.*: //')   # else the zip's line in the notes
+Z=$T/tv-remote-$V.zip
 echo "latest release: $V  published SHA-256: $WANT"
 [ -f "$Z" ] && [ "$(sha256sum "$Z" | cut -d' ' -f1)" = "$WANT" ] && ok "zip already here and checked" \
   || { wget -qO "$Z.part" "https://github.com/sga95/tv-remote/releases/download/v$V/tv-remote-$V.zip"
