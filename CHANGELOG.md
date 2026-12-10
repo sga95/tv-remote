@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Asked by the maintainer: Pi health on request, a bot that answers at once, a clean shutdown and an update from the chat, and every Telegram message in English. In the Pi runbook [docs/agents/pi-telegram-alerts.md](docs/agents/pi-telegram-alerts.md), no change to the remote:
+  - `/pi`: CPU temperature, CPU use measured over 1 second, load and frequency, memory, disk and boot card, power (under-voltage or slow-down now or since boot), fan, Wi-Fi signal; a warning card past set limits (70 °C, 90% CPU, memory under 10%, disk 90%, any throttling, Wi-Fi under -70 dBm).
+  - The bot runs as an OpenRC service (`tv-bot --forever`, `supervise-daemon`) instead of only from cron, so a reply comes in a few seconds instead of up to a minute; it shows "typing" as soon as a command arrives. Cron stays as a fallback.
+  - `/reboot` and `/shutdown`: a 4-digit code first, valid 2 minutes, then `reboot` or `poweroff` (OpenRC stops the remote cleanly). The message is marked read with Telegram first, so a restart never reads it again; a warning when `lbu status` lists unsaved changes.
+  - `/update`: downloads the runbook from `main` and runs Step 2 again, detached from the bot (the install may restart it), then sends the CHANGED and PROBLEM lines and the RESULT.
+  - Run by hand in a terminal, `tv-status`, `tv-pi` and the other scripts also print the card they send (before, nothing showed: the card went only to Telegram).
+  - Every card in English, with dates as "10 Dec". Commands: `/status`, `/pi`, `/iphone`, `/update`, `/reboot`, `/shutdown`, `/help`; the bot menu is set again when it differs.
+  - Checks: the bot against a stand-in Telegram (another chat and an old message ignored, `/PI@bot` understood, a wrong code gives a new code, the right code reboots once and marks the message read, `/update` started, unknown command answered); `/pi` against stand-in sysfs files (83 °C, throttling since boot, fan, weak Wi-Fi, garbage in `get_throttled` ignored); `/update` against the runbook read from disk (the installer it extracts passes `sh -n`; OK and PROBLEM results). Not yet run on the Pi.
+
 ## 2.1.3 (2026-12-10)
 Telegram from the Raspberry Pi: security records in `alerts.txt` for the Pi to forward, `/status`, daily reminders and release news (all in the optional Pi runbook).
 
