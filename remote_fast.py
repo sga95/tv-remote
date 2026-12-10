@@ -852,8 +852,22 @@ def lan_ip():
 EV = collections.deque(maxlen=40)  # live security records, newest first, memory only: (time, what, who)
 
 
+# Opt-in copy of the security records for a notifier outside this program (Telegram alerts on the Pi:
+# docs/agents/pi-telegram-alerts.md). Written only when alerts.txt already exists, never created here.
+# It holds when and what, never who: no client address, and any address inside the text is masked.
+ALERTS_FILE, ALERTS_MAX = os.path.join(_dir, "alerts.txt"), 64 * 1024
+
+
 def ev(what, who):
     EV.appendleft((time.strftime("%H:%M:%S"), what, who))
+    try:
+        if os.path.getsize(ALERTS_FILE) > ALERTS_MAX:  # missing file: OSError, nothing written
+            open(ALERTS_FILE, "w").close()
+        line = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b|\[?[0-9a-fA-F]*:[0-9a-fA-F:]+:[0-9a-fA-F]*\]?(?::\d+)?", "<address>", what)
+        with open(ALERTS_FILE, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + " ".join(line.split()) + (" (locked out 5 min)" if "LOCKED" in who else "") + "\n")
+    except OSError:
+        pass
 
 
 def watch():

@@ -693,6 +693,24 @@ log = run_linked(["none"] * 24)
 assert [i for i, x in enumerate(e for e in log if e in ("look", "reconnect")) if x == "look"] == [2, 23], "looked for after 3 checks, then after 20 more"
 assert run_linked(["none"] * 3, found="192.0.2.31:5555")[-1] == "move 192.0.2.31:5555", "found at a new address: followed"
 assert "look" not in run_linked(["device"] * 0 + ["offline", "none", "unauthorized", "none", "none"]), "an unauthorized TV resets the count"
+# Opt-in alerts file for the Telegram notifier: nothing without alerts.txt; with it, when and what, never who.
+af = os.path.join(tmp, "alerts.txt")
+assert ns["ALERTS_FILE"] == af and not os.path.exists(af)
+ns["ev"]("wrong token", "192.168.0.9 -> LOCKED 5 min")
+assert not os.path.exists(af), "never created by the remote"
+open(af, "w").close()
+ns["ev"]("wrong token", "192.168.0.9 -> LOCKED 5 min")
+ns["ev"]("OUTBOUND 203.0.113.5:443", "192.168.0.9 pid 1")
+ns["ev"]("OUTBOUND [2001:db8::1]:443", "x")
+got = open(af, encoding="utf-8").read().splitlines()
+assert [g[20:] for g in got] == ["wrong token (locked out 5 min)", "OUTBOUND <address>", "OUTBOUND <address>"], got
+assert "192.168.0.9" not in open(af).read() and re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ", got[0])
+with open(af, "w") as f:
+    f.write("x" * (ns["ALERTS_MAX"] + 1))
+ns["ev"]("phone paired with the QR code", "192.168.0.9")
+assert open(af).read().endswith("phone paired with the QR code\n") and os.path.getsize(af) < 100, "emptied past 64 KB"
+os.remove(af)
+
 shutil.rmtree(tmp)
 # precheck.py: the check before the download. It must only look, and read the answers of the home network safely.
 pre_path = os.path.join(here, "precheck.py")
