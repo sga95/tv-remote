@@ -1,12 +1,12 @@
 # Raspberry Pi: Telegram alerts
 
-Optional. The Pi sends you a Telegram message when the remote stops answering, when the Pi loses the network, when its address no longer matches the certificate (the phone cannot connect), when it comes back, and when the Pi has just started (a restart you did not ask for usually means a power cut). You can also write `/status` to the bot and get a status card back within seconds. Read the prompt and the rules in [README.md](README.md) first; the output lines are the same as in [All in one](pi-all-in-one.md) (`OK`, `CHANGED`, `PROBLEM`, `STOP`, `RESULT`).
+Optional. The Pi sends you a Telegram message when the remote stops answering, when the Pi loses the network, when its address no longer matches the certificate (the phone cannot connect), when it comes back, and when the Pi has just started (a restart you did not ask for usually means a power cut). You can also write `/status` to the bot and get a status card back within seconds. Once a day (09:07) it reminds you before the iPhone app (free Apple ID, 7 days) or the remote's certificate expires, and tells you about a new release of the remote or of Free My TV. Read the prompt and the rules in [README.md](README.md) first; the output lines are the same as in [All in one](pi-all-in-one.md) (`OK`, `CHANGED`, `PROBLEM`, `STOP`, `RESULT`).
 
 What you need: a Telegram bot made with @BotFather (its token) and your chat id (write to the bot once, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and read `"chat":{"id":...}`).
 
 What it does not do: it never restarts the remote (the service's `supervise-daemon` already does), never reads or sends a secret or a page link, never touches the firewall or the network settings. It reads `cert.pem` (the public certificate, for its address and end date), `version.txt`, and the TV address in `tv.txt` only to ping the TV. The only data it sends to Telegram: the Pi's host name, yes/no for each check, the version, dates, uptime, temperature and free memory. No address leaves the Pi.
 
-Commands: the Pi asks Telegram for new messages (long polling, outbound only); nothing reaches the Pi from outside and no port is opened. Messages from any chat other than `TELEGRAM_CHAT_ID` are ignored without an answer, and so are messages older than 5 minutes. The only commands are `/status` and `/help`: none of them changes anything.
+Commands: the Pi asks Telegram for new messages (long polling, outbound only); nothing reaches the Pi from outside and no port is opened. Messages from any chat other than `TELEGRAM_CHAT_ID` are ignored without an answer, and so are messages older than 5 minutes. The commands are `/status`, `/iphone` and `/help`. `/iphone` (or `/iphone dd/mm`) only records the day you imported the iPhone app, in `/etc/tv-alerts/iphone`; nothing else changes anything. State under `/etc/tv-alerts` is saved with `lbu commit -d` only when it is the only unsaved change on the Pi, so a change of yours is never committed by surprise. Release checks ask the public GitHub API, without a token.
 
 Limit: the Pi watches itself. If it is switched off or frozen it cannot write; you learn it from the "Pi started" message when it comes back. Noticing a dead Pi from outside needs a heartbeat service on the internet, which this setup does not use.
 
@@ -53,10 +53,11 @@ put() { # $1 = path; the file content comes on stdin
 
 put /usr/local/bin/tv-notify <<'SH'
 #!/bin/sh
-# tv-notify <alert|warn|info|ok> <title> [details]  : one Telegram card (bold title, host and time,
-# quoted details). Exit 0 sent, 1 not sent, 2 no config.
+# tv-notify <alert|warn|info|ok> <title> [details] [button text] [button https url] : one Telegram
+# card (bold title, host and time, quoted details, optional link button). Exit 0 sent, 1 not sent, 2 no config.
 . /etc/telegram-notify.env 2>/dev/null
-L=${1:-info}; T=${2:-}; DT=${3:-}
+L=${1:-info}; T=${2:-}; DT=${3:-}; BT=${4:-}; BU=${5:-}
+KB=""; case "$BU" in https://*) case "$BU$BT" in *'"'*|*'\'*) ;; *) KB="{\"inline_keyboard\":[[{\"text\":\"$BT\",\"url\":\"$BU\"}]]}";; esac;; esac
 [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] && [ -n "$T" ] || exit 2
 case "$L" in alert) I="🚨"; S=false;; warn) I="⚠️"; S=false;; ok) I="✅"; S=true;; *) I="📺"; S=true;; esac
 esc() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
@@ -67,7 +68,7 @@ MSG="$I <b>$(esc "$T")</b>
 <blockquote>$(esc "$DT")</blockquote>"
 URL="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
 if command -v curl >/dev/null 2>&1; then
-  OUT=$(curl -sS -m 15 --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$MSG" -d "parse_mode=HTML" -d "disable_notification=$S" "$URL" 2>/dev/null)
+  OUT=$(curl -sS -m 15 --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$MSG" -d "parse_mode=HTML" -d "disable_notification=$S" ${KB:+--data-urlencode "reply_markup=$KB"} "$URL" 2>/dev/null)
 else
   ENC=$(printf '%s' "$MSG" | od -An -tx1 | tr -d ' \n' | sed 's/../%&/g')
   OUT=$(wget -qO- -T 15 --post-data "chat_id=$TELEGRAM_CHAT_ID&parse_mode=HTML&disable_notification=$S&text=$ENC" "$URL" 2>/dev/null)
@@ -144,8 +145,10 @@ EXP=$(openssl x509 -in "$DIR/cert.pem" -noout -enddate 2>/dev/null | cut -d= -f2
 UP=$(cut -d. -f1 /proc/uptime); T=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
 MEM=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
 OPEN=$(cat "$W/state" 2>/dev/null)
+IPH=$(cat /etc/tv-alerts/iphone 2>/dev/null); [ -n "$IPH" ] && IPH="
+App iPhone valida fino al $(date -d "@$((IPH + 7 * 86400))" +%d/%m)"
 INFO="Versione $V · certificato fino al ${EXP:-?}
-Pi acceso da $((UP / 86400)) g $((UP % 86400 / 3600)) h · ${T:+$((T / 1000)) °C · }$MEM MB liberi${OPEN:+
+Pi acceso da $((UP / 86400)) g $((UP % 86400 / 3600)) h · ${T:+$((T / 1000)) °C · }$MEM MB liberi$IPH${OPEN:+
 Avviso aperto dalle $(date -d "@${OPEN%% *}" +%H:%M): ${OPEN#* }}"
 if [ "$BAD" = 0 ]; then tv-notify ok "Tutto ok" "$L
 $INFO"; else tv-notify warn "$BAD controlli non vanno" "$L
@@ -167,14 +170,16 @@ while [ "$(date +%s)" -lt "$END" ]; do
   WAIT=$(( END - $(date +%s) )); [ "$WAIT" -gt 0 ] || break
   R=$(curl -sS -m $((WAIT + 10)) "$B/getUpdates?offset=$OFF&timeout=$WAIT&allowed_updates=%5B%22message%22%5D" 2>/dev/null) || { sleep 5; continue; }
   NOW=$(date +%s)
-  echo "$R" | jq -r --arg c "$TELEGRAM_CHAT_ID" '.result[]? | [.update_id, ((.message.chat.id // 0 | tostring) == $c), (.message.date // 0), ((.message.text // "") | split(" ")[0] | split("@")[0])] | @tsv' |
-  while IFS="$(printf '\t')" read -r id mine when cmd; do
+  echo "$R" | jq -r --arg c "$TELEGRAM_CHAT_ID" '.result[]? | [.update_id, ((.message.chat.id // 0 | tostring) == $c), (.message.date // 0), ((.message.text // "") | split(" ")[0] | split("@")[0]), ((.message.text // "") | split(" ")[1] // "")] | @tsv' |
+  while IFS="$(printf '\t')" read -r id mine when cmd arg; do
     echo $((id + 1)) > "$W/offset"
     [ "$mine" = true ] || continue                # someone else: ignored, no answer
     [ $((NOW - when)) -lt 300 ] || continue       # older than 5 minutes (Pi was off): ignored
     case "$cmd" in
       /status) tv-status ;;
-      /start|/help) tv-notify info "Comandi" "/status  stato del telecomando e del Pi" ;;
+      /iphone) tv-iphone "$arg" ;;
+      /start|/help) tv-notify info "Comandi" "/status  stato del telecomando e del Pi
+/iphone  app iPhone reimportata oggi (o /iphone gg/mm): promemoria prima dei 7 giorni" ;;
       *) tv-notify info "Comando sconosciuto" "Scrivi /status oppure /help" ;;
     esac
   done
@@ -182,19 +187,85 @@ done
 exit 0
 SH
 
+put /usr/local/bin/tv-save-state <<'SH'
+#!/bin/sh
+# tv-save-state : on diskless Alpine, save /etc/tv-alerts with lbu, but only when it is the only
+# unsaved change: never commit something of yours by surprise. Prints OK / PENDING.
+command -v lbu >/dev/null 2>&1 || { echo OK; exit 0; }
+P=$(lbu status 2>/dev/null)
+[ -z "$P" ] && { echo OK; exit 0; }
+if [ -z "$(echo "$P" | grep -v 'etc/tv-alerts')" ]; then lbu commit -d >/dev/null 2>&1 && { echo OK; exit 0; }; fi
+echo PENDING; exit 1
+SH
+
+put /usr/local/bin/tv-iphone <<'SH'
+#!/bin/sh
+# tv-iphone [dd/mm] : remembers the day the iPhone app was imported (today if no date) and answers
+# with the day it expires (7 days, free Apple ID). tv-daily reminds you from day 5.
+S=/etc/tv-alerts; mkdir -p "$S"; Y=$(date +%Y)
+case "${1:-}" in
+  '') D=$(date +%s) ;;
+  [0-3][0-9]/[01][0-9]) D=$(date -d "$Y-${1#*/}-${1%/*} 12:00" +%s 2>/dev/null) || D=""
+    [ -n "$D" ] && [ "$D" -gt "$(date +%s)" ] && D=$(date -d "$((Y - 1))-${1#*/}-${1%/*} 12:00" +%s) ;;
+  *) D="" ;;
+esac
+[ -n "$D" ] || { tv-notify info "Data non valida" "Scrivi /iphone oppure /iphone 07/12"; exit 1; }
+echo "$D" > "$S/iphone"
+[ "$(tv-save-state)" = OK ] && KEEP="Salvato anche per i riavvii." || KEEP="Per tenerlo dopo un riavvio: lbu commit -d (ci sono altre modifiche non salvate)."
+tv-notify ok "App iPhone registrata" "Importata il $(date -d "@$D" +%d/%m), scade il $(date -d "@$((D + 7 * 86400))" +%d/%m). Ti avviso 2 giorni prima.
+$KEEP"
+SH
+
+put /usr/local/bin/tv-daily <<'SH'
+#!/bin/sh
+# tv-daily : once a day. Reminders before things expire, and new releases.
+#  - iPhone app (free Apple ID: 7 days from the import, date set with /iphone): reminder on day 6 and 7
+#  - certificate of the remote: reminder 30 days before it ends
+#  - new stable release of tv-remote (compared with version.txt) and of Free My TV (once per version)
+DIR=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+S=/etc/tv-alerts; mkdir -p "$S"; NOW=$(date +%s); CH=0
+if [ -s "$S/iphone" ]; then
+  DAY=$(( (NOW - $(cat "$S/iphone")) / 86400 )); END=$(date -d "@$(( $(cat "$S/iphone") + 7 * 86400 ))" +%d/%m)
+  if [ "$DAY" -ge 7 ]; then tv-notify alert "App iPhone scaduta" "Scaduta il $END. Reimportala con iloader via cavo, poi scrivi /iphone."
+  elif [ "$DAY" -ge 5 ]; then tv-notify warn "App iPhone in scadenza" "Scade il $END. Reimportala con iloader via cavo, poi scrivi /iphone."; fi
+fi
+if [ -f "$DIR/cert.pem" ] && ! openssl x509 -in "$DIR/cert.pem" -noout -checkend 2592000 >/dev/null 2>&1; then
+  tv-notify warn "Certificato in scadenza" "Il certificato del telecomando scade entro 30 giorni ($(openssl x509 -in "$DIR/cert.pem" -noout -enddate | cut -d= -f2)). Va rifatto con setup.py e poi il telefono va abbinato di nuovo."
+fi
+latest() { curl -sS -m 20 "https://api.github.com/repos/$1/releases/latest" 2>/dev/null | jq -r 'select(.tag_name) | "\(.tag_name)\t\(.html_url)"'; }
+V=$(cat "$DIR/version.txt" 2>/dev/null)
+R=$(latest sga95/tv-remote); TAG=$(echo "$R" | cut -f1); URL=$(echo "$R" | cut -f2)
+if [ -n "$TAG" ] && [ -n "$V" ] && [ "${TAG#v}" != "${V#v}" ] && [ "$(cat "$S/seen-tv-remote" 2>/dev/null)" != "$TAG" ]; then
+  tv-notify info "Nuova versione del telecomando: ${TAG#v}" "Sul Pi c'è la $V. Aggiorna con il Blocco 1 di pi-all-in-one." "📦 Apri la release" "$URL" && { echo "$TAG" > "$S/seen-tv-remote"; CH=1; }
+fi
+R=$(latest simbasjungles/free-my-tv); TAG=$(echo "$R" | cut -f1); URL=$(echo "$R" | cut -f2)
+if [ -n "$TAG" ]; then
+  OLD=$(cat "$S/seen-free-my-tv" 2>/dev/null)
+  if [ -z "$OLD" ]; then echo "$TAG" > "$S/seen-free-my-tv"; CH=1   # first run: remember, do not announce
+  elif [ "$OLD" != "$TAG" ]; then
+    tv-notify info "Nuova versione di Free My TV: ${TAG#v}" "Prima: ${OLD#v}. Controlla le note prima di aggiornare il TV." "📦 Apri la release" "$URL" && { echo "$TAG" > "$S/seen-free-my-tv"; CH=1; }
+  fi
+fi
+[ "$CH" = 1 ] && tv-save-state >/dev/null
+exit 0
+SH
+
 CR=/etc/crontabs/root; LINE='*/2 * * * * /usr/local/bin/tv-remote-watch'
 grep -qF "$LINE" "$CR" 2>/dev/null && ok "cron runs the watch every 2 minutes" || { echo "$LINE" >> "$CR"; changed "cron line added to $CR"; }
 LINE2='* * * * * /usr/local/bin/tv-bot'
 grep -qF "$LINE2" "$CR" 2>/dev/null && ok "cron runs the bot every minute" || { echo "$LINE2" >> "$CR"; changed "bot cron line added to $CR"; }
+LINE3='7 9 * * * /usr/local/bin/tv-daily'
+grep -qF "$LINE3" "$CR" 2>/dev/null && ok "cron runs the daily check at 09:07" || { echo "$LINE3" >> "$CR"; changed "daily cron line added to $CR"; }
+[ -d /etc/tv-alerts ] && ok "/etc/tv-alerts exists" || { mkdir -p /etc/tv-alerts; changed "/etc/tv-alerts created (reminder and release state)"; }
 . "$ENV"
-if curl -sS -m 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMyCommands" 2>/dev/null | grep -q '"command":"status"'; then ok "bot menu has /status"
-elif curl -sS -m 15 -H 'Content-Type: application/json' -d '{"commands":[{"command":"status","description":"Stato del telecomando e del Pi"},{"command":"help","description":"Comandi"}]}' "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" 2>/dev/null | grep -q '"ok":true'; then changed "bot menu set: /status, /help"
+if curl -sS -m 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMyCommands" 2>/dev/null | grep -q '"command":"iphone"'; then ok "bot menu has /status and /iphone"
+elif curl -sS -m 15 -H 'Content-Type: application/json' -d '{"commands":[{"command":"status","description":"Stato del telecomando e del Pi"},{"command":"iphone","description":"App iPhone reimportata oggi (o /iphone gg/mm)"},{"command":"help","description":"Comandi"}]}' "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" 2>/dev/null | grep -q '"ok":true'; then changed "bot menu set: /status, /iphone, /help"
 else problem "could not set the bot menu (Telegram not reached?): run this block again later"; fi
 rc-update show default 2>/dev/null | grep -q '^ *crond ' && ok "crond starts at boot" || { rc-update add crond default >/dev/null; changed "crond added to the default runlevel"; }
 rc-service crond status >/dev/null 2>&1 && ok "crond is running" || { rc-service crond start >/dev/null 2>&1 && changed "crond started" || problem "crond did not start: rc-service crond start"; }
 
 if command -v lbu >/dev/null 2>&1; then
-  for f in "$ENV" /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot "$CR"; do
+  for f in "$ENV" /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot /usr/local/bin/tv-save-state /usr/local/bin/tv-iphone /usr/local/bin/tv-daily /etc/tv-alerts "$CR"; do
     if lbu include -l 2>/dev/null | grep -q "${f#/}"; then ok "$f is in the saved paths"
     else lbu include "$f"; changed "$f added to the saved paths"; fi
   done
@@ -230,8 +301,10 @@ pi5 · 10/12, 01:20
   Pi acceso da 4 g 10 h · 48 °C · 7310 MB liberi
 ```
 
+After you import the iPhone app with iloader, write `/iphone` (or `/iphone 07/12` for an earlier day): the bot answers with the day it expires and reminds you two days before.
+
 To see an alert for real: `rc-service tv-remote stop`, wait up to two minutes for "TV Remote non risponde", then `rc-service tv-remote start` and wait for "di nuovo online".
 
 ## Remove
 
-`sed -i '\#/usr/local/bin/tv-remote-watch#d; \#/usr/local/bin/tv-bot#d' /etc/crontabs/root`, then `rm /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot` and, on diskless, `lbu exclude` the same paths and `lbu commit -d`. The token stays in `/etc/telegram-notify.env` until you delete it.
+`sed -i '\#/usr/local/bin/tv-remote-watch#d; \#/usr/local/bin/tv-bot#d; \#/usr/local/bin/tv-daily#d' /etc/crontabs/root`, then `rm /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot /usr/local/bin/tv-save-state /usr/local/bin/tv-iphone /usr/local/bin/tv-daily` and `rm -r /etc/tv-alerts` and, on diskless, `lbu exclude` the same paths and `lbu commit -d`. The token stays in `/etc/telegram-notify.env` until you delete it.
