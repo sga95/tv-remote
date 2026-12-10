@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Asked by the maintainer: Telegram bot commands from the Pi. `/status` answers with a card: service, port 8765, network, Pi address against the certificate, TV reachable, version, certificate end date, uptime, temperature, free memory. The watch also alerts when the Pi's address no longer matches the certificate (the cause of "the phone cannot connect" after a router restart). Long polling, outbound only; other chats and messages older than 5 minutes are ignored; no command changes anything. Runbook: [docs/agents/pi-telegram-alerts.md](docs/agents/pi-telegram-alerts.md). Checks: scripts run against stand-in commands (owner's /status answered, another chat and an old message ignored, `/help@bot` understood). Not yet run on the Pi.
+
+## Unreleased
+
 - Asked by the maintainer: Telegram alerts from the Pi. New runbook [docs/agents/pi-telegram-alerts.md](docs/agents/pi-telegram-alerts.md): a cron watch every 2 minutes sends a message when the remote stops answering (service stopped, port 8765 closed, no route, router not answering), when it is back with how long it was down, and once per boot. No change to the remote's code; nothing secret is sent. Checks: the watch run against stand-in commands (start, service down and back, Wi-Fi drop reported when it ends). Not yet run on the Pi.
 
 ## 2.1.2 (2026-12-09)
