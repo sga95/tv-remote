@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.1.5 (2026-12-11)
+Smart, the new default layout: the touchpad where the thumb rests, for the right or the left hand; `/update remote`, `bot` or `all` from Telegram in the Pi runbook.
 
+- Asked by the maintainer: publish it as a stable release, to try Smart on the phone (the Pi takes the latest stable release with `/update remote`).
 - Asked by the maintainer: a layout with the touchpad where the thumb rests, also for left-handed people, named Smart and made the default. **Smart** is first in the Layout control: the touchpad moves low on the screen, two thirds wide on the side of the hand, 300 px tall (250 in Touch); the volume keys stand next to it on the inner side, Back and Home just above it on the side of the hand, and the apps, Sound, power, play, input and channels go to the top. A **Hand** control, shown with Smart only, picks Right hand (default) or Left hand, the mirror image (`direction:rtl` on the grid); app names and Sound keep their reading order. Same keys as Touch, CSS only, no new request to the TV.
   - Smart is the default on a phone that opens the page for the first time, and also on one that used Touch: the choice was kept as `lay`, and every page that opened saved Touch there even when nobody chose it, so it is now kept as `layout` and Touch becomes Smart once. A phone that chose Future, 90s or Simple keeps it. The hand is kept as `hand`, on the phone only.
   - Checks: the choices, the default and their rules on both pages. In Chromium at 430 x 932 with the iPhone's top safe area: the maintainer's resting thumb (between Power and CH+ in Touch, 72% across and 57.5% down) falls inside the touchpad with Right hand, and 28% across inside it with Left hand; a new phone and one that had Touch open on Smart, one that had Future or Simple keeps it; the hand is kept after a reload; Hand hidden with the other layouts; Touch, Future, 90s and Simple unchanged; no page error. Not yet tried on the phone.
