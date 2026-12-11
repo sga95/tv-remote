@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.1.6 (2026-12-11)
+Smart: everything under the app row 44 px lower, nearer the thumb.
 
+- Asked by the maintainer: publish it as a stable release, to try it on the phone.
 - Asked by the maintainer after trying Smart on the phone: everything under the app row a little lower, by about two dots of the touchpad. Smart now leaves 44 px more under the apps (the dots are 22 px apart), so Sound, the power row, Back and Home, the volume and the touchpad all sit 44 px lower. Checks: the rule on both pages; in Chromium at 430 x 932 with the iPhone's top safe area, the touchpad goes from 412-712 to 456-756 px and the whole remote still fits without scrolling (zoom 1); no page error. Not yet tried on the phone.
 
 ## 2.1.5 (2026-12-11)
