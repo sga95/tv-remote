@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Asked by the maintainer: Power next to the channel keys could be pressed by mistake; the same for every key: score the harm of a wrong press and reorder Smart without changing spaces or sizes. Each key got a harm score (S: 1 = undone by the opposite key, up to 5 = Power, the TV off and the remote cut off until the TV is on again) and a use score (F: 1 rare to 5 constant: touchpad, Back). A key's risk = S x the use of its direct neighbours (gap up to 24 px) weighted by the share of its edge they face. Out of 72 orders of the keys in their slots (Back kept at the thumb edge; touchpad, volume, apps and Sound in place), the one taken has the lowest risk for Power and the frequent keys nearest the thumb, within 1.5% of the lowest total. In Smart (right hand; the left hand is its mirror): Power, Input, Play/Pause, then the channel pill on the side of the hand (was: channels, Power, Play/Pause, Input); Keyboard, Home, Menu, Back (was: Keyboard, Menu, Home, Back); Mute above Vol+ (was between Vol+ and Vol-). Risk: Power 41 to 15, Home 43 to 23, Input 27 to 23, Mute 26 to 20; all keys 282 to 250 (-11%). CSS only: `order` inside the same slots. Checks: the rules on both pages; in Chromium at 430 x 932 every key and the touchpad keep their size and place in the grid (touchpad 515-815 px), the left hand is the exact mirror, Touch, Future, 90s and Simple are unchanged, no page error. Not yet tried on the phone.
+
 ## 2.1.7 (2026-12-11)
 Smart: the whole remote up to 59 px lower, the centre of the touchpad under the thumb.
 

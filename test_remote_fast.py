@@ -293,6 +293,8 @@ for p in (owner_page, plain_page):
     assert ".oh .pad{order:6;grid-column:span 2;height:300px}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
     assert ".oh .apps{margin-bottom:44px}" in p, "Smart: everything under the apps two touchpad dots lower"
     assert "if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
+    assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
+        and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
 # Bluetooth switch and kept choices: the last press is saved; a choice the TV undid by itself is recorded and set again.
 ns["adb"] = lambda *a, **k: sec_answer("", "")
 assert ns["security"]()["bt"] == "on"
