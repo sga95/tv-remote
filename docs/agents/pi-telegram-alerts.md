@@ -4,9 +4,9 @@ Optional. The Pi sends you a Telegram message when the remote stops answering, w
 
 What you need: a Telegram bot made with @BotFather (its token) and your chat id (write to the bot once, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and read `"chat":{"id":...}`).
 
-What it does not do: it never restarts the remote by itself (the service's `supervise-daemon` already does; only `/update remote`, when it installs a new release, and `/reboot` and `/shutdown`, confirmed with a code, with the whole Pi, stop it), never reads or sends a secret or a page link, never touches the firewall or the network settings. It reads `cert.pem` (the public certificate, for its address and end date), `version.txt`, and the TV address in `tv.txt` only to ping the TV and, for `/update remote`, to hand it to Block 1 on the Pi. The only data it sends to Telegram: the Pi's host name, yes/no for each check, the version, dates, uptime, temperature, CPU, memory, disk, power, fan and Wi-Fi figures, and the `CHANGED`, `PROBLEM` and `STOP` lines of an update, with any address and the remote's user name replaced. No address leaves the Pi.
+What it does not do: it never restarts the remote by itself (the service's `supervise-daemon` already does; only `/update remote`, when it installs a new release, and `/reboot` and `/shutdown`, confirmed with a code, with the whole Pi, stop it), never reads or sends a secret or a page link, never touches the firewall or the network settings. It reads `cert.pem` (the public certificate, for its address and end date), `version.txt`, and the TV address in `tv.txt` only to ping the TV and, for `/update remote`, to hand it to Block 1 on the Pi. It reads `version.txt` and `tv.txt` as the remote's user, first line only, so a link in that folder to a file only root may read shows nothing. The only data it sends to Telegram: the Pi's host name, yes/no for each check, the version, dates, uptime, temperature, CPU, memory, disk, power, fan and Wi-Fi figures, and the `CHANGED`, `PROBLEM` and `STOP` lines of an update, with any address and the remote's user name replaced. No address leaves the Pi.
 
-Commands: the Pi asks Telegram for new messages (long polling, outbound only); nothing reaches the Pi from outside and no port is opened. Messages from any chat other than `TELEGRAM_CHAT_ID` are ignored without an answer, and so are messages older than 5 minutes. A service (`/etc/init.d/tv-bot`, `tv-bot --forever` under `supervise-daemon`) keeps asking, so a reply comes in a few seconds; cron runs `tv-bot` every minute as a fallback, and it exits at once while the service runs. The commands are `/status`, `/pi`, `/iphone`, `/update`, `/reboot`, `/shutdown` and `/help`. Only four change something: `/iphone` (or `/iphone dd/mm`) records the day you imported the iPhone app, in `/etc/tv-alerts/iphone`; `/update bot` downloads this page from the `main` branch on GitHub and runs Step 2 again, `/update remote` downloads [All in one](pi-all-in-one.md) from `main` and runs its Block 1 with the user and the TV address of the installed service (Block 1 downloads the latest release and checks its SHA-256, as by hand), and `/update all` does both, the remote first; `/update` alone lists the three. As by hand, only what is published there runs, and Block 1 and Step 2 end with `lbu commit -d`. Block 1 needs the TV: `/update remote` first asks it, and if it does not answer it changes nothing and says so; `/reboot` and `/shutdown` answer with a 4-digit code and act only when you send the same command with that code within 2 minutes (`poweroff` and `reboot`: OpenRC stops the remote cleanly first). Before acting they tell Telegram the message was read, so a restart never reads it again, and they warn you when `lbu status` lists unsaved changes. State under `/etc/tv-alerts` is saved with `lbu commit -d` only when it is the only unsaved change on the Pi, so a change of yours is never committed by surprise. Release checks ask the public GitHub API, without a token.
+Commands: the Pi asks Telegram for new messages (long polling, outbound only); nothing reaches the Pi from outside and no port is opened. Messages from any chat other than `TELEGRAM_CHAT_ID`, or written there by anyone but that same account (your private chat with the bot: in a group, only you), are ignored without an answer, and so are messages older than 5 minutes. The bot's token goes to `curl` on its input, never on its command line, so other users on the Pi cannot read it in the process list. A service (`/etc/init.d/tv-bot`, `tv-bot --forever` under `supervise-daemon`) keeps asking, so a reply comes in a few seconds; cron runs `tv-bot` every minute as a fallback, and it exits at once while the service runs. The commands are `/status`, `/pi`, `/iphone`, `/update`, `/reboot`, `/shutdown` and `/help`. These change something: `/iphone` (or `/iphone dd/mm`) records the day you imported the iPhone app, in `/etc/tv-alerts/iphone`; `/update bot` downloads this page as it is in the latest release (its tag on GitHub, never the `main` branch, where changes wait until they are released) and runs Step 2 again, `/update remote` downloads [All in one](pi-all-in-one.md) from the same release and runs its Block 1 with the user and the TV address of the installed service (Block 1 downloads the latest release and checks its SHA-256, as by hand), and `/update all` does both, the remote first; `/update` alone lists the three. A page that does not download whole (its script must end with its closing line) runs nothing. As by hand, only what is published there runs, and Block 1 and Step 2 end with `lbu commit -d`. Block 1 needs the TV: `/update remote` first asks it, and if it does not answer it changes nothing and says so; `/reboot` and `/shutdown` answer with a 4-digit code and act only when you send the same command with that code within 2 minutes (`poweroff` and `reboot`: OpenRC stops the remote cleanly first). Before acting they tell Telegram the message was read, so a restart never reads it again, and they warn you when `lbu status` lists unsaved changes. State under `/etc/tv-alerts` is saved with `lbu commit -d` only when it is the only unsaved change on the Pi, so a change of yours is never committed by surprise. Release checks ask the public GitHub API, without a token.
 
 Limit: the Pi watches itself. If it is switched off or frozen it cannot write; you learn it from the "Pi restarted" message when it comes back. Noticing a dead Pi from outside needs a heartbeat service on the internet, which this setup does not use.
 
@@ -26,8 +26,10 @@ Expect: `-rw-------    1 root     root` in front of `/etc/telegram-notify.env`. 
 
 Runs as root. Idempotent: a second run must end with `RESULT: OK, 0 change(s), 0 problem(s)`.
 
+Bot installed from an older version of this page (before 3.0.0): it reads the pages from `main` and does not find this block any more, so `/update bot` and `/update remote` answer "update failed" and change nothing. Run this block once by hand; from then on `/update` reads the latest release.
+
 ```sh
-cat > /tmp/tv-alerts-install.sh <<'EOF'
+F=$(mktemp) && cat > "$F" <<'TV_ALERTS'
 #!/bin/sh
 # Install the Telegram alerts for the TV remote (Alpine, OpenRC, busybox crond). Idempotent.
 set -u
@@ -69,13 +71,9 @@ MSG="$I <b>$(esc "$T")</b>
 
 <blockquote>$(esc "$DT")</blockquote>"
 [ -t 1 ] && printf '%s %s\n%s\n' "$I" "$T" "$DT"   # run by hand in a terminal: show the card there too
-URL="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
-if command -v curl >/dev/null 2>&1; then
-  OUT=$(curl -sS -m 15 --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$MSG" -d "parse_mode=HTML" -d "disable_notification=$S" ${KB:+--data-urlencode "reply_markup=$KB"} "$URL" 2>/dev/null)
-else
-  ENC=$(printf '%s' "$MSG" | od -An -tx1 | tr -d ' \n' | sed 's/../%&/g')
-  OUT=$(wget -qO- -T 15 --post-data "chat_id=$TELEGRAM_CHAT_ID&parse_mode=HTML&disable_notification=$S&text=$ENC" "$URL" 2>/dev/null)
-fi
+command -v curl >/dev/null 2>&1 || exit 1   # Step 2 installs it
+# The address holds the token: it goes to curl on its input (-K -), never on its command line, which other users can read.
+OUT=$(printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TELEGRAM_BOT_TOKEN" | curl -sS -m 15 -K - --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$MSG" -d "parse_mode=HTML" -d "disable_notification=$S" ${KB:+--data-urlencode "reply_markup=$KB"} 2>/dev/null)
 case "$OUT" in *'"ok":true'*) exit 0;; *) exit 1;; esac
 SH
 
@@ -96,7 +94,7 @@ fi
 WHY=""
 GW=$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')
 if [ -z "$GW" ]; then WHY="network: no route, Wi-Fi down?"
-elif ! ping -c1 -W3 "$GW" >/dev/null 2>&1; then WHY="network: the router $GW does not answer"
+elif ! ping -c1 -W3 "$GW" >/dev/null 2>&1; then WHY="network: the router does not answer"
 elif ! rc-service tv-remote status >/dev/null 2>&1; then WHY="tv-remote service stopped (rc-service tv-remote status)"
 elif ! netstat -ltn 2>/dev/null | grep -q ':8765 '; then WHY="nothing listens on port 8765"
 else
@@ -144,6 +142,8 @@ put /usr/local/bin/tv-status <<'SH'
 # tv-status : sends the owner a status card of the TV remote and the Pi. Read only.
 # Sends no address, secret or link: only yes/no, versions, dates and counters.
 DIR=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+TU=$(sed -n 's/^command_user="\([^:"]*\).*$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+uline() { [ -n "$TU" ] && su -s /bin/sh "$TU" -c "head -n 1 '$1'" 2>/dev/null </dev/null | cut -c1-40; }   # as the remote's user, first line
 W=${TV_WATCH_DIR:-/run/tv-remote-watch}
 yes() { echo "✅ $1"; }
 no()  { echo "❌ $1"; }
@@ -156,11 +156,11 @@ L=$(
   if [ -z "$CERT" ]; then no "Certificate not found"
   elif ip -4 -o addr show scope global | grep -q " $CERT/"; then yes "Address matches the certificate"
   else no "Address changed: the phone cannot connect"; fi
-  TV=$(cut -d: -f1 "$DIR/tv.txt" 2>/dev/null)
+  TV=$(uline "$DIR/tv.txt" | cut -d: -f1 | tr -cd '0-9.')
   [ -n "$TV" ] && ping -c1 -W3 "$TV" >/dev/null 2>&1 && yes "TV reachable" || no "TV not answering (off or off the network)"
 )
 BAD=$(printf "%s\n" "$L" | grep -c "❌")
-V=$(cat "$DIR/version.txt" 2>/dev/null); V=${V:-?}
+V=$(uline "$DIR/version.txt" | tr -cd '0-9A-Za-z.+-'); V=${V:-?}
 EXP=$(openssl x509 -in "$DIR/cert.pem" -noout -enddate 2>/dev/null | cut -d= -f2)
 [ -n "$EXP" ] && EXP=$(date -d "$(echo "$EXP" | sed 's/ GMT$//')" +"%d %b %Y" 2>/dev/null || echo "$EXP")
 UP=$(cut -d. -f1 /proc/uptime); T=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
@@ -179,8 +179,8 @@ SH
 put /usr/local/bin/tv-bot <<'SH'
 #!/bin/sh
 # tv-bot [--forever] : answers the owner's commands on Telegram. Long polling, outbound only: the Pi
-# asks Telegram, nothing reaches the Pi from outside. Any chat but TELEGRAM_CHAT_ID is ignored, and
-# so is any message older than 5 minutes.
+# asks Telegram, nothing reaches the Pi from outside. Any chat but TELEGRAM_CHAT_ID is ignored, and so is
+# any message written by another account than that one (a group member) or older than 5 minutes.
 # --forever: run by the service /etc/init.d/tv-bot, never stops, so a reply comes in a few seconds.
 # Without it: run by cron every minute as a fallback; it exits at once while the service runs.
 PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin; export PATH
@@ -189,12 +189,13 @@ if [ "${1:-}" = --forever ]; then flock 9; END=0; else flock -n 9 || exit 0; END
 . /etc/telegram-notify.env 2>/dev/null
 [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] || { [ "$END" = 0 ] && sleep 300; exit 2; }
 W=${TV_WATCH_DIR:-/run/tv-remote-watch}; mkdir -p "$W"; CF=/run/tv-bot-confirm
-B="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}"
-typing() { curl -sS -m 5 -d "chat_id=$TELEGRAM_CHAT_ID" -d action=typing "$B/sendChatAction" >/dev/null 2>&1 9>&-; }
+tg() { # $1 = method and query, then curl's options. The address holds the token: curl gets it on its input, never on its command line.
+  TGM=$1; shift; printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$TELEGRAM_BOT_TOKEN" "$TGM" | curl -sS -K - "$@"; }
+typing() { tg sendChatAction -m 5 -d "chat_id=$TELEGRAM_CHAT_ID" -d action=typing >/dev/null 2>&1 9>&-; }
 power() { # $1 = /shutdown or /reboot, $2 = the code typed, $3 = update id. Two steps: a code, then the code back.
   if [ -n "$2" ] && [ -s "$CF" ] && read -r c code t < "$CF" && [ "$c" = "$1" ] && [ "$code" = "$2" ] && [ $(( $(date +%s) - ${t:-0} )) -lt 120 ]; then
     rm -f "$CF"
-    curl -sS -m 10 "$B/getUpdates?offset=$(($3 + 1))&timeout=0" >/dev/null 2>&1 9>&-   # confirmed: never read again after the restart
+    tg "getUpdates?offset=$(($3 + 1))&timeout=0" -m 10 >/dev/null 2>&1 9>&-   # confirmed: never read again after the restart
     if [ "$1" = /shutdown ]; then
       tv-notify warn "Pi shutting down" "The remote stops cleanly in a few seconds.
 To switch it on again: unplug and plug in the power (or press the Pi 5's button)."
@@ -214,10 +215,10 @@ Careful: there are changes not saved with lbu, they will be lost. First: lbu com
 while :; do
   if [ "$END" = 0 ]; then WAIT=50; else WAIT=$(( END - $(date +%s) )); [ "$WAIT" -gt 0 ] || break; fi
   OFF=$(cat "$W/offset" 2>/dev/null || echo 0)
-  R=$(curl -sS -m $((WAIT + 10)) "$B/getUpdates?offset=$OFF&timeout=$WAIT&allowed_updates=%5B%22message%22%5D" 2>/dev/null 9>&-) || { sleep 5; continue; }
+  R=$(tg "getUpdates?offset=$OFF&timeout=$WAIT&allowed_updates=%5B%22message%22%5D" -m $((WAIT + 10)) 2>/dev/null 9>&-) || { sleep 5; continue; }
   case "$R" in *'"ok":true'*) ;; *) sleep 10; continue ;; esac   # wrong token or another poller: no fast loop
   NOW=$(date +%s)
-  echo "$R" | jq -r --arg c "$TELEGRAM_CHAT_ID" '.result[]? | [.update_id, ((.message.chat.id // 0 | tostring) == $c), (.message.date // 0), ((.message.text // "") | split(" ")[0] | split("@")[0] | ascii_downcase), ((.message.text // "") | split(" ")[1] // "")] | @tsv' |
+  echo "$R" | jq -r --arg c "$TELEGRAM_CHAT_ID" '.result[]? | [.update_id, (((.message.chat.id // 0 | tostring) == $c) and ((.message.from.id // 0 | tostring) == $c)), (.message.date // 0), ((.message.text // "") | split(" ")[0] | split("@")[0] | ascii_downcase), ((.message.text // "") | split(" ")[1] // "")] | @tsv' |
   while IFS="$(printf '\t')" read -r id mine when cmd arg; do
     echo $((id + 1)) > "$W/offset"
     [ "$mine" = true ] || continue                # someone else: ignored, no answer
@@ -312,37 +313,46 @@ SH
 
 put /usr/local/bin/tv-update <<'SH'
 #!/bin/sh
-# tv-update <remote|bot|all> : brings up to date, as published on GitHub (main), the remote (Block 1 of
-# pi-all-in-one: the latest release, its SHA-256 checked) and/or these commands and alerts (Step 2 of this
-# page), and sends one card per part. Started by /update, detached from the bot (an install may restart a
-# service). Addresses and the remote's user name in what it sends are replaced: no address leaves the Pi.
+# tv-update <remote|bot|all> : brings up to date, as published in the latest release on GitHub (the pages at
+# its tag, never main), the remote (Block 1 of pi-all-in-one: the latest release, its SHA-256 checked) and/or
+# these commands and alerts (Step 2 of this page), and sends one card per part. Started by /update, detached
+# from the bot (an install may restart a service). Addresses and the remote's user name in what it sends are
+# replaced: no address leaves the Pi.
 PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin; export PATH
+umask 077   # its logs and downloads: root only
 exec 8>/run/tv-update.lock; flock -n 8 || { tv-notify info "Update already running" "The result follows when it ends."; exit 0; }
-G=https://raw.githubusercontent.com/sga95/tv-remote/main/docs/agents
 TU=$(sed -n 's/^command_user="\([^:"]*\).*$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
 TD=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+uline() { [ -n "$TU" ] && su -s /bin/sh "$TU" -c "head -n 1 '$1'" 2>/dev/null 8>&- </dev/null | cut -c1-64; }   # as the remote's user, first line
+TAG=$(curl -fsS -m 30 https://api.github.com/repos/sga95/tv-remote/releases/latest 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null)
+echo "$TAG" | grep -Eqx 'v[0-9][0-9.]*' || TAG=""
 # The user name as a whole word (twice: "u:u" has two that share the ":").
 W="(^|[^A-Za-z0-9_.-])$TU([^A-Za-z0-9_.-]|\$)"
 mask() { sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<address>/g' | if [ -n "$TU" ]; then sed -E "s#$W#\1<user>\2#g; s#$W#\1<user>\2#g"; else cat; fi; }
-run() { # $1 = name on the card, $2 = page, $3 = script, then its arguments: download, run, one card.
-  WHAT=$1; PAGE=$2; S=$3; LOG=/run/tv-update-${3##*/}.log; shift 3
-  if curl -fsS -m 30 "$G/$PAGE" 2>/dev/null | awk -v s="cat > $S <<'EOF'" '$0 == s {f=1; next} /^EOF$/ {f=0} f' > "$S.new" && [ -s "$S.new" ] && sh -n "$S.new"; then
-    mv "$S.new" "$S"; sh "$S" "$@" > "$LOG" 2>&1 8>&- </dev/null
+run() { # $1 = name on the card, $2 = page, $3 = the line that ends its script, then the script's arguments: download, run, one card.
+  WHAT=$1; PAGE=$2; E=$3; LOG=/run/tv-update-$(echo "$E" | tr 'A-Z_' 'a-z-').log; shift 3
+  PG=$(mktemp) && F=$(mktemp) || { tv-notify warn "$WHAT: update failed" "No temporary file (mktemp). Nothing changed."; return; }
+  # The script runs only if the page came whole: curl succeeded and the script reached its closing line.
+  if [ -n "$TAG" ] && curl -fsS -m 30 -o "$PG" "https://raw.githubusercontent.com/sga95/tv-remote/$TAG/docs/agents/$PAGE" 2>/dev/null \
+    && awk -v e="$E" -v q="'" '!f && index($0, "<<" q e q) {f=1; next} f && $0 == e {d=1; exit} f; END {exit !d}' "$PG" > "$F" \
+    && [ -s "$F" ] && sh -n "$F"; then
+    rm -f "$LOG"; sh "$F" "$@" > "$LOG" 2>&1 8>&- </dev/null
     RES=$(grep '^RESULT' "$LOG" | tail -n 1)
     DET=$(grep -E '^  (CHANGED|PROBLEM|STOP) ' "$LOG" | sed 's/^  *//; s/   */ /' | head -n 15)
     case "$RES" in "RESULT: OK, 0 change"*) LV=ok; TI="$WHAT: already up to date" ;; "RESULT: OK"*) LV=ok; TI="$WHAT: updated" ;;
       "RESULT: STOPPED"*) LV=warn; TI="$WHAT: update stopped" ;; *) LV=warn; TI="$WHAT: update with problems" ;; esac
-    VER=""; if [ "$WHAT" = Remote ]; then V1=$(cat "$TD/version.txt" 2>/dev/null)
+    VER=""; if [ "$WHAT" = Remote ]; then V1=$(uline "$TD/version.txt" | tr -cd '0-9A-Za-z.+-')
       if [ "$V0" = "$V1" ]; then VER="Version ${V1:-?}"; else VER="Version ${V0:-?} → ${V1:-?}"; fi; fi
     tv-notify "$LV" "$TI" "$(printf '%s' "${DET:+$DET
 }${RES:-No RESULT line: see $LOG on the Pi}${VER:+
 $VER}" | mask)"
   else
-    rm -f "$S.new"; tv-notify warn "$WHAT: update failed" "Could not download $PAGE from GitHub (network or GitHub down). Nothing changed."
+    tv-notify warn "$WHAT: update failed" "Could not download $PAGE of the latest release (${TAG:-no release found}) from GitHub whole (network or GitHub down). Nothing changed."
   fi
+  rm -f "$PG" "$F"
 }
 remote() {
-  TVP=$(cat "$TD/tv.txt" 2>/dev/null); TV=${TVP%:*}
+  TVP=$(uline "$TD/tv.txt" | tr -cd '0-9.:'); TV=${TVP%:*}
   if [ -z "$TU" ] || [ -z "$TD" ] || [ -z "$TV" ]; then
     tv-notify warn "Remote: not updated" "No remote installed by pi-all-in-one here (/etc/init.d/tv-remote, tv.txt). Update it by hand."; return
   fi
@@ -351,13 +361,13 @@ remote() {
   if [ "$ST" != device ]; then
     tv-notify warn "Remote: not updated" "$(printf '%s' "The TV does not answer (${ST:-no answer}). Turn it on; if it asks \"Allow debugging?\", tick Always allow and choose OK. Then send /update remote again. Nothing changed." | mask)"; return
   fi
-  V0=$(cat "$TD/version.txt" 2>/dev/null)
-  run "Remote" pi-all-in-one.md /tmp/tv-install.sh "$TU" "$TV"
+  V0=$(uline "$TD/version.txt" | tr -cd '0-9A-Za-z.+-')
+  run "Remote" pi-all-in-one.md TV_INSTALL "$TU" "$TV"
 }
 case "${1:-}" in
   remote) remote ;;
-  bot) run "Bot" pi-telegram-alerts.md /tmp/tv-alerts-install.sh ;;
-  all) remote; run "Bot" pi-telegram-alerts.md /tmp/tv-alerts-install.sh ;;
+  bot) run "Bot" pi-telegram-alerts.md TV_ALERTS ;;
+  all) remote; run "Bot" pi-telegram-alerts.md TV_ALERTS ;;
   *) tv-notify info "Update what?" "/update remote, /update bot or /update all" ;;
 esac
 SH
@@ -411,6 +421,7 @@ put /usr/local/bin/tv-daily <<'SH'
 #  - certificate of the remote: reminder 30 days before it ends
 #  - new stable release of tv-remote (compared with version.txt) and of Free My TV (once per version)
 DIR=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+TU=$(sed -n 's/^command_user="\([^:"]*\).*$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
 S=/etc/tv-alerts; mkdir -p "$S"; NOW=$(date +%s); CH=0
 if [ -s "$S/iphone" ]; then
   DAY=$(( (NOW - $(cat "$S/iphone")) / 86400 )); END=$(date -d "@$(( $(cat "$S/iphone") + 7 * 86400 ))" +"%d %b")
@@ -421,7 +432,7 @@ if [ -f "$DIR/cert.pem" ] && ! openssl x509 -in "$DIR/cert.pem" -noout -checkend
   tv-notify warn "Certificate expiring" "The remote's certificate expires within 30 days ($(openssl x509 -in "$DIR/cert.pem" -noout -enddate | cut -d= -f2)). Make a new one with setup.py, then pair the phone again."
 fi
 latest() { curl -sS -m 20 "https://api.github.com/repos/$1/releases/latest" 2>/dev/null | jq -r 'select(.tag_name) | "\(.tag_name)\t\(.html_url)"'; }
-V=$(cat "$DIR/version.txt" 2>/dev/null)
+V=$([ -n "$TU" ] && su -s /bin/sh "$TU" -c "head -n 1 '$DIR/version.txt'" 2>/dev/null </dev/null | cut -c1-40 | tr -cd '0-9A-Za-z.+-')   # as the remote's user
 R=$(latest sga95/tv-remote); TAG=$(echo "$R" | cut -f1); URL=$(echo "$R" | cut -f2)
 if [ -n "$TAG" ] && [ -n "$V" ] && [ "${TAG#v}" != "${V#v}" ] && [ "$(cat "$S/seen-tv-remote" 2>/dev/null)" != "$TAG" ]; then
   tv-notify info "New version of the remote: ${TAG#v}" "The Pi runs $V. Send /update remote (the TV must be on), or run Block 1 of pi-all-in-one." "📦 Open the release" "$URL" && { echo "$TAG" > "$S/seen-tv-remote"; CH=1; }
@@ -452,9 +463,10 @@ elif [ -e "$TD/alerts.txt" ]; then problem "$TD/alerts.txt exists and is not a l
 else ln -s /run/tv-remote/alerts.txt "$TD/alerts.txt" && chown -h "$TU:$TU" "$TD/alerts.txt" && changed "security records link created ($TD/alerts.txt -> /run/tv-remote/alerts.txt)"; fi
 [ -d /etc/tv-alerts ] && ok "/etc/tv-alerts exists" || { mkdir -p /etc/tv-alerts; changed "/etc/tv-alerts created (reminder and release state)"; }
 . "$ENV"
+tg() { TGM=$1; shift; printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$TELEGRAM_BOT_TOKEN" "$TGM" | curl -sS -m 15 -K - "$@"; }   # token never on a command line
 MENU='{"commands":[{"command":"status","description":"The remote and the Pi"},{"command":"pi","description":"Pi health: temperature, CPU, memory, disk"},{"command":"iphone","description":"iPhone app imported today (or /iphone dd/mm)"},{"command":"update","description":"remote, bot or all: update from GitHub"},{"command":"reboot","description":"Restart the Pi (asks for a code)"},{"command":"shutdown","description":"Shut the Pi down (asks for a code)"},{"command":"help","description":"Commands"}]}'
-if [ "$(curl -sS -m 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMyCommands" 2>/dev/null | jq -c '[.result[]?|.command,.description]' 2>/dev/null)" = "$(echo "$MENU" | jq -c '[.commands[]|.command,.description]')" ]; then ok "bot menu up to date"
-elif curl -sS -m 15 -H 'Content-Type: application/json' -d "$MENU" "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" 2>/dev/null | grep -q '"ok":true'; then changed "bot menu set: /status, /pi, /iphone, /update, /reboot, /shutdown, /help"
+if [ "$(tg getMyCommands 2>/dev/null | jq -c '[.result[]?|.command,.description]' 2>/dev/null)" = "$(echo "$MENU" | jq -c '[.commands[]|.command,.description]')" ]; then ok "bot menu up to date"
+elif tg setMyCommands -H 'Content-Type: application/json' -d "$MENU" 2>/dev/null | grep -q '"ok":true'; then changed "bot menu set: /status, /pi, /iphone, /update, /reboot, /shutdown, /help"
 else problem "could not set the bot menu (Telegram not reached?): run this block again later"; fi
 rc-update show default 2>/dev/null | grep -q '^ *tv-bot ' && ok "bot service starts at boot" || { rc-update add tv-bot default >/dev/null; changed "bot service added to the default runlevel"; }
 if ! rc-service tv-bot status >/dev/null 2>&1; then
@@ -474,8 +486,8 @@ if command -v lbu >/dev/null 2>&1; then
   else lbu commit -d && changed "saved with lbu commit -d"; [ -z "$(lbu status 2>/dev/null)" ] || problem "lbu status still lists files: run lbu status"; fi
 fi
 if [ "$P" = 0 ]; then echo "RESULT: OK, $N change(s), 0 problem(s)"; else echo "RESULT: DONE WITH $P PROBLEM(S), $N change(s): fix the PROBLEM lines, then run again"; fi
-EOF
-sh /tmp/tv-alerts-install.sh
+TV_ALERTS
+sh "$F"; rm -f "$F"
 ```
 
 Expect on the first run: `CHANGED` lines and `RESULT: OK, <n> change(s), 0 problem(s)`. On the second: `RESULT: OK, 0 change(s), 0 problem(s)`.
@@ -498,7 +510,7 @@ pi5 · 10 Dec, 01:20
   ✅ Network and router ok
   ✅ Address matches the certificate
   ✅ TV reachable
-  Version 2.1.3 · certificate until 18 Nov 2036
+  Version 2.1.3 · certificate until 18 Nov 2027
   Pi up 4 d 10 h · 48 °C · 7310 MB free
 ```
 

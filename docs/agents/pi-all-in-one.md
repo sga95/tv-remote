@@ -2,7 +2,7 @@
 
 Two blocks to copy and paste. Read the prompt and the rules in [README.md](README.md) first. The same work, explained: [Guided](pi-guided.md), [Step by step](pi-step-by-step.md).
 
-Both blocks run **as root on the Pi** (`ssh <USER>@<PI_IP>`, then `su -`). Each block writes a small script to `/tmp` and runs it. Writing it to a file first means a failing command stops the script, never your SSH session.
+Both blocks run **as root on the Pi** (`ssh <USER>@<PI_IP>`, then `su -`). Each block writes a small script to a new file in `/tmp` that only root can write (`mktemp`), runs it and deletes it. Writing it to a file first means a failing command stops the script, never your SSH session.
 
 ## How to read the output
 
@@ -26,10 +26,10 @@ What the scripts never do: overwrite or delete a secret, the certificate, `tv.tx
 Before: the TV is on, network debugging is on in its developer options, and you know its address (README, step 1). Replace `<USER>` and `<TV_IP>` in the last line only.
 
 ```sh
-cat > /tmp/tv-install.sh <<'EOF'
+F=$(mktemp) && cat > "$F" <<'TV_INSTALL'
 #!/bin/sh
 # Install or bring up to date the TV remote on Alpine Linux, as an OpenRC service.
-# Usage: sh /tmp/tv-install.sh <USER> <TV_IP>. Idempotent: it changes only what is missing, and says so.
+# Usage: sh <this file> <USER> <TV_IP>. Idempotent: it changes only what is missing, and says so.
 set -u
 umask 022   # a stricter umask left in the shell (umask 077 of the token step) would hide the download from the user
 U=${1:-}; TVIP=${2:-}; N=0; P=0; RESTART=0
@@ -37,13 +37,15 @@ ok()      { echo "  OK        $1"; }
 changed() { N=$((N+1)); echo "  CHANGED   $1"; }
 problem() { P=$((P+1)); echo "  PROBLEM   $1"; }
 stop()    { echo "  STOP      $1"; echo "RESULT: STOPPED, $N change(s) made before stopping, $P problem(s)"; exit 1; }
-[ -n "$U" ] && [ -n "$TVIP" ] || stop "usage: sh /tmp/tv-install.sh <USER> <TV_IP>"
+[ -n "$U" ] && [ -n "$TVIP" ] || stop "usage: sh <this file> <USER> <TV_IP>"
 [ "$(id -u)" = 0 ] || stop "run as root (su -)"
 [ "$U" != root ] || stop "the remote never runs as root: give a normal user"
 id "$U" >/dev/null 2>&1 || stop "user $U does not exist"
 echo "$TVIP" | grep -Eq '^(10|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.[0-9]+\.[0-9]+(\.[0-9]+)?$' || stop "$TVIP is not a home-network address"
-H=/home/$U; D=$H/tv-remote; T=/tmp/tv-remote-dl
+H=/home/$U; D=$H/tv-remote
 as_user() { su -s /bin/sh "$U" -c "export HOME=$H; $1"; }
+# A new folder for this run only, made by root: nobody else can put a file in it first. Deleted at the end.
+T=$(mktemp -d) || stop "mktemp failed"; trap 'rm -rf "$T"' EXIT; chmod 755 "$T"   # the user copies from here
 
 echo "1/8 tools"
 for pkg in python3 android-tools openssl; do
@@ -61,17 +63,15 @@ d = next((a.get("digest") or "" for a in j.get("assets", []) if a.get("name") ==
 print(d[7:] if d.startswith("sha256:") else "")' 2>/dev/null)   # the zip's SHA-256 as GitHub lists it
 [ -n "$WANT" ] || WANT=$(echo "$J" | grep -o '[^(]SHA-256: [0-9a-f]\{64\}' | tail -n 1 | sed 's/.*: //')   # else the zip's line in the notes
 [ -n "$V" ] && [ -n "$WANT" ] || stop "the release page shows no version or no SHA-256"
-mkdir -p "$T"; Z=$T/tv-remote-$V.zip
-if [ -f "$Z" ] && [ "$(sha256sum "$Z" | cut -d' ' -f1)" = "$WANT" ]; then ok "release $V already downloaded to $T and checked"
-else
-  wget -qO "$Z.part" "https://github.com/sga95/tv-remote/releases/download/v$V/tv-remote-$V.zip" || stop "download failed"
-  GOT=$(sha256sum "$Z.part" | cut -d' ' -f1)
-  [ "$GOT" = "$WANT" ] || { mv "$Z.part" "$Z.rejected"; stop "SHA-256 differs (download $GOT, published $WANT). Do not use it, report it (SECURITY.md)"; }
-  mv "$Z.part" "$Z"; ok "release $V downloaded to $T (temporary), SHA-256 matches the release page"
-fi
+Z=$T/tv-remote-$V.zip
+wget -qO "$Z" "https://github.com/sga95/tv-remote/releases/download/v$V/tv-remote-$V.zip" || stop "download failed"
+GOT=$(sha256sum "$Z" | cut -d' ' -f1)
+[ "$GOT" = "$WANT" ] || stop "SHA-256 differs (download $GOT, published $WANT). Do not use it, report it (SECURITY.md)"
+ok "release $V downloaded (temporary folder), SHA-256 matches the release page"
 S=$T/tv-remote-$V
-[ -f "$S/SHA256SUMS" ] || unzip -oq "$Z" -d "$T" || stop "unzip failed"
-chmod -R a+rX "$T"   # the user copies from here; a folder left by an earlier run may be root-only
+unzip -oq "$Z" -d "$T" || stop "unzip failed"   # always unpacked again from the zip just checked
+[ -f "$S/SHA256SUMS" ] || stop "no SHA256SUMS in the zip"
+chmod -R a+rX "$S"
 while read -r h n; do n=${n#\*}
   [ "$(sha256sum "$S/$n" | cut -d' ' -f1)" = "$h" ] || stop "$n inside the zip does not match SHA256SUMS"
 done < "$S/SHA256SUMS"
@@ -84,17 +84,20 @@ done < "$S/SHA256SUMS"
 [ "$SAME" -gt 0 ] && ok "$SAME program file(s) already identical to release $V"
 
 echo "3/8 settings"
+# The user's own files are read as the user, first line only: a link to a file only root may read shows nothing.
+uline() { as_user "head -n 1 '$1'" 2>/dev/null | cut -c1-64; }
 if [ -s "$D/tv.txt" ]; then
-  CUR=$(cat "$D/tv.txt")
+  CUR=$(uline "$D/tv.txt")
   if [ "${CUR%:*}" = "$TVIP" ]; then ok "tv.txt is $CUR"
   else problem "tv.txt says $CUR, you gave $TVIP: kept. If the TV really moved: echo $TVIP:5555 > $D/tv.txt (as $U), then rerun"; fi
 else as_user "echo '$TVIP:5555' > '$D/tv.txt'"; changed "tv.txt set to $TVIP:5555"; RESTART=1; fi
 if [ -s "$D/adb.txt" ]; then
-  [ "$(cat "$D/adb.txt")" = /usr/bin/adb ] && ok "adb.txt is /usr/bin/adb" || problem "adb.txt says $(cat "$D/adb.txt"), expected /usr/bin/adb: kept, check it by hand"
+  A=$(uline "$D/adb.txt")
+  [ "$A" = /usr/bin/adb ] && ok "adb.txt is /usr/bin/adb" || problem "adb.txt says ${A:-nothing readable}, expected /usr/bin/adb: kept, check it by hand"
 else as_user "echo /usr/bin/adb > '$D/adb.txt'"; changed "adb.txt set to /usr/bin/adb"; RESTART=1; fi
 
 echo "4/8 adb and the TV"
-TV=$(cat "$D/tv.txt"); STATE=""
+TV=$(uline "$D/tv.txt"); STATE=""
 for try in 1 2 3; do
   STATE=$(as_user "adb connect $TV >/dev/null 2>&1; adb -s $TV get-state 2>&1" | tail -n 1)
   [ "$STATE" = device ] && break
@@ -107,12 +110,13 @@ done
 
 echo "5/8 certificate and secrets (setup.py, no questions)"
 B=$(for f in cert.pem key.pem token.txt admin.txt; do [ -s "$D/$f" ] && echo "$f"; done)
-as_user "cd '$D' && python3 setup.py < /dev/null" > "$T/setup.log" 2>&1
-grep -q "all checks passed" "$T/setup.log" && ok "self-check: all checks passed" || problem "self-check did not pass: read $T/setup.log (it holds no secrets)"
+SL=/var/log/tv-remote-setup.log; : > "$SL"; chmod 600 "$SL"
+as_user "cd '$D' && python3 setup.py < /dev/null" > "$SL" 2>&1
+grep -q "all checks passed" "$SL" && ok "self-check: all checks passed" || problem "self-check did not pass: read $SL (it holds no secrets)"
 for f in cert.pem key.pem token.txt admin.txt; do
   if echo "$B" | grep -qx "$f"; then ok "$f kept"
   elif [ -s "$D/$f" ]; then changed "$f created"; RESTART=1
-  else problem "$f missing after setup: read $T/setup.log"; fi
+  else problem "$f missing after setup: read $SL"; fi
 done
 
 echo "6/8 service"
@@ -142,7 +146,7 @@ start_pre() {
 EOT
 if [ ! -f /etc/init.d/tv-remote ]; then cp "$T/tv-remote.initd" /etc/init.d/tv-remote; chmod 755 /etc/init.d/tv-remote; changed "service file /etc/init.d/tv-remote written"; RESTART=1
 elif cmp -s "$T/tv-remote.initd" /etc/init.d/tv-remote; then ok "service file as expected"
-else problem "/etc/init.d/tv-remote differs from this guide: kept. See: diff $T/tv-remote.initd /etc/init.d/tv-remote"; fi
+else problem "/etc/init.d/tv-remote differs from this guide: kept. The differences (- this guide, + the file):"; diff "$T/tv-remote.initd" /etc/init.d/tv-remote | sed 's/^/            /'; fi
 [ -x /etc/init.d/tv-remote ] || { chmod 755 /etc/init.d/tv-remote; changed "service file made executable"; }
 if rc-update show default | grep -qw tv-remote; then ok "starts at boot (default runlevel)"
 else rc-update add tv-remote default >/dev/null; changed "added to the default runlevel: starts at boot"; fi
@@ -180,8 +184,8 @@ for i in wlan0 eth0; do A=$(ip -4 -o addr show "$i" 2>/dev/null | awk '{print $4
 echo "  HUMAN  pair the phone: the owner runs  cat $D/admin.txt  in their own terminal, opens https://$CERT:8765/<those words>"
 echo "         on the phone, accepts the certificate warning and bookmarks it. The words are not printed here on purpose."
 if [ "$P" = 0 ]; then echo "RESULT: OK, $N change(s), 0 problem(s)"; else echo "RESULT: DONE WITH $P PROBLEM(S), $N change(s): fix the PROBLEM lines, then run again"; fi
-EOF
-sh /tmp/tv-install.sh <USER> <TV_IP>
+TV_INSTALL
+sh "$F" <USER> <TV_IP>; rm -f "$F"
 ```
 
 Expect on a first install: `CHANGED` lines for what was set up, `TODO pair the phone`, and `RESULT: OK, <n> change(s), 0 problem(s)`. Then pair the phone and run the same last line again: `RESULT: OK, 0 change(s), 0 problem(s)`.
@@ -230,10 +234,10 @@ Windows PowerShell: `Test-NetConnection <PI_IP> -Port 8765` (look at `PingSuccee
 It **only reads**: it changes nothing, starts nothing, restarts nothing. Each `PROBLEM` line carries the exact command that fixes it. Run those by hand, one at a time, first one first, then run the doctor again.
 
 ```sh
-cat > /tmp/tv-doctor.sh <<'EOF'
+F=$(mktemp) && cat > "$F" <<'TV_DOCTOR'
 #!/bin/sh
-# Read-only report on the TV remote. Usage: sh /tmp/tv-doctor.sh <USER>
-U=${1:?usage: sh /tmp/tv-doctor.sh <USER>}; H=/home/$U; D=$H/tv-remote; P=0
+# Read-only report on the TV remote. Usage: sh <this file> <USER>
+U=${1:?usage: sh <this file> <USER>}; H=/home/$U; D=$H/tv-remote; P=0
 ok()      { echo "  OK        $1"; }
 problem() { P=$((P+1)); echo "  PROBLEM   $1"; echo "            fix: $2"; }
 as_user() { su -s /bin/sh "$U" -c "export HOME=$H; $1"; }
@@ -253,7 +257,7 @@ else problem "service not running ($(rc-service tv-remote status 2>&1 | grep -o 
 L=$(netstat -ltn 2>/dev/null | grep ":8765 ")
 [ -n "$L" ] && ok "listening on $(echo "$L" | awk '{print $4}')" || problem "nothing listens on 8765" "read the last errors below; if empty, rc-service tv-remote restart"
 if [ -n "$CERT" ]; then echo | openssl s_client -connect "$CERT:8765" 2>/dev/null | grep -q CONNECTED && ok "TLS answers on $CERT:8765" || problem "no TLS answer on $CERT:8765" "see the lines above"; fi
-TV=$(cat "$D/tv.txt" 2>/dev/null)
+TV=$(as_user "head -n 1 '$D/tv.txt'" 2>/dev/null | cut -c1-64)   # read as the user: never a file only root may read
 if [ -n "$TV" ]; then
   ping -c 2 -W 2 "${TV%:*}" >/dev/null 2>&1 && ok "TV ${TV%:*} answers ping" || problem "TV ${TV%:*} does not answer ping" "wake the TV with its own remote; if it has a new address, HUMAN reserve it in the router, then set tv.txt (as $U) and rc-service tv-remote restart"
   S=$(as_user "adb connect $TV >/dev/null 2>&1; adb -s $TV get-state 2>&1" | tail -n 1)
@@ -268,8 +272,8 @@ echo "Last errors of the remote (no secrets in this file):"
 tail -n 8 /var/log/tv-remote.err 2>/dev/null | sed 's/^/    /'
 [ "$P" = 0 ] && echo "RESULT: OK on the Pi. Still failing on the phone: same Wi-Fi (not guest), no VPN, link https://$CERT:8765/..., firewall rule for 8765 (nft list ruleset | grep 8765)" \
   || echo "RESULT: $P PROBLEM(S). Run the first fix, then this doctor again."
-EOF
-sh /tmp/tv-doctor.sh <USER>
+TV_DOCTOR
+sh "$F" <USER>; rm -f "$F"
 ```
 
 Expect: `RESULT: OK on the Pi.` when the Pi side is fine. Otherwise the first `PROBLEM` and its `fix:` line.
