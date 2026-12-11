@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Older release notes. Started by hand only: Actions tab, "Older release notes", "Run workflow". It rewrites the text of
+# the published releases older than the latest from docs/release-notes-old.md (make_notes.py --old): all of them, or the
+# tags typed (for example v2.1.6 v2.1.7). Each old text is printed in the log first. The latest release keeps the text
+# the Release workflow gave it; the drafts of the phone apps are not touched. It uses no third-party action.
+name: Older release notes
+run-name: Older release notes (${{ inputs.tags }})
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "all, or the tags separated by spaces (for example v2.1.6 v2.1.7)"
+        required: true
+        default: all
+permissions:
+  contents: write
+jobs:
+  notes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rewrite the notes
+        env:
+          TAGS: ${{ inputs.tags }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euf
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src
+          git checkout --quiet "$GITHUB_SHA"
+          python3 test_remote_fast.py
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          if [ "$TAGS" = all ]; then LIST=$(python3 make_notes.py --older releases.json); else LIST=$(python3 make_notes.py --older releases.json $TAGS); fi
+          # All the notes first: one that cannot be written stops the run before any release changes.
+          for TAG in $LIST; do python3 make_notes.py --old releases.json "$TAG" > "notes-$TAG.md"; done
+          for TAG in $LIST; do
+            echo "::group::$TAG: the text before"
+            jq -r --arg t "$TAG" '.[] | select(.tag_name == $t) | .body' releases.json
+            echo "::endgroup::"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "SGA SecRemote ${TAG#v}" --notes-file "notes-$TAG.md"
+            echo "$TAG: done"
+          done

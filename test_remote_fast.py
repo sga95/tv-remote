@@ -888,11 +888,28 @@ if os.path.exists(os.path.join(here, "make_notes.py")):
     spec = importlib.util.spec_from_file_location("make_notes", os.path.join(here, "make_notes.py"))
     mn = importlib.util.module_from_spec(spec); spec.loader.exec_module(mn)
     with open(os.path.join(here, "CHANGELOG.md"), encoding="utf-8") as f:
-        last = re.search(r"^## (\d+\.\d+\.\d+) \(", f.read(), re.M).group(1)
+        last, prev = re.findall(r"^## (\d+\.\d+\.\d+) \(", f.read(), re.M)[:2]
     zs, ps = "a" * 64, "b" * 64
     rn = mn.notes(last, zs, 12345, ps, 678)
     assert "{{" not in rn and "\u2014" not in rn and "New in " + last in rn and "tv-remote-%s.zip" % last in rn, "release notes filled"
     assert re.findall(r"[^(]SHA-256: ([0-9a-f]{64})", rn)[-1] == zs and "12345 bytes<br>`%s`" % zs in rn and ps in rn, "the zip's SHA-256 last"
     assert "[!TIP]" in rn and "/update remote" in rn, "a full release points the Pi to /update remote"
+    # An older release, from what GitHub lists (here made up): only releases before the latest, the zip's SHA-256 checked
+    # against the old text and last, its files listed, a warning that points to the latest.
+    asset = lambda name, h: {"name": name, "size": 9, "digest": "sha256:" + h}
+    rels = [{"tag_name": "v" + last, "draft": False, "prerelease": False, "body": "", "assets": []},
+            {"tag_name": "v" + prev, "draft": False, "prerelease": False, "body": "SHA-256: " + zs,
+             "assets": [asset("precheck.py", ps), asset("tv-remote-%s.zip" % prev, zs)]},
+            {"tag_name": "ios-1.0.0-17", "draft": True, "prerelease": False, "body": "", "assets": []}]
+    assert [r["tag_name"] for r in mn.older(rels)] == ["v" + prev], "only the releases older than the latest"
+    on = mn.old_notes(rels, "v" + prev)
+    assert "{{" not in on and "\u2014" not in on and "New in " + prev in on and "[!WARNING]" in on and "/releases/latest" in on, "older release notes filled"
+    assert re.findall(r"[^(]SHA-256: ([0-9a-f]{64})", on)[-1] == zs and on.index("- [`tv-remote-") < on.index("- [`precheck.py`"), "the zip first, its SHA-256 last"
+    try:
+        mn.old_notes([rels[0], dict(rels[1], body="")], "v" + prev)
+        raise AssertionError("an old text without the zip's SHA-256 must stop the rewrite")
+    except SystemExit:
+        pass
+    assert mn.version_key("1.4.0-beta") < mn.version_key("1.4.0-beta.2") < mn.version_key("1.4.0") < mn.version_key("1.4.1"), "betas before their release"
 
 print("all checks passed")

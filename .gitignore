@@ -17,6 +17,7 @@
 !docs/
 !docs/layouts.jpg
 !docs/release-notes.md
+!docs/release-notes-old.md
 !docs/smart-layout.md
 !docs/smart-layout.jpg
 !docs/smart-layout-risk.py
@@ -34,6 +35,7 @@
 !.github/
 !.github/workflows/
 !.github/workflows/release.yml
+!.github/workflows/old-notes.yml
 !.github/workflows/android.yml
 !.github/workflows/ios.yml
 !android/
