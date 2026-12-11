@@ -1138,6 +1138,7 @@ body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
 .oh main{grid-template-columns:repeat(3,1fr)}
 .oh .dock{display:contents}
 .oh .apps,.oh .nav,.oh .snd{grid-column:1/-1}
+.oh .apps{margin-bottom:44px}  /* two dots of the touchpad: everything under the apps sits that much lower, nearer the thumb */
 .oh .snd{order:1}
 .oh .dock .pill:last-child{order:2;flex-direction:row;align-items:center}
 .oh .mid{order:3;grid-column:span 2;flex-direction:row}
