@@ -892,7 +892,7 @@ if os.path.exists(os.path.join(here, "make_notes.py")):
     zs, ps = "a" * 64, "b" * 64
     rn = mn.notes(last, zs, 12345, ps, 678)
     assert "{{" not in rn and "\u2014" not in rn and "New in " + last in rn and "tv-remote-%s.zip" % last in rn, "release notes filled"
-    assert re.findall(r"[^(]SHA-256: ([0-9a-f]{64})", rn)[-1] == zs and "| 12345 bytes | `%s` |" % zs in rn and ps in rn, "the zip's SHA-256 last"
+    assert re.findall(r"[^(]SHA-256: ([0-9a-f]{64})", rn)[-1] == zs and "12345 bytes<br>`%s`" % zs in rn and ps in rn, "the zip's SHA-256 last"
     assert "[!TIP]" in rn and "/update remote" in rn, "a full release points the Pi to /update remote"
 
 print("all checks passed")

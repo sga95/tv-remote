@@ -109,11 +109,9 @@ The Android app is not in this release yet: on Android use the page from C.
 
 On the computer open **PowerShell** and type `Get-FileHash $HOME\Downloads\tv-remote-{{version}}.zip` (or the name of the other file). The long number must be the same as here (capital or small letters do not matter).
 
-| File | Size | SHA-256 |
-| --- | --- | --- |
-| [`tv-remote-{{version}}.zip`]({{zip_url}}) | {{zip_size}} bytes | `{{zip_sha}}` |
-| [`TVRemote-1.0.0-unsigned.ipa`](https://github.com/sga95/tv-remote/releases/download/v2.1.2/TVRemote-1.0.0-unsigned.ipa) | 91624 bytes | `b48f2c81fecf23a4e0edf60f2121bb38e6336a25ed7301edbaeacceeba275e28` |
-| [`precheck.py`]({{precheck_url}}) | {{precheck_size}} bytes | `{{precheck_sha}}` |
+- [`tv-remote-{{version}}.zip`]({{zip_url}}) · {{zip_size}} bytes<br>`{{zip_sha}}`
+- [`TVRemote-1.0.0-unsigned.ipa`](https://github.com/sga95/tv-remote/releases/download/v2.1.2/TVRemote-1.0.0-unsigned.ipa) · 91624 bytes<br>`b48f2c81fecf23a4e0edf60f2121bb38e6336a25ed7301edbaeacceeba275e28`
+- [`precheck.py`]({{precheck_url}}) · {{precheck_size}} bytes<br>`{{precheck_sha}}`
 
 `precheck.py` checks your network and your TV before any download: `python precheck.py` (for the step by step guide; install.cmd does not need it).
 
