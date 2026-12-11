@@ -349,7 +349,7 @@ The same work as `install.cmd`, one step at a time, on Windows, a Mac or Linux. 
 
 **Do:**
 1. **Python**: go to python.org/downloads, download and run the installer. On its first screen **tick "Add python.exe to PATH"**, then Install.
-2. **Android platform-tools** (it contains `adb`): go to developer.android.com/tools/releases/platform-tools, download "SDK Platform-Tools for Windows", right click the zip, Extract All, and put the folder `platform-tools` in your user folder (`C:\Users\<you>\platform-tools`). Not straight on `C:\`: every account on the computer can change what is there.
+2. **Android platform-tools** (it contains `adb`): go to developer.android.com/tools/releases/platform-tools, download "SDK Platform-Tools for Windows", right click the zip, Extract All, and put the folder `platform-tools` in your user folder (`%USERPROFILE%\platform-tools`; to open your user folder, type `%USERPROFILE%` in the address bar of File Explorer). Not straight on `C:\`: every account on the computer can change what is there.
 3. **Git for Windows** (it brings OpenSSL, which makes the certificate): go to git-scm.com, download and run the installer, press Next until it ends.
 
 Now open **PowerShell**: press the Windows key, type `PowerShell`, press Enter. Type these three lines, one at a time, pressing Enter after each:
@@ -362,7 +362,7 @@ python --version
 
 **You should see:** a version on each line (`Python 3.x`, `Android Debug Bridge version ...`, `OpenSSL ...`).
 
-**If not:** "python is not recognised": run the Python installer again, choose Modify or Repair, and make sure "Add python.exe to PATH" is ticked; then close and reopen PowerShell. An error on adb: check the folder is exactly `C:\Users\<you>\platform-tools` and that `adb.exe` is inside it.
+**If not:** "python is not recognised": run the Python installer again, choose Modify or Repair, and make sure "Add python.exe to PATH" is ticked; then close and reopen PowerShell. An error on adb: check the folder is exactly `%USERPROFILE%\platform-tools` (your user folder) and that `adb.exe` is inside it and that `adb.exe` is inside it.
 
 ### Step 3. Check that it will work here, then download the remote and check it is the real one
 
