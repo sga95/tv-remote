@@ -948,9 +948,9 @@ def stats():
 
 # ============================================================ 6. The page
 # One self-contained page: style, script and buttons travel together, nothing is loaded from anywhere else.
-# All four layouts are the same page. A class on <body> ("" = Touch, fx = Future, r90 = 90s, sm = Simple)
-# shows, hides and restyles the blocks; the choice is remembered on the phone only.
-LAYOUTS = (("", "Touch"), ("fx", "Future"), ("r90", "90s"), ("sm", "Simple"))
+# All the layouts are the same page. A class on <body> (oh = Smart, the default, "" = Touch, fx = Future, r90 = 90s,
+# sm = Simple) shows, hides, moves and restyles the blocks; lh = Smart for the left hand. The choices are remembered on the phone only.
+LAYOUTS = (("oh", "Smart"), ("", "Touch"), ("fx", "Future"), ("r90", "90s"), ("sm", "Simple"))
 
 
 def _i(shape):
@@ -1048,7 +1048,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 #trb{grid-template-columns:1fr}#trb button{height:auto;min-height:42px;overflow-wrap:anywhere}
 
 /* Privacy panel: what the TV reported (#pvt) and the two switches. A switch that is .on means "blocked". */
-#prv,#secb,#gst{grid-template-columns:repeat(2,1fr)}
+#prv,#secb,#gst,#hnd{grid-template-columns:repeat(2,1fr)}
 /* The "?" next to a switch (.q), and the line under the row that says what the switch does (.hlp). */
 .sw{display:flex;gap:2px;min-width:0}.sw button:first-child{flex:1;min-width:0}.seg .q{flex:0 0 30px;padding:0;font-weight:700}
 .hlp{margin:8px 4px 0;font-size:13px;line-height:1.4;color:var(--mu)}
@@ -1127,6 +1127,25 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .r90 .go{border-radius:50%}
 .r90 .pad{display:none}
 .r90 .dp,.r90 .num{display:grid}
+
+/* Layout "Smart" (.oh, the default; .oh.lh for the left hand), for a phone held and used with one hand. The touchpad goes where the
+   thumb rests: two thirds of the width on the side of the hand, low on the screen. The volume is next to it on the inner side,
+   Back and Home just above it on the side of the hand, and the keys used less (apps, Sound, power, play, input, channels)
+   at the top. .dock lets its three parts into the page grid (display:contents) so each can be placed on its own.
+   .lh is the mirror image: direction:rtl mirrors the grid and the rows; app names and Sound keep their reading order. */
+#lay{grid-template-columns:repeat(5,1fr)}
+body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
+.oh main{grid-template-columns:repeat(3,1fr)}
+.oh .dock{display:contents}
+.oh .apps,.oh .nav,.oh .snd{grid-column:1/-1}
+.oh .snd{order:1}
+.oh .dock .pill:last-child{order:2;flex-direction:row;align-items:center}
+.oh .mid{order:3;grid-column:span 2;flex-direction:row}
+.oh .nav{order:4;direction:rtl}
+.oh .dock .pill:first-child{order:5}
+.oh .pad{order:6;grid-column:span 2;height:300px}
+.oh.lh main{direction:rtl}
+.oh.lh .apps,.oh.lh .snd,.oh.lh .nav{direction:ltr}
 
 /* Number pad (3 columns, the 0 centred) and button D-pad (a cross: up, left, OK, right, down) */
 .num{grid-template-columns:repeat(3,1fr);gap:10px;order:-1}
@@ -1654,17 +1673,29 @@ let fitWidth = innerWidth;
 onresize = () => { if (innerWidth != fitWidth) { fitWidth = innerWidth; fit(); } };   // a change of height alone is a browser bar: ignore it
 
 // ---------------------------------------------------------------- Layouts
-// A layout is just a class on <body>. The choice is kept on this phone (localStorage), the server never learns it.
+// A layout is just a class on <body>, and so is the hand Smart is laid out for (lh = left). Both choices are kept on
+// this phone (localStorage), the server never learns them.
+let left = false;
 const lay = name => {
   document.body.className = name;
-  try { localStorage.lay = name; } catch (e) {}   // private browsing may refuse: the layout then lasts until reload
+  document.body.classList.toggle('lh', left);
+  try { localStorage.layout = name; } catch (e) {}   // private browsing may refuse: the layout then lasts until reload
   document.querySelectorAll('#lay button').forEach(x => x.classList.toggle('on', x.dataset.l == name));
   if (name == 'fx') readVol();
   fit();
 };
-let saved = '';
-try { saved = localStorage.lay || ''; } catch (e) {}
-lay(saved);
+const hand = l => {
+  left = l;
+  document.body.classList.toggle('lh', l);
+  try { localStorage.hand = l ? 'l' : ''; } catch (e) {}
+  document.querySelectorAll('#hnd button').forEach(x => x.classList.toggle('on', (x.dataset.h == 'l') == l));
+};
+// Smart is the default. The choice was kept as "lay" before Smart came, and every page that opened saved Touch ("") there
+// even when nobody chose it: Touch becomes Smart once, a choice of Future, 90s or Simple is kept.
+let saved = null;
+try { left = localStorage.hand == 'l'; saved = localStorage.layout; if (saved == null) saved = localStorage.lay || 'oh'; } catch (e) {}
+hand(left);
+lay(saved == null ? 'oh' : saved);
 gest(gestures);
 // ---------------------------------------------------------------- The TV decides
 // When the page opens it asks the TV what it is and what it has, and offers only that: buttons for the apps that
@@ -1687,7 +1718,7 @@ fetch('/'+T+'/tv').then(r => r.json()).then(adapt).catch(() => {});
 document.onvisibilitychange = () => {
   if (document.hidden) return;
   fetch('/'+T+'/tv').then(r => r.json()).then(adapt).catch(() => {});
-  if (document.body.className == 'fx') readVol();
+  if (document.body.classList.contains('fx')) readVol();
 };
 """
 
@@ -1844,6 +1875,8 @@ def page(tok, admin=False, app=""):
         f'<p id=kbn>Open the search on the TV first. Letters, numbers and spaces, up to {TYPE_MAX}; accents become plain '
         'letters. Nothing you type is kept, on this page or on the remote.</p></div>'
         f'<footer><h2 id=tvn></h2><h2>Layout</h2><section class=seg id=lay>{layouts}</section>'
+        '<h2 class=hd>Hand</h2><section class="seg hd" id=hnd><button data-h=r onpointerdown="hand(false)">Right hand</button>'
+        '<button data-h=l onpointerdown="hand(true)">Left hand</button></section>'
         '<h2>Gestures</h2><section class=seg id=gst><button data-g=0 onpointerdown="gest(0)">Off</button>'
         f'<button data-g=1 onpointerdown="gest(1)">Flick to jump {JUMP}</button></section>'
         '<p id=gsh>Hold the touchpad pushed to one side; a quick flick the other way and back moves '

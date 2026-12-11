@@ -7,7 +7,7 @@ One small Python file. Nothing leaves your home network.
 
 `no cloud` &nbsp;·&nbsp; `no account` &nbsp;·&nbsp; `no third-party package` &nbsp;·&nbsp; `each claim names its test`
 
-<img src="docs/layouts.jpg" alt="The four layouts of the remote: Touch, Future, 90s and Simple" width="820">
+<img src="docs/layouts.jpg" alt="Four of the layouts of the remote: Touch, Future, 90s and Simple" width="820">
 
 </div>
 
@@ -140,13 +140,14 @@ flowchart LR
 
 The phone loads one page from `remote_fast.py`. Each button sends a small request back. The program looks the request up in a fixed list of commands and hands that one command to the TV through adb, Android's own debugging tool. Whatever the phone sends is only ever a name to look up: it never becomes part of a command. One exception, the keyboard: its text reaches the TV, but only letters, digits and spaces (see [Type on the TV](#type-on-the-tv)).
 
-## Four layouts, one page
+## Five layouts, one page
 
-Pick one with the **Layout** control in the settings below the remote. The choice is kept on the phone (localStorage); the server stores nothing about it.
+Pick one with the **Layout** control in the settings below the remote; with Smart, the **Hand** control below it picks the right or the left hand. The choices are kept on the phone (localStorage); the server stores nothing about them.
 
 | Layout | For | What you get |
 | --- | --- | --- |
-| **Touch** (default) | everyday use | A touchpad: swipe moves the focus, tap is OK. Hold the finger pushed in one direction and it keeps scrolling, faster the further you push. Swipes lock to one axis and a small step back does not trigger the opposite key. |
+| **Smart** (default) | the phone in one hand | The Touch keys, moved for the thumb of the hand that holds the phone. The touchpad sits where the thumb rests, low on the screen and two thirds wide on the side of the hand; the volume is next to it on the inner side, Back and Home just above it on the side of the hand; the apps, Sound, power, play, input and channels are at the top. **Hand**: Right hand (default) or Left hand, the mirror image. |
+| **Touch** | everyday use, two hands | A touchpad: swipe moves the focus, tap is OK. Hold the finger pushed in one direction and it keeps scrolling, faster the further you push. Swipes lock to one axis and a small step back does not trigger the opposite key. |
 | **Future** | the neon look | The volume buttons become a bar with a live number, and the channel buttons become a number pad: type the channel number. |
 | **90s** | button lovers | A classic button remote: number pad, a D-pad cross with OK instead of the touchpad, raised rubber-style keys. |
 | **Simple** | anyone, at a glance | Only a large D-pad with OK, Back, Home, volume, mute and power. Everything else is hidden. Chosen from a short review of remote usability sources: few large keys and a physical-style D-pad are what people get on with best. |
