@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reported by the maintainer on the phone with 2.1.6: Smart still too high (a screenshot: the touchpad at 457-755 of 932 px, about 140 px empty under the remote). Now the space the screen has left goes under the app row, so Sound, the power row, Back and Home, the volume and the touchpad sit at the bottom of the screen on any phone, with the strip under the remote just above the bottom edge; the apps stay at the top. The page already sized the remote to the screen (`fit()`); it now also gives Smart the height left over, as a gap under the apps (44 px at least, as in 2.1.6). Checks: the rule on both pages. In Chromium at 430 x 932 with the iPhone's top and bottom safe areas (59 and 34 px): the touchpad goes from 456-756 to 562-862 px and the page does not scroll; at 375 x 667 nothing is added (no space left) and the page is as in 2.1.6; back to Touch the gap goes; no page error. Not yet tried on the phone.
+
 ## 2.1.6 (2026-12-11)
 Smart: everything under the app row 44 px lower, nearer the thumb.
 
