@@ -893,6 +893,7 @@ Covers closed-by-default, pairing, forged cookie, allowlisted keys only, number 
 | `precheck.py` | The check before the download: this computer, the home network and the TVs on it. Only looks, changes and downloads nothing; says READY or what is missing. Also published on its own in each release. |
 | `setup.py` | Guided setup: checks the files, finds adb, asks for the TV, creates the certificate and secrets, runs the checks. |
 | `make_package.py` | Builds the one-file download with its SHA-256 (for maintainers). |
+| `make_notes.py`, `docs/release-notes.md` | The text of each release: the template and the script that fills it with the version's lines from `CHANGELOG.md`, the zip's size and SHA-256 (for maintainers; the release workflow runs it; not in the download). |
 | `cve_data.json` | Known Android security fixes (Critical and High) from the official bulletins, with source and date. Read by the Known flaws panel. |
 | `make_cve_data.py` | Rebuilds `cve_data.json` from the official bulletins (for maintainers; the only file that goes online; not in the download). |
 | `LICENSE` | GNU Affero General Public License v3. |
@@ -931,11 +932,11 @@ There are two kinds of release, and the page shows which one is running, at the 
 
 **Step 1. Refresh the list of known fixes (only if a new Android bulletin is out).** Run `python make_cve_data.py` and merge the changed `cve_data.json`. **You should see:** a newer date in the Known flaws panel after the release. **If not:** the script stops without writing when the bulletin site cannot be read; release with the old list and try again next time.
 
-**Step 2. Name the release in the changelog.** Add a `## <version> (<date>)` heading at the top of `CHANGELOG.md`, for example `## 1.2.0 (2026-11-14)`, with one line on what it holds, and merge it. **If not:** without that heading step 3 stops with "CHANGELOG.md has no heading".
+**Step 2. Name the release in the changelog.** Add a `## <version> (<date>)` heading at the top of `CHANGELOG.md`, for example `## 1.2.0 (2026-11-14)`, with one line on what it holds, and merge it. That line, and anything else above the first bullet, becomes the "New in" of the release page; a picture there (`![text](docs/file.jpg)`) goes at the top of the page. **If not:** without that heading step 3 stops with "CHANGELOG.md has no heading".
 
 **Step 3. Run the release.** On github.com/sga95/tv-remote open **Actions**, **Release**, **Run workflow**, type the version (three numbers, for example `1.2.0`) and confirm. It runs the tests, builds the zip with `make_package.py`, creates the tag `v<version>` and publishes the release as the latest one: this is the **stable** release, so run it with three numbers only for a version used daily for weeks. A version that ends in `-beta` (for example `1.4.0-beta`, then `1.4.0-beta.2`) is published as a **pre-release** instead: it is never the latest, so the guide and the Raspberry Pi runbooks keep the last full release, and whoever wants to try it takes the zip and its SHA-256 from that release page by hand. **You should see:** a green check after about a minute. **If not:** open the run and read the last red line: a failed test, a version that is not three numbers (with or without `-beta`), or a version already published. Nothing is published when a step fails.
 
-**Step 4. Check the result.** Open github.com/sga95/tv-remote/releases/latest. **You should see:** `tv-remote-<version>.zip` and, in the text, its size and SHA-256. To check it yourself, run `python make_package.py <version>` on the same commit: the build is reproducible, so the hash is identical.
+**Step 4. Check the result.** Open github.com/sga95/tv-remote/releases/latest. **You should see:** `tv-remote-<version>.zip` and the release text from `docs/release-notes.md`: what is new, the install steps, and the size and SHA-256 of each file. To check it yourself, run `python make_package.py <version>` on the same commit: the build is reproducible, so the hash is identical.
 
 **Step 5. Update the running copies.** A release changes nothing on the computers that run the remote. On each one, download the new zip, check it as in step 3 of "Get it running, step by step", copy the files over the old ones (the secrets, the certificate and `tv.txt` stay) and restart the remote.
 

@@ -881,5 +881,18 @@ if os.path.exists(os.path.join(here, "make_package.py")):  # in the repository; 
     with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
         mk = f.read()
     assert '"install.cmd"' in mk and 'if not f.endswith(".cmd"):' in mk, "the download holds install.cmd, with its Windows line ends"
+# The release notes (repository only, like make_package.py): every field filled, this version's text and the zip's
+# "SHA-256:" line last, where the Raspberry Pi runbooks read it when GitHub lists no digest.
+if os.path.exists(os.path.join(here, "make_notes.py")):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("make_notes", os.path.join(here, "make_notes.py"))
+    mn = importlib.util.module_from_spec(spec); spec.loader.exec_module(mn)
+    with open(os.path.join(here, "CHANGELOG.md"), encoding="utf-8") as f:
+        last = re.search(r"^## (\d+\.\d+\.\d+) \(", f.read(), re.M).group(1)
+    zs, ps = "a" * 64, "b" * 64
+    rn = mn.notes(last, zs, 12345, ps, 678)
+    assert "{{" not in rn and "\u2014" not in rn and "New in " + last in rn and "tv-remote-%s.zip" % last in rn, "release notes filled"
+    assert re.findall(r"[^(]SHA-256: ([0-9a-f]{64})", rn)[-1] == zs and "| 12345 bytes | `%s` |" % zs in rn and ps in rn, "the zip's SHA-256 last"
+    assert "[!TIP]" in rn and "/update remote" in rn, "a full release points the Pi to /update remote"
 
 print("all checks passed")

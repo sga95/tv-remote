@@ -10,11 +10,13 @@
 !precheck.py
 !install.cmd
 !make_package.py
+!make_notes.py
 !SECURITY.md
 !cve_data.json
 !make_cve_data.py
 !docs/
 !docs/layouts.jpg
+!docs/release-notes.md
 !docs/smart-layout.md
 !docs/smart-layout.jpg
 !docs/smart-layout-risk.py
