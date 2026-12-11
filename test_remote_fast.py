@@ -285,6 +285,9 @@ for p in (owner_page, plain_page):
     for key in ("mic", "cam", "cast", "adl", "ext", "kex", "btb", "rev", "tunebtn", "rst"):
         assert p.count(f"onclick=\"help('{key}',this)\"") == 1 and p.count(f"\n  {key}: '") == 1, key + ": a ? and what it does"
     assert p.count("<p class=hlp hidden></p>") == 5, "one help line under each row of switches and under each action button"
+    # The two layouts for one hand: in the Layout control, the touchpad on the side of the hand, the left one mirrored.
+    assert "lay('oh')\">Right hand</button>" in p and "lay('oh lh')\">Left hand</button>" in p, "Right hand and Left hand in the Layout control"
+    assert ".oh .pad{order:6;grid-column:span 2;height:300px}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
 # Bluetooth switch and kept choices: the last press is saved; a choice the TV undid by itself is recorded and set again.
 ns["adb"] = lambda *a, **k: sec_answer("", "")
 assert ns["security"]()["bt"] == "on"

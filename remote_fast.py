@@ -948,9 +948,9 @@ def stats():
 
 # ============================================================ 6. The page
 # One self-contained page: style, script and buttons travel together, nothing is loaded from anywhere else.
-# All four layouts are the same page. A class on <body> ("" = Touch, fx = Future, r90 = 90s, sm = Simple)
-# shows, hides and restyles the blocks; the choice is remembered on the phone only.
-LAYOUTS = (("", "Touch"), ("fx", "Future"), ("r90", "90s"), ("sm", "Simple"))
+# All the layouts are the same page. A class on <body> ("" = Touch, fx = Future, r90 = 90s, sm = Simple, oh = Right hand,
+# "oh lh" = Left hand) shows, hides, moves and restyles the blocks; the choice is remembered on the phone only.
+LAYOUTS = (("", "Touch"), ("fx", "Future"), ("r90", "90s"), ("sm", "Simple"), ("oh", "Right hand"), ("oh lh", "Left hand"))
 
 
 def _i(shape):
@@ -1127,6 +1127,24 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .r90 .go{border-radius:50%}
 .r90 .pad{display:none}
 .r90 .dp,.r90 .num{display:grid}
+
+/* Layouts "Right hand" and "Left hand" (.oh, .oh.lh), for a phone held and used with one hand. The touchpad goes where the
+   thumb rests: two thirds of the width on the side of the hand, low on the screen. The volume is next to it on the inner side,
+   Back and Home just above it on the side of the hand, and the keys used less (apps, Sound, power, play, input, channels)
+   at the top. .dock lets its three parts into the page grid (display:contents) so each can be placed on its own.
+   .lh is the mirror image: direction:rtl mirrors the grid and the rows; app names and Sound keep their reading order. */
+#lay{grid-template-columns:repeat(3,1fr)}
+.oh main{grid-template-columns:repeat(3,1fr)}
+.oh .dock{display:contents}
+.oh .apps,.oh .nav,.oh .snd{grid-column:1/-1}
+.oh .snd{order:1}
+.oh .dock .pill:last-child{order:2;flex-direction:row;align-items:center}
+.oh .mid{order:3;grid-column:span 2;flex-direction:row}
+.oh .nav{order:4;direction:rtl}
+.oh .dock .pill:first-child{order:5}
+.oh .pad{order:6;grid-column:span 2;height:300px}
+.oh.lh main{direction:rtl}
+.oh.lh .apps,.oh.lh .snd,.oh.lh .nav{direction:ltr}
 
 /* Number pad (3 columns, the 0 centred) and button D-pad (a cross: up, left, OK, right, down) */
 .num{grid-template-columns:repeat(3,1fr);gap:10px;order:-1}
