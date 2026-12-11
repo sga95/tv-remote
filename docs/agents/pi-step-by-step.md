@@ -39,7 +39,7 @@ Run (reads only):
 wget -qO- https://api.github.com/repos/sga95/tv-remote/releases/latest | grep -oE '"tag_name": *"v[0-9.]+"|"name": *"tv-remote-[0-9.]+\.zip"|"digest": *"sha256:[0-9a-f]{64}"'
 ```
 
-Expect: `"tag_name": "v<version>"`, then `"name": "tv-remote-<version>.zip"` and right after it `"digest": "sha256:<64 hex>"` (other files of the release have their own name and digest lines: take the one after the zip). Note the version and those 64 hex characters: they are the zip's SHA-256, the same as the line `SHA-256:` on its own in the release notes (the one in brackets, near the top, is `precheck.py`'s).
+Expect: `"tag_name": "v<version>"`, then `"name": "tv-remote-<version>.zip"` and right after it `"digest": "sha256:<64 hex>"` (other files of the release have their own name and digest lines: take the one after the zip). Note the version and those 64 hex characters: they are the zip's SHA-256. The release page shows the same value twice: under `tv-remote-<version>.zip` in "Check the files", and in the small last line `tv-remote-<version>.zip · SHA-256: ... · <size> bytes`. The other hash in that list is `precheck.py`'s.
 
 In the code: the release workflow (`.github/workflows/release.yml`) builds the zip with `make_package.py`, which gives the same bytes for the same files (fixed dates and order), so the SHA-256 on the page is the fingerprint of the one true file.
 
@@ -48,24 +48,24 @@ In the code: the release workflow (`.github/workflows/release.yml`) builds the z
 Run (root; replace `<version>` and `<sha256>` with the values of S2):
 
 ```sh
-V=<version>; W=<sha256>; T=/tmp/tv-remote-dl; mkdir -p $T; Z=$T/tv-remote-$V.zip; [ -f $Z ] && [ "$(sha256sum $Z | cut -d' ' -f1)" = "$W" ] && echo "OK zip already here" || { wget -qO $Z.part https://github.com/sga95/tv-remote/releases/download/v$V/tv-remote-$V.zip && [ "$(sha256sum $Z.part | cut -d' ' -f1)" = "$W" ] && mv $Z.part $Z && echo "CHANGED downloaded, SHA-256 matches" || echo "PROBLEM SHA-256 differs or download failed: STOP"; }; [ -f $Z ] && { [ -f $T/tv-remote-$V/SHA256SUMS ] || unzip -oq $Z -d $T; ls $T/tv-remote-$V; }
+V=<version>; W=<sha256>; T=$(mktemp -d); chmod 755 $T; Z=$T/tv-remote-$V.zip; wget -qO $Z.part https://github.com/sga95/tv-remote/releases/download/v$V/tv-remote-$V.zip && [ "$(sha256sum $Z.part | cut -d' ' -f1)" = "$W" ] && mv $Z.part $Z && echo "CHANGED downloaded, SHA-256 matches" || echo "PROBLEM SHA-256 differs or download failed: STOP"; [ -f $Z ] && unzip -oq $Z -d $T && ls $T/tv-remote-$V
 ```
 
-Expect: `OK` or `CHANGED`, then the file list with `remote_fast.py` and `SHA256SUMS`. `PROBLEM`: stop here.
+Expect: `CHANGED`, then the file list with `remote_fast.py` and `SHA256SUMS`. `PROBLEM`: stop here.
 
-It downloads as root into `/tmp` (memory, not saved): with the optional outbound rule loaded, the remote's own user cannot reach the internet.
+It downloads as root into a new folder in `/tmp` (memory, not saved) that only root can write (`mktemp -d`): nobody else on the Pi can put a file there first. With the optional outbound rule loaded, the remote's own user cannot reach the internet, which is why root downloads. Run S3 again from the start if you log out before S4: the folder is in `$T` of this root shell only.
 
 ### S4. Copy only what differs
 
 Run (root; replace `<USER>` and `<version>`):
 
 ```sh
-U=<USER>; D=/home/$U/tv-remote; S=/tmp/tv-remote-dl/tv-remote-<version>; [ -d $D ] || { su -s /bin/sh $U -c "mkdir -p $D" && echo "CHANGED $D created"; }; while read -r h n; do n=${n#\*}; [ "$(sha256sum "$S/$n" | cut -d' ' -f1)" = "$h" ] || { echo "PROBLEM $n does not match SHA256SUMS: STOP"; break; }; cmp -s "$S/$n" "$D/$n" 2>/dev/null && echo "OK $n" || { su -s /bin/sh $U -c "mkdir -p \"\$(dirname $D/$n)\" && cp $S/$n $D/$n" && echo "CHANGED $n"; }; done < $S/SHA256SUMS
+U=<USER>; D=/home/$U/tv-remote; S=$T/tv-remote-<version>; GOOD=yes; [ -n "$T" ] && [ -f $S/SHA256SUMS ] || { echo "PROBLEM no checked download here: run S3 first. STOP"; GOOD=no; }; [ $GOOD = yes ] && while read -r h n; do n=${n#\*}; [ "$(sha256sum "$S/$n" | cut -d' ' -f1)" = "$h" ] || { echo "PROBLEM $n does not match SHA256SUMS: STOP, nothing copied"; GOOD=no; }; done < $S/SHA256SUMS; [ $GOOD = yes ] && { chmod -R a+rX $S; [ -d $D ] || { su -s /bin/sh $U -c "mkdir -p $D" && echo "CHANGED $D created"; }; while read -r h n; do n=${n#\*}; cmp -s "$S/$n" "$D/$n" 2>/dev/null && echo "OK $n" || { su -s /bin/sh $U -c "mkdir -p \"\$(dirname $D/$n)\" && cp $S/$n $D/$n" && echo "CHANGED $n"; }; done < $S/SHA256SUMS; rm -rf $T; }
 ```
 
-Expect: one line per file. A second run prints only `OK`. Settings and secrets are not in the zip and are never touched.
+Expect: one line per file. Every file is checked before the first one is copied: one `PROBLEM` line and nothing is copied. At the end the temporary folder is deleted, so a second run starts again from S3 and then prints only `OK`. Settings and secrets are not in the zip and are never touched.
 
-In the code: `make_package.py` writes `SHA256SUMS` (one hash per file). `setup.py` checks it again in its first step, `step_verify`, and stops with `STOP` if one file differs.
+In the code: `make_package.py` writes `SHA256SUMS` (one hash per file). `setup.py` runs the same check in its first step, `step_verify`, when `SHA256SUMS` sits next to it (an unpacked zip on a computer); in the user's folder on the Pi only the listed files are copied, so there it says `skipped`.
 
 Read it:
 

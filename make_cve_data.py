@@ -7,7 +7,8 @@ on the maintainer's computer, and it sends nothing but plain requests for public
 
 What it does: for every month since START it downloads that month's bulletin from source.android.com, finds the
 tables whose last column is "Updated AOSP versions" (the fixes in Android itself; chip-maker and kernel tables are
-left out because they depend on the hardware) and keeps, for each fix rated Critical or High: its CVE number, the
+left out because they depend on the hardware; so are the release notes such as "android-17-qpr2", which do not say
+which older versions have the flaw) and keeps, for each fix rated Critical or High: its CVE number, the
 part of Android it is in, the kind of flaw, the rating and the Android versions it applies to.
 Nothing is typed in by hand, so a wrong number can only come from the bulletin itself.
 """
@@ -35,8 +36,10 @@ def fixes(html):
         if not rows or rows[0][-1:] != ["Updated AOSP versions"]:
             continue  # not a table of fixes in Android itself
         for row in rows[1:]:
-            if len(row) == 5 and re.fullmatch(r"CVE-\d{4}-\d+", row[0]) and row[3] in ("Critical", "High"):
-                found.append([row[0], part, row[2], row[3], row[4].replace(" ", "")])
+            # One fix can name more than one CVE in its first cell ("CVE-2022-27405, CVE-2022-27406"): each gets a row.
+            cves = re.split(r"\s*,\s*", row[0]) if row else []
+            if len(row) == 5 and all(re.fullmatch(r"CVE-\d{4}-\d+", cve) for cve in cves) and row[3] in ("Critical", "High"):
+                found.extend([cve, part, row[2], row[3], row[4].replace(" ", "")] for cve in cves)
     return found
 
 

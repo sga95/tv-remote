@@ -22,7 +22,7 @@ call :findpy
 if not defined PY set "MISSING=%MISSING% Python.Python.3.13"
 set "ADB="
 where adb >nul 2>nul && set "ADB=1"
-if exist "C:\platform-tools\adb.exe" set "ADB=1"
+if exist "%USERPROFILE%\platform-tools\adb.exe" set "ADB=1"
 if not defined ADB set "MISSING=%MISSING% Google.PlatformTools"
 set "SSL="
 where openssl >nul 2>nul && set "SSL=1"

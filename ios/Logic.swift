@@ -53,6 +53,13 @@ enum Logic {
         URL(string: "https://\(p.host):\(p.port)/\(secret)")
     }
 
+    /// True only for the pairing saved now: same address, port and certificate. Only then may the cookies this phone holds
+    /// for that address go out with the link, because whoever wrote the link chose its certificate.
+    static func same(_ link: Pairing, as saved: Pairing?) -> Bool {
+        guard let saved = saved else { return false }
+        return link.host == saved.host && link.port == saved.port && link.pin == saved.pin
+    }
+
     /// True only for addresses of the paired remote. An address on port 443 is written without the port.
     static func isRemote(_ url: URL, _ p: Pairing) -> Bool {
         guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }

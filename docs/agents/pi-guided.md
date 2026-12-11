@@ -1,6 +1,6 @@
 # Raspberry Pi: guided
 
-The same work as [All in one](pi-all-in-one.md), cut into eight blocks. After each block: what just happened, the logs to look at, and what they must show. Read the prompt and the rules in [README.md](README.md) first.
+The same work as [All in one](pi-all-in-one.md), cut into nine blocks, G0 to G8. After each block: what just happened, the logs to look at, and what they must show. Read the prompt and the rules in [README.md](README.md) first.
 
 Run everything as root on the Pi (`ssh <USER>@<PI_IP>`, then `su -`). Every block is **idempotent**: it checks first and changes only what is missing, printing `OK` (already right, untouched), `CHANGED` (changed now, exactly this) or `PROBLEM` (not right, left alone on purpose, with what to do). Paste a block twice and the second time it prints only `OK`.
 
@@ -8,13 +8,14 @@ Run everything as root on the Pi (`ssh <USER>@<PI_IP>`, then `su -`). Every bloc
 
 ```sh
 U=<USER>; TVIP=<TV_IP>
-umask 022; H=/home/$U; D=$H/tv-remote; T=/tmp/tv-remote-dl; mkdir -p "$T"
+umask 022; H=/home/$U; D=$H/tv-remote; T=$(mktemp -d); chmod 755 "$T"; trap 'rm -rf "$T"' EXIT
 as_user() { su -s /bin/sh "$U" -c "export HOME=$H; $1"; }
+uline() { as_user "head -n 1 '$1'" 2>/dev/null | cut -c1-64; }
 ok() { echo "  OK        $1"; }; changed() { echo "  CHANGED   $1"; }; problem() { echo "  PROBLEM   $1"; }
 [ "$(id -u)" = 0 ] && [ "$U" != root ] && id "$U" >/dev/null && ok "root shell, remote user $U, folder $D"
 ```
 
-**What happens:** nothing on the system. It sets names used by the next blocks: `as_user` runs a command as the remote's user with its own home, so adb finds that user's key in `~/.android`.
+**What happens:** nothing on the system but one empty folder. It sets names used by the next blocks: `as_user` runs a command as the remote's user with its own home, so adb finds that user's key in `~/.android`; `uline` reads the first line of one of that user's files as that user, so a link to a file only root may read shows nothing. `T` is a new folder in `/tmp` made by root for this session only (`mktemp -d`): nobody else can put a file in it first. It is deleted when you log out.
 
 **Expect:** `OK root shell, remote user <USER>, folder /home/<USER>/tv-remote`. Nothing printed: you are not root or the user does not exist.
 
@@ -36,45 +37,51 @@ python3 --version; adb version | head -1; openssl version
 ## G2. Program files
 
 ```sh
-J=$(wget -qO- https://api.github.com/repos/sga95/tv-remote/releases/latest)
+( # in brackets: a STOP ends this block only, never your root shell
+[ -d "${T:-}" ] || { problem "no folder T: paste G0 first. STOP"; exit 1; }
+J=$(wget -qO- https://api.github.com/repos/sga95/tv-remote/releases/latest) || { problem "cannot read the latest release on GitHub: STOP"; exit 1; }
 V=$(echo "$J" | grep -o '"tag_name": *"v[0-9.]*"' | sed 's/.*"v\([0-9.]*\)"/\1/')
 WANT=$(echo "$J" | python3 -c 'import json, sys
 j = json.load(sys.stdin); z = "tv-remote-%s.zip" % j.get("tag_name", "v")[1:]
 d = next((a.get("digest") or "" for a in j.get("assets", []) if a.get("name") == z), "")
 print(d[7:] if d.startswith("sha256:") else "")' 2>/dev/null)   # the zip's SHA-256 as GitHub lists it
 [ -n "$WANT" ] || WANT=$(echo "$J" | grep -o '[^(]SHA-256: [0-9a-f]\{64\}' | tail -n 1 | sed 's/.*: //')   # else the zip's line in the notes
-Z=$T/tv-remote-$V.zip
+[ -n "$V" ] && [ -n "$WANT" ] || { problem "no version or no SHA-256 on the release page: STOP"; exit 1; }
+Z=$T/tv-remote-$V.zip; S=$T/tv-remote-$V; rm -rf "$Z" "$S"
 echo "latest release: $V  published SHA-256: $WANT"
-[ -f "$Z" ] && [ "$(sha256sum "$Z" | cut -d' ' -f1)" = "$WANT" ] && ok "zip already here and checked" \
-  || { wget -qO "$Z.part" "https://github.com/sga95/tv-remote/releases/download/v$V/tv-remote-$V.zip"
-       [ "$(sha256sum "$Z.part" | cut -d' ' -f1)" = "$WANT" ] && mv "$Z.part" "$Z" && ok "downloaded, SHA-256 matches" \
-       || { mv "$Z.part" "$Z.rejected"; problem "SHA-256 differs: STOP, do not use it (SECURITY.md)"; }; }
-S=$T/tv-remote-$V; [ -f "$Z" ] && { [ -f "$S/SHA256SUMS" ] || unzip -oq "$Z" -d "$T"; chmod -R a+rX "$T"; }
+wget -qO "$Z" "https://github.com/sga95/tv-remote/releases/download/v$V/tv-remote-$V.zip" || { problem "download failed: STOP"; exit 1; }
+[ "$(sha256sum "$Z" | cut -d' ' -f1)" = "$WANT" ] || { problem "SHA-256 differs: STOP, do not use it (SECURITY.md)"; exit 1; }
+ok "downloaded, SHA-256 matches"
+unzip -oq "$Z" -d "$T" && [ -f "$S/SHA256SUMS" ] || { problem "unzip failed: STOP"; exit 1; }
+while read -r h n; do n=${n#\*}
+  [ "$(sha256sum "$S/$n" | cut -d' ' -f1)" = "$h" ] || { problem "$n does not match SHA256SUMS: STOP, nothing copied"; exit 1; }
+done < "$S/SHA256SUMS"
+ok "every file matches SHA256SUMS"; chmod -R a+rX "$S"
 [ -d "$D" ] || { as_user "mkdir -p '$D'"; changed "folder $D created"; }
 while read -r h n; do n=${n#\*}
-  [ "$(sha256sum "$S/$n" | cut -d' ' -f1)" = "$h" ] || { problem "$n does not match SHA256SUMS: STOP"; break; }
   cmp -s "$S/$n" "$D/$n" 2>/dev/null || { as_user "mkdir -p \"\$(dirname '$D/$n')\" && cp '$S/$n' '$D/$n'" && changed "$n copied (release $V)"; }
 done < "$S/SHA256SUMS"
+)
 ls -l "$D"
 ```
 
-**What happens:** it asks GitHub for the latest release, downloads its zip into `/tmp` (memory, not saved, gone at the next boot) as root, and compares its SHA-256 with the one published on the release page. Then each file inside is checked against `SHA256SUMS` (the list `make_package.py` writes into every zip) and copied into the user's folder only if it differs from the copy already there. Settings and secrets are not in the zip, so they are never touched.
+**What happens:** it asks GitHub for the latest release, downloads its zip into the folder `T` of G0 (in `/tmp`: memory, not saved, gone at the next boot) as root, and compares its SHA-256 with the one published on the release page. It unpacks the zip again on every run, checks every file inside against `SHA256SUMS` (the list `make_package.py` writes into every zip) before it copies any, and then copies into the user's folder only the files that differ from the copy already there. Any mismatch stops the block before a single file is copied. Settings and secrets are not in the zip, so they are never touched.
 
 The download runs as root on purpose: if the optional outbound rule is loaded, the remote's own user cannot reach the internet at all.
 
 **Logs:** the `latest release` line and `ls -l`.
 
-**Expect:** first time, one `CHANGED` line per file. Second time, no `CHANGED` line. `ls` shows `remote_fast.py`, `setup.py`, `test_remote_fast.py`, `SHA256SUMS`, owned by `<USER>`. A `PROBLEM ... STOP` line: do not go on.
+**Expect:** `OK every file matches SHA256SUMS`; first time, one `CHANGED` line per file. Second time, no `CHANGED` line. `ls` shows `remote_fast.py`, `setup.py`, `test_remote_fast.py`, `version.txt`, owned by `<USER>` (`SHA256SUMS` stays in `T`: only the files it lists are copied). A `PROBLEM ... STOP` line: do not go on.
 
 ## G3. The TV
 
 HUMAN first, once: on the TV, Settings, About, press OK on **Build** 7 times; Developer options; switch on **USB debugging** and **Network debugging**. Note the TV's IP address (Settings, Network).
 
 ```sh
-[ -s "$D/tv.txt" ] && { [ "$(cut -d: -f1 "$D/tv.txt")" = "$TVIP" ] && ok "tv.txt is $(cat "$D/tv.txt")" || problem "tv.txt says $(cat "$D/tv.txt"), not $TVIP: kept, change it by hand only if the TV moved"; } \
+[ -s "$D/tv.txt" ] && { CUR=$(uline "$D/tv.txt"); [ "${CUR%:*}" = "$TVIP" ] && ok "tv.txt is $CUR" || problem "tv.txt says $CUR, not $TVIP: kept, change it by hand only if the TV moved"; } \
   || { as_user "echo '$TVIP:5555' > '$D/tv.txt'"; changed "tv.txt set to $TVIP:5555"; }
-[ -s "$D/adb.txt" ] && ok "adb.txt is $(cat "$D/adb.txt")" || { as_user "echo /usr/bin/adb > '$D/adb.txt'"; changed "adb.txt set"; }
-TV=$(cat "$D/tv.txt"); ping -c 2 -W 2 "${TV%:*}" >/dev/null && ok "TV answers ping" || problem "TV does not answer ping: wake it"
+[ -s "$D/adb.txt" ] && ok "adb.txt is $(uline "$D/adb.txt")" || { as_user "echo /usr/bin/adb > '$D/adb.txt'"; changed "adb.txt set"; }
+TV=$(uline "$D/tv.txt"); ping -c 2 -W 2 "${TV%:*}" >/dev/null && ok "TV answers ping" || problem "TV does not answer ping: wake it"
 as_user "adb connect $TV; adb devices -l"
 ```
 

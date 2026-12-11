@@ -1,6 +1,7 @@
 # Allowlist: only the code and the docs are ever committed. Secrets, certificate, settings and runtime files stay local.
 *
 !.gitignore
+!.gitattributes
 !remote_fast.py
 !test_remote_fast.py
 !README.md
@@ -10,11 +11,14 @@
 !precheck.py
 !install.cmd
 !make_package.py
+!make_notes.py
 !SECURITY.md
 !cve_data.json
 !make_cve_data.py
 !docs/
 !docs/layouts.jpg
+!docs/release-notes.md
+!docs/release-notes-old.md
 !docs/smart-layout.md
 !docs/smart-layout.jpg
 !docs/smart-layout-risk.py
@@ -32,6 +36,7 @@
 !.github/
 !.github/workflows/
 !.github/workflows/release.yml
+!.github/workflows/old-notes.yml
 !.github/workflows/android.yml
 !.github/workflows/ios.yml
 !android/

@@ -60,6 +60,14 @@ enum SelfTest {
         let on443 = Pairing(host: "192.168.1.20", port: 443, token: t, pin: p)
         check(Logic.isRemote(URL(string: "https://192.168.1.20/x")!, on443), "a remote on port 443, written without the port")
         check(Logic.isRemote(URL(string: "https://192.168.1.20:443/x")!, on443), "a remote on port 443, written with the port")
+        // The cookies of an address go out with a link only when it is for exactly the pairing saved now.
+        check(Logic.same(pairing, as: pairing), "the pairing saved now keeps its cookies")
+        check(Logic.same(pairing, as: Pairing(host: "192.168.1.20", port: 8765, token: a, pin: p)), "a new secret, same remote")
+        check(!Logic.same(pairing, as: nil), "nothing saved: the cookies of that address go")
+        check(!Logic.same(pairing, as: Pairing(host: "192.168.1.21", port: 8765, token: t, pin: p)), "another address")
+        check(!Logic.same(pairing, as: Pairing(host: "192.168.1.20", port: 8766, token: t, pin: p)), "another port")
+        check(!Logic.same(pairing, as: Pairing(host: "192.168.1.20", port: 8765, token: t, pin: "f" + String(p.dropFirst()))),
+              "another certificate")
         if failed > 0 { exit(1) }
         print("SelfTest: all checks passed")
     }

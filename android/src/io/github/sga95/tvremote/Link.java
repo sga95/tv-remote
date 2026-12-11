@@ -57,4 +57,12 @@ final class Link {
         }
         return new Link(n[0] + "." + n[1] + "." + n[2] + "." + n[3], port, m.group(6), m.group(7), m.group(8));
     }
+
+    /**
+     * True only for the pairing saved now: same address, port and certificate. Only then may the cookies this phone
+     * holds for that address go out with the link, because whoever wrote the link chose its certificate.
+     */
+    boolean sameAs(String savedHost, int savedPort, String savedPin) {
+        return host.equals(savedHost) && port == savedPort && pin.equals(savedPin);
+    }
 }

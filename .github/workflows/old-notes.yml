@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Older release notes. Started by hand only: Actions tab, "Older release notes", "Run workflow". It rewrites the text of
+# the published releases older than the latest from docs/release-notes-old.md (make_notes.py --old): all of them, or the
+# tags typed (for example v2.1.6 v2.1.7). Each old text is printed in the log first. The latest release keeps the text
+# the Release workflow gave it; the drafts of the phone apps are not touched. It uses no third-party action.
+name: Older release notes
+run-name: Older release notes (${{ inputs.tags }})
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "all, or the tags separated by spaces (for example v2.1.6 v2.1.7)"
+        required: true
+        default: all
+permissions:
+  contents: write
+jobs:
+  notes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rewrite the notes
+        env:
+          TAGS: ${{ inputs.tags }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euf
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src
+          git checkout --quiet "$GITHUB_SHA"
+          python3 test_remote_fast.py
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          LATEST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$TAGS" = all ]; then LIST=$(python3 make_notes.py --older releases.json); else LIST=$(python3 make_notes.py --older releases.json $TAGS); fi
+          for TAG in $LIST; do [ "$TAG" != "$LATEST" ] || { echo "$TAG is the latest release: it keeps its own text"; exit 1; }; done
+          # All the notes first: one that cannot be written stops the run before any release changes.
+          for TAG in $LIST; do python3 make_notes.py --old releases.json "$TAG" > "notes-$TAG.md"; done
+          STOP=$(python3 -c 'import secrets; print(secrets.token_hex(16))')  # an old text is printed, never obeyed as a command
+          for TAG in $LIST; do
+            echo "::group::$TAG: the text before"
+            echo "::stop-commands::$STOP"
+            jq -r --arg t "$TAG" '.[] | select(.tag_name == $t) | .body' releases.json
+            echo "::$STOP::"
+            echo "::endgroup::"
+            # --latest=false: an edited old release must never become the latest (the Pis would install it).
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "SGA SecRemote ${TAG#v}" --notes-file "notes-$TAG.md" --latest=false
+            echo "$TAG: done"
+          done
+          NOW=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [ "$NOW" = "$LATEST" ] || { echo "the latest release is now $NOW, not $LATEST: mark $LATEST as latest again on its release page"; exit 1; }

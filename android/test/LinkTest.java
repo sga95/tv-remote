@@ -74,6 +74,15 @@ final class LinkTest {
         if (longest.length() != 367 || Link.parse(longest) == null) {
             throw new AssertionError("the longest link of the right shape was refused");
         }
+        // The cookies of an address go out with a link only when it is for exactly the pairing saved now.
+        if (!l.sameAs("192.168.1.20", 8765, P)) {
+            throw new AssertionError("the pairing saved now was taken for another");
+        }
+        String otherPin = "f" + P.substring(1);
+        if (l.sameAs(null, 0, null) || l.sameAs("192.168.1.21", 8765, P) || l.sameAs("192.168.1.20", 8766, P)
+                || l.sameAs("192.168.1.20", 8765, otherPin) || l.sameAs("192.168.1.20", 8765, null)) {
+            throw new AssertionError("a link for another address, port or certificate would get the saved cookies");
+        }
         System.out.println("LinkTest: all checks passed");
     }
 }

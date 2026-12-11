@@ -7,7 +7,7 @@ import hashlib, os, sys, zipfile
 
 D = os.path.dirname(os.path.abspath(__file__))  # the folder this script is in
 # The only files that go into the download. Anything else in the folder (secrets, certificate, settings) cannot get in.
-FILES = ["LICENSE", "SECURITY.md", "README.md", "CHANGELOG.md", "docs/layouts.jpg", "docs/smart-layout.md", "docs/smart-layout.jpg", "docs/smart-layout-risk.py", "docs/gestures/flick.svg", "docs/gestures/hold.svg", "docs/gestures/swipe.svg", "docs/gestures/tap.svg", "docs/setups/away.svg", "docs/setups/guest-wifi.svg", "docs/setups/pc-cable.svg", "docs/setups/pc-powerline.svg", "docs/setups/pc-wifi.svg", "docs/setups/raspberry-pi.svg", "docs/setups/second-router.svg", "docs/proofs/capture-2026-11-18.md", "docs/proofs/capture-2026-11-18.csv", "docs/proofs/outbound-rule-2026-11-18.md", "remote_fast.py", "precheck.py", "setup.py", "install.cmd", "test_remote_fast.py", "cve_data.json"]
+FILES = ["LICENSE", "SECURITY.md", "README.md", "CHANGELOG.md", "docs/layouts.jpg", "docs/parts/apps.png", "docs/parts/privacy-switches.png", "docs/parts/remote-whole.png", "docs/parts/status.png", "docs/parts/touchpad.png", "docs/parts/volume.png", "docs/smart-layout.md", "docs/smart-layout.jpg", "docs/smart-layout-risk.py", "docs/gestures/flick.svg", "docs/gestures/hold.svg", "docs/gestures/swipe.svg", "docs/gestures/tap.svg", "docs/setups/away.svg", "docs/setups/guest-wifi.svg", "docs/setups/pc-cable.svg", "docs/setups/pc-powerline.svg", "docs/setups/pc-wifi.svg", "docs/setups/raspberry-pi.svg", "docs/setups/second-router.svg", "docs/proofs/capture-2026-11-18.md", "docs/proofs/capture-2026-11-18.csv", "docs/proofs/outbound-rule-2026-11-18.md", "docs/agents/README.md", "docs/agents/pi-all-in-one.md", "docs/agents/pi-guided.md", "docs/agents/pi-step-by-step.md", "docs/agents/pi-telegram-alerts.md", "remote_fast.py", "precheck.py", "setup.py", "install.cmd", "test_remote_fast.py", "cve_data.json"]
 if len(sys.argv) != 2:
     sys.exit("usage: python make_package.py <version>")
 version = sys.argv[1]
@@ -19,7 +19,7 @@ if os.path.exists(os.path.join(D, "forbidden.txt")):
 blobs = {}  # file name -> its bytes, exactly as they will be zipped
 for f in FILES:
     data = open(os.path.join(D, f), "rb").read()
-    text = not f.endswith((".jpg", ".svg"))  # the picture is binary: no line-ending change, no text scan
+    text = not f.endswith((".jpg", ".png", ".svg"))  # pictures are binary: no line-ending change (a PNG holds \r\n), no text scan
     if text:
         if not f.endswith(".cmd"):  # cmd.exe misreads a batch file without Windows line ends: install.cmd keeps them
             data = data.replace(b"\r\n", b"\n")  # same bytes on every machine
@@ -39,6 +39,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for name in sorted(blobs):
         i = zipfile.ZipInfo(f"{root}/{name}", (2026, 1, 1, 0, 0, 0))
         i.external_attr = 0o644 << 16
+        i.create_system = 3  # always marked as made on Unix: a build on Windows gives the same bytes
         z.writestr(i, blobs[name], compress_type=zipfile.ZIP_DEFLATED)
 # The hash of the zip itself, published next to it so a download can be verified before it is opened.
 digest = hashlib.sha256(open(out, "rb").read()).hexdigest()

@@ -69,6 +69,8 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private static let unreachable = "The remote does not answer. Is this phone on the home Wi-Fi, and is the remote running?\n\n"
         + "If the iPhone asked whether this app may find devices on your local network, allow it "
         + "(Settings, Privacy & Security, Local Network), then try again."
+    private static let cookieStayed = "The app could not remove the cookie an earlier pairing left for this address, "
+        + "so the pairing was not started and nothing was sent."
     private static let kept = "\n\nThe earlier pairing was kept."
     private static let tryAgain = "Try again"
     private static let openTheRemote = "Open the remote"
@@ -192,7 +194,8 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
     }
 
     /// The page stays hidden behind the text until it has arrived, and the wait has an end.
-    private func start(_ url: URL, _ text: String) {
+    /// With forgetting, the cookies of that address are removed first.
+    private func start(_ url: URL, _ text: String, forgetting host: String? = nil) {
         screen = .waiting
         reopen = false
         wrongCertificate = false
@@ -202,7 +205,30 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         if away == nil {
             perform(#selector(tooLong), with: nil, afterDelay: TimeInterval(Self.wait))
         }
-        web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+        if let host = host {
+            forgetCookies(of: host, then: url, in: web, rounds: 20)
+        } else {
+            web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+        }
+    }
+
+    /// The cookies of this address are removed one at a time, then the address is opened: none of them goes out with it.
+    /// At most 20 rounds, so a cookie that does not go cannot keep the app in a loop: then nothing is opened.
+    private func forgetCookies(of host: String, then url: URL, in web: WKWebView, rounds: Int) {
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { [weak self] cookies in
+            guard let self = self, web === self.webView else { return }   // another load has started since
+            guard let cookie = cookies.first(where: { $0.domain == host || $0.domain == "." + host }) else {
+                web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+                return
+            }
+            guard rounds > 0 else {
+                self.fail(Self.cookieStayed, canRetry: false)
+                return
+            }
+            WKWebsiteDataStore.default().httpCookieStore.delete(cookie) { [weak self] in
+                self?.forgetCookies(of: host, then: url, in: web, rounds: rounds - 1)
+            }
+        }
     }
 
     @objc private func tooLong() {
@@ -283,7 +309,7 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         // Few people know the address of their remote by heart, so the question says when the link is for
         // another address or another certificate than the pairing this phone has now.
         var last = "This replaces any earlier pairing."
-        if let saved = Store.load(), saved.host != link.pairing.host || saved.port != link.pairing.port || saved.pin != link.pairing.pin {
+        if let saved = Store.load(), !Logic.same(link.pairing, as: saved) {
             last = "This phone is paired with \(saved.host):\(saved.port) now. The link is for another address or "
                 + "another certificate: go on only if you changed the remote yourself."
         }
@@ -304,15 +330,23 @@ final class RemoteViewController: UIViewController, WKNavigationDelegate, WKUIDe
         offer(text)
     }
 
-    /// Open the pairing address, once. The pairing saved before stays as it is until the remote has answered.
+    /// Open the pairing address, once. The pairing saved before stays as it is until the remote has answered, unless the
+    /// link is for its address with another port or certificate: then its cookie goes, and that pairing with it.
     private func pair(_ link: PairLink) {
         guard let pairingAddress = Logic.url(link.pairing, secret: link.admin) else { return }
+        // Whoever wrote the link chose the certificate the app will accept. So a cookie this phone holds for that address
+        // goes out with the pairing address only if the link is for exactly the pairing saved now.
+        let saved = Store.load()
+        let keep = Logic.same(link.pairing, as: saved)
+        if !keep, saved?.host == link.pairing.host {
+            Store.clear()        // that pairing loses its cookie below: the remote would refuse it now
+        }
         again = nil
         pairing = link.pairing   // in memory only until the remote has answered
         pending = link
         // The pairing address is never written anywhere: the remote answers it with the pairing cookie.
         // Its page stays hidden: the answer to a pairing is never shown in the app.
-        start(pairingAddress, "Pairing...")
+        start(pairingAddress, "Pairing...", forgetting: keep ? nil : link.pairing.host)
     }
 
     // MARK: WKNavigationDelegate

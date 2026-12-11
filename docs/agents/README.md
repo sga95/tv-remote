@@ -7,7 +7,7 @@ Three versions of the same work. Pick one:
 | Version | For | What you get |
 | --- | --- | --- |
 | [All in one](pi-all-in-one.md) | getting it done | Two copy-and-paste blocks: one installs everything, one diagnoses a remote that stopped answering. Each prints a short report. |
-| [Guided](pi-guided.md) | seeing what happens | Seven blocks. After each one: what just happened, which logs to look at and what they must show. |
+| [Guided](pi-guided.md) | seeing what happens | Nine blocks, G0 to G8. After each one: what just happened, which logs to look at and what they must show. |
 | [Step by step](pi-step-by-step.md) | understanding the code | One command at a time, each with the part of `remote_fast.py` or `setup.py` that does the work and a command to read it. |
 
 Optional, separate: [Telegram alerts](pi-telegram-alerts.md). The Pi messages you when the remote stops answering, when it loses the network, when it comes back and when it has just started; it answers commands (`/status`, `/pi` for temperature, CPU, memory and disk, `/update remote`, `/update bot` or `/update all` to update the remote, the bot or both from GitHub, `/reboot`, `/shutdown`) within seconds.

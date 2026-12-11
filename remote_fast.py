@@ -32,7 +32,7 @@ Safety rules this file keeps (each one is checked by test_remote_fast.py where i
 """
 import collections, hashlib, hmac, ipaddress, json, os, re, secrets, socket, ssl, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 # ============================================================ 1. Settings
 _dir = os.path.dirname(os.path.abspath(__file__))  # the folder this script is in
@@ -50,6 +50,8 @@ TV = _cfg("tv.txt")             # the TV as address:port, for example 192.168.1.
 TV_ID = _cfg("tv_id.txt")       # SHA-256 of the TV's Cast id (setup.py): finds the TV again when the router moves it
 if not TV:
     sys.exit("tv.txt is missing: put the TV address and port in it, for example 192.168.1.50:5555")
+if ":" not in TV:
+    TV += ":5555"  # adb lists the TV as address:5555; without the port the link would always look missing
 PORT = 8765                     # the port the phone connects to
 # Windows only: start helper programs without a console window, so nothing flashes when this runs in the background.
 NOWIN = 0x08000000 if sys.platform == "win32" else 0
@@ -332,12 +334,21 @@ TUNE_ASK = ("grep -E 'MemTotal|MemAvailable' /proc/meminfo; echo @disk; df /data
 #   ADMIN  the owner's address: the remote plus the status panel. Opening it on a phone pairs that phone.
 
 
+def write_private(f, text):
+    """Write a file that only this user can read (Linux and macOS; on Windows the folder's own rights apply)."""
+    with os.fdopen(os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
+        out.write(text)
+    os.chmod(f, 0o600)  # a file that was already there keeps its old rights under os.open
+
+
 def _secret(name):
-    """Read a secret from its file. On the very first start the file does not exist yet: create it."""
+    """Read a secret from its file. On the very first start the file does not exist yet: create it.
+    One made readable by everyone (setup before 3.0.0) is closed to other users of the computer."""
     f = os.path.join(_dir, name)
     if not os.path.exists(f):
-        with open(f, "w") as out:
-            out.write(secrets.token_urlsafe(16))
+        write_private(f, secrets.token_urlsafe(16))
+    elif os.stat(f).st_mode & 0o077 and os.name != "nt":
+        os.chmod(f, 0o600)
     return open(f).read().strip()
 
 
@@ -360,8 +371,7 @@ DEVS = [d if len(d) == 64 else _h(d) for d in DEVS if d]  # a very old device.tx
 
 
 def save_devs():
-    with open(_devfile, "w") as f:
-        f.write("\n".join(DEVS))
+    write_private(_devfile, "\n".join(DEVS))
 
 
 if DEVS:
@@ -391,6 +401,7 @@ def cookie_ok(headers):
 
 
 FAILS = {}  # client address -> (wrong secrets in a row, time the count or the lockout ends)
+FAILS_LOCK = threading.Lock()  # every request has its own thread: 40 guesses at once must still count as 40
 
 # The phone apps (android/ and ios/) are paired by one link on the owner page. It carries what the app needs to
 # find this server and to recognise it: the address, a pairing ticket, the secret of the plain remote and the
@@ -464,9 +475,17 @@ def take_pair_code(secret):
         return good
 
 
-def app_link(address, ticket):
-    """The pairing link for the apps. `address` is the (address, port) this server listens on, never what a visitor sent."""
-    return f"sga95-tvremote://{address[0]}:{address[1]}/{ticket}?t={TOKEN}&pin={PIN}" if PIN else ""
+def app_link(address, ticket, android=False):
+    """The pairing link for the apps. `address` is the (address, port) this server listens on, never what a visitor sent.
+    On Android the link also names the app's package (intent://), so only that app can receive it, never another app that
+    claims the same scheme; where the app is not installed, the browser opens the plain remote instead."""
+    if not PIN:
+        return ""
+    where = f"{address[0]}:{address[1]}/{ticket}?t={TOKEN}&pin={PIN}"
+    if android:
+        back = quote(f"https://{address[0]}:{address[1]}/{TOKEN}", safe="")
+        return f"intent://{where}#Intent;scheme=sga95-tvremote;package=io.github.sga95.tvremote;S.browser_fallback_url={back};end"
+    return "sga95-tvremote://" + where
 
 # ============================================================ 4. Talking to the TV
 # Health counters for the owner panel: memory only, never written to disk, no history of keys.
@@ -477,7 +496,8 @@ _sh, _lock = None, threading.Lock()  # the one long-lived `adb shell`, and a loc
 
 def adb(*args, timeout=4):
     """Run adb once and return what it printed. The arguments are a list: no shell on this computer is involved."""
-    return subprocess.run([ADB, *args], capture_output=True, text=True, timeout=timeout, creationflags=NOWIN).stdout
+    return subprocess.run([ADB, *args], capture_output=True, encoding="utf-8", errors="replace",  # TV names can hold any letter
+                          timeout=timeout, creationflags=NOWIN).stdout
 
 
 def link_state():
@@ -505,16 +525,18 @@ def reconnect():
 
 
 def moved_tv(listing, ident=None):
-    """Where the TV is now, from the JSON of precheck.py --tvs: the device with the same Cast identity, as address:5555.
-    "" when it is not there, when there is no saved identity, or for anything that is not a home-network address."""
+    """Where the TV may be now, from the JSON of precheck.py --tvs: the device with the same Cast identity, as address:5555.
+    "" when it is not there, when there is no saved identity, for anything that is not a home-network address, and when
+    more than one address claims the identity: the identity is announced openly, so any device can copy it."""
     ident = TV_ID if ident is None else ident
+    found = set()
     try:
         for t in json.loads(listing) if ident else []:
             if isinstance(t, dict) and t.get("id") == ident and ipaddress.ip_address(t.get("address", "")).is_private:
-                return t["address"] + ":5555"
+                found.add(t["address"] + ":5555")
     except ValueError:
-        pass
-    return ""
+        return ""
+    return found.pop() if len(found) == 1 else ""
 
 
 def find_tv_again():
@@ -528,14 +550,18 @@ def find_tv_again():
     return moved_tv(listing)
 
 
+MOVED = ""  # an address where the TV may be now: offered on the owner page, used only when the owner taps it
+
+
 def move_tv(new):
-    """Use the TV at its new address from now on, and remember it in tv.txt for the next start."""
-    global TV, _sh
+    """Use the TV at its new address from now on, and remember it in tv.txt for the next start.
+    Only the owner page calls it: the remote never moves to another device by itself."""
+    global TV, _sh, MOVED
     with _lock:
-        TV, _sh = new, None
+        TV, _sh, MOVED = new, None, ""
     with open(os.path.join(_dir, "tv.txt"), "w") as f:
         f.write(new)
-    ev("the TV has a new address: followed it", new.split(":")[0])
+    ev("the owner moved the remote to the TV's new address", new.split(":")[0])
     reconnect()
 
 
@@ -543,18 +569,23 @@ def keep_linked():
     """Every 30 seconds: a TV that is missing or offline gets one adb connect. An unauthorized TV is left alone, since
     connecting again only raises another prompt on the TV; that one needs a person with the TV's own remote.
     A TV missing for about 90 seconds may have a new address from the router: it is looked for by its identity
-    (then every 10 minutes while it stays missing), when setup.py saved one.
+    (then every 10 minutes while it stays missing), when setup.py saved one. What is found is only offered on the
+    owner page: the identity is announced openly, so another device could copy it while the TV is off.
     A TV that answers is asked how long it has been on: after a restart the kept choices are checked (see keep_choices)."""
+    global MOVED
     last_up, missing = None, 0
     while True:
         time.sleep(30)
         state = link_state()
         missing = missing + 1 if state in ("none", "offline") else 0
+        if not missing:
+            MOVED = ""  # the TV answers where it was: nothing to offer
         if TV_ID and missing >= 3 and (missing - 3) % 20 == 0:  # after 90 s, then every 10 minutes
             new = find_tv_again()
-            if new and new != TV:
-                move_tv(new)
-                continue
+            if new != MOVED:
+                MOVED = new if new != TV else ""
+                if MOVED:
+                    ev("the TV may have a new address: the owner page asks", MOVED.split(":")[0])
         if state in ("none", "offline"):
             reconnect()
         elif state == "device":
@@ -577,22 +608,34 @@ def ask(question, timeout=4):
     return answer
 
 
-def tv(cmd):
+def tv(cmd, tap=False):
     """Send one command line to the TV. `cmd` always comes from the tables of section 2.
     Speed: starting adb for every tap takes too long, so one `adb shell` stays open and each tap is
-    just one line written into it. If that shell died (TV restarted, Wi-Fi dropped) it is reopened once."""
+    just one line written into it. If that shell died (TV restarted, Wi-Fi dropped) it is reopened once.
+    A tap from the page (tap=True) is sent at once or not at all: while the TV cannot be reached, taps are dropped
+    instead of piling up and arriving late, since a late Power is a nasty surprise. A shell that stops reading
+    is ended after 2 seconds, so one stalled link can never hold the remote for good."""
     global _sh
     t0 = time.perf_counter()
-    with _lock:
+    if not _lock.acquire(timeout=1 if tap else -1):  # another tap is still reaching the TV
+        return
+    try:
         for _ in range(2):  # first try, plus one retry after reopening the shell
             try:
                 if _sh is None or _sh.poll() is not None:  # no shell yet, or it has ended
                     ST["restarts"] += _sh is not None
                     adb("connect", TV, timeout=8)
+                    if tap and time.perf_counter() - t0 > 3:
+                        break  # the TV took too long to answer: this tap would arrive late, so it is dropped
                     _sh = subprocess.Popen([ADB, "-s", TV, "shell"], stdin=subprocess.PIPE,
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NOWIN)
-                _sh.stdin.write((cmd + "\n").encode())
-                _sh.stdin.flush()
+                stall = threading.Timer(2, _sh.kill)  # a full pipe would block this write for ever
+                stall.start()
+                try:
+                    _sh.stdin.write((cmd + "\n").encode())
+                    _sh.stdin.flush()
+                finally:
+                    stall.cancel()
                 break
             except (OSError, subprocess.TimeoutExpired):
                 _sh = None
@@ -600,6 +643,8 @@ def tv(cmd):
         ST["taps"] += 1
         ST["ms_sum"] += ms
         ST["ms_max"] = max(ST["ms_max"], ms)
+    finally:
+        _lock.release()
 
 
 def vol_get():
@@ -713,7 +758,7 @@ def security():
     FLAGGED.update(services(access) + services(listeners) + packages(installers) + packages(usage) + vpn)
     doors = {}
     for address, port, uid in re.findall(r"LISTEN\s+\d+\s+\d+\s+(\S+):(\d+)\s+\S+(?:[^\n]*?uid:(\d+))?", ports):
-        if not address.startswith("127.") and "::1" not in address:
+        if not loopback(address):
             doors[int(port)] = owner.get(uid, "unknown program") if uid else "the system"
     return {"accessibility": services(access), "listeners": services(listeners),
             "location_on": location.strip() not in ("0", "null"), "hotword_on": hotword.strip() == "1",
@@ -799,12 +844,23 @@ def shield(m, bt, nfc, kept=()):
     return rows
 
 
+def loopback(address):
+    """True for a listening address only the TV itself can reach: 127.x or ::1, also as [::ffff:127.0.0.1] or with a %zone."""
+    try:
+        ip = ipaddress.ip_address(address.strip("[]").split("%")[0])
+    except ValueError:
+        return False  # "*" or anything unexpected: reachable from the network, so it is shown
+    return (ip.ipv4_mapped if ip.version == 6 and ip.ipv4_mapped else ip).is_loopback
+
+
 def missing(android, patch):
     """The Critical and High fixes published after the TV's last patch that apply to its Android version; {} if unknown.
     A bulletin of month M is contained in every patch level dated M or later, so "after" means a later month.
     Example: {"critical": 40, "high": 291, "remote": ["CVE-2025-48593", ...], "first": "2025-08", "last": "2026-11", "made": "2026-11-12"}
     "remote" lists the flaws of the kind RCE (usable from a distance, without touching the TV), the ones that matter most.
-    "reach" groups them by how they arrive (see REACH): {"nfc": [...], "content": [...], "unknown": [...]}."""
+    "reach" groups them by how they arrive (see REACH): {"nfc": [...], "content": [...], "unknown": [...]}.
+    "ended", only for an Android version out of support: the last month a bulletin listed it. From then on its new flaws
+    are neither listed nor fixed, so the counts stop growing although the TV only gets less safe."""
     months = sorted(month for month in CVE.get("bulletins", {}) if month > patch[:7])
     if not (months and android and patch):
         return {}
@@ -813,8 +869,13 @@ def missing(android, patch):
     reach = {}
     for cve in remote:
         reach.setdefault(REACH.get(cve, "unknown"), []).append(cve)
-    return {"critical": sum(fix[3] == "Critical" for fix in fixes), "high": sum(fix[3] == "High" for fix in fixes),
-            "remote": remote, "reach": reach, "first": months[0], "last": months[-1], "made": CVE.get("made", "")}
+    found = {"critical": sum(fix[3] == "Critical" for fix in fixes), "high": sum(fix[3] == "High" for fix in fixes),
+             "remote": remote, "reach": reach, "first": months[0], "last": months[-1], "made": CVE.get("made", "")}
+    every = sorted(CVE["bulletins"])
+    listed = [month for month in every if any(android in fix[4].split(",") for fix in CVE["bulletins"][month])]
+    if not set(listed) & set(every[-3:]):  # in none of the last three bulletins: no longer supported
+        found["ended"] = listed[-1] if listed else "before " + every[0]
+    return found
 
 
 def health():
@@ -881,9 +942,10 @@ def watch():
     """Traffic watch (Windows). Every 15 seconds: list the network connections of this program and of adb.
     Anything that is not a phone of ours, adb's own local plumbing or the TV is recorded once.
     It proves the promise "nothing leaves the home network" while the remote runs."""
-    seen, tv_ip = set(), TV.split(":")[0]
+    seen = set()
     while True:
         try:
+            tv_ip = TV.split(":")[0]  # read each time: the owner may have moved the remote to the TV's new address
             pids = {str(os.getpid())}  # our own process id, plus every adb.exe below
             for line in subprocess.run(["tasklist", "/FI", "IMAGENAME eq adb.exe", "/FO", "CSV", "/NH"],
                                        capture_output=True, text=True, timeout=8, creationflags=NOWIN).stdout.splitlines():
@@ -934,14 +996,14 @@ def stats():
     if sys.platform != "win32":
         traffic = "not available on this system"
     else:
-        traffic = "ALERT, see below" if any(e[1].startswith(("OUTBOUND", "INBOUND")) for e in EV) else "clean"
+        traffic = "ALERT, see below" if any(e[1].startswith(("OUTBOUND", "INBOUND")) for e in list(EV)) else "clean"
     return {"TV adb port": "reachable" if up else "NOT reachable", "apps running": running, "TV free RAM": ram,
             "adb shell": "alive" if _sh and _sh.poll() is None else "idle/dead",
             "uptime": f"{uptime // 3600}h {uptime % 3600 // 60}m", "taps": ST["taps"],
             "write time avg/max": f"{ST['ms_sum'] / taps:.1f} / {ST['ms_max']:.1f} ms", "shell restarts": ST["restarts"],
             "wrong tokens": ST["bad"], "lockouts": ST["locks"], "last wrong token": ST["last_bad"] or "never",
             "app pairings by ticket": ST["paired"], "last app pairing": ST["last_pair"] or "never",
-            "locked now": sum(1 for count, until in FAILS.values() if count >= 5 and until > time.time()),
+            "locked now": sum(1 for count, until in list(FAILS.values()) if count >= 5 and until > time.time()),
             "traffic watch": traffic,
             "live records": "\n  " + "\n  ".join(" ".join(e) for e in list(EV)[:8]) if EV else "none"}
 
@@ -1184,7 +1246,8 @@ const flash = (el, cls) => { el.classList.add(cls); setTimeout(() => el.classLis
 const kb = document.getElementById('kb'), kbt = document.getElementById('kbt'), kbn = document.getElementById('kbn');
 let kbSent = '', kbTimer = 0, kbQ = Promise.resolve();   // kbSent: what this page has typed on the TV so far
 const kbPost = path => { kbQ = kbQ.then(() => fetch('/'+T+'/'+path, {method: 'POST'})).catch(() => {}); };
-const kbClean = v => v.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^A-Za-z0-9 ]/g, '').slice(0, @TYPE_MAX@);
+// NFKD also turns ligatures and wide letters into plain ones (the fi ligature becomes fi); the sharp s becomes ss.
+const kbClean = v => v.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/\\u00df/g, 'ss').replace(/[^A-Za-z0-9 ]/g, '').slice(0, @TYPE_MAX@);
 const kbSync = () => {
   clearTimeout(kbTimer);
   const v = kbt.value; let p = 0;
@@ -1195,7 +1258,10 @@ const kbSync = () => {
 };
 kbt.addEventListener('input', () => {
   const v = kbClean(kbt.value);
-  if (v !== kbt.value) { kbt.value = v; flash(kbn, 'hit'); }   // something was left out: the note lights up
+  if (v !== kbt.value) {   // something was left out: the note lights up, and the caret stays where the typing was
+    const caret = kbClean(kbt.value.slice(0, kbt.selectionStart)).length;
+    kbt.value = v; kbt.setSelectionRange(caret, caret); flash(kbn, 'hit');
+  }
   clearTimeout(kbTimer); kbTimer = setTimeout(kbSync, 400);
 });
 kbt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); kbEnter(); } });
@@ -1256,9 +1322,12 @@ const repeat = () => {
   const gap = Math.max(70, 380 - (pushed - 40) * 4);
   if (Date.now() - steppedAt >= gap) { steppedAt = Date.now(); held = true; holdX = lastX; holdY = lastY; move(dir); }
 };
-const release = () => { startX = null; clearInterval(timer); };
+let finger = null;   // the one finger the touchpad follows: a second finger on it is ignored, so two never mix their moves
+const release = () => { startX = finger = null; clearInterval(timer); };
 
 pad.onpointerdown = e => {
+  if (finger != null) return;
+  finger = e.pointerId;
   pad.setPointerCapture(e.pointerId);   // keep getting this finger's moves even if it leaves the pad
   pad.classList.add('used');            // hides the ghost-finger hint for good
   startX = anchorX = lastX = e.clientX;
@@ -1268,7 +1337,7 @@ pad.onpointerdown = e => {
   timer = setInterval(repeat, 30);
 };
 pad.onpointermove = e => {
-  if (startX == null) return;
+  if (startX == null || e.pointerId != finger) return;
   reach = Math.max(reach, Math.abs(e.clientX - startX), Math.abs(e.clientY - startY));
   // slide the dot grid with the finger (22 px = one grid cell, so it wraps without a jump)
   gridX = (gridX + e.clientX - lastX) % 22; gridY = (gridY + e.clientY - lastY) % 22;
@@ -1300,11 +1369,12 @@ pad.onpointermove = e => {
   dir = d; anchorX = lastX; anchorY = lastY; steppedAt = Date.now();
   move(d);
 };
-pad.onpointerup = () => {
+pad.onpointerup = e => {
+  if (e.pointerId != finger) return;
   if (startX != null && reach < TAP && Date.now() - downAt < 600) { k('OK'); flash(pad.querySelector('.ring'), 'hit'); }
   release();
 };
-pad.onpointercancel = release;
+pad.onpointercancel = e => { if (e.pointerId == finger) release(); };
 
 // ---------------------------------------------------------------- Volume bar (Future layout)
 // The number follows the finger at once; the TV walks to it. The TV only obeys volume keys, so the page asks for
@@ -1340,7 +1410,7 @@ const walk = () => {
 };
 // The drag is relative, 3 px per step: touching the bar never jumps the volume, only moving the finger changes it.
 vol.onpointerdown = e => {
-  if (wanted == null) return;
+  if (wanted == null) { readVol(); return; }   // the level could not be read yet (the TV was slow): ask again, so the bar comes back
   vol.setPointerCapture(e.pointerId);
   dragFrom = wanted; dragY = e.clientY;
   // Safety ceiling for this drag: the day or night maximum and at most LIMIT.drag steps up, whichever is lower.
@@ -1494,7 +1564,9 @@ let before = null;   // the numbers from just before the last clean-up (null = n
 const gained = (now, was) => was == null || now == was ? '' : ' (' + (now > was ? '+' : '') + (now - was) + ' MB)';
 // How old the TV's last security patch is, counted with this phone's own clock: nothing is looked up anywhere.
 // Android publishes security fixes every month, so each month of age is one round of fixes this TV does not have.
-const monthsSince = date => { const then = new Date(date), now = new Date(); return (now.getFullYear() - then.getFullYear()) * 12 + now.getMonth() - then.getMonth(); };
+// Year and month read from the text: new Date('2026-06-01') is midnight in London, still May west of it.
+const monthsSince = date => { const [y, m] = date.split('-').map(n => parseInt(n, 10)), now = new Date();
+  return (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m; };
 const aged = date => date ? date + ' (' + monthsSince(date) + ' months old)' : 'the TV does not say';
 // Known flaws panel. The server sorts the flaws by the way they reach the TV and says whether that way is closed now
 // (shield() in the server). The page shows a count per mark, then one line per way with its number, the open ones
@@ -1528,6 +1600,8 @@ const showFlaws = (box, j) => {
   }
   const m = j.missing || {}, rows = j.shield || [];
   if ('critical' in m) {
+    if (m.ended) box.append(el('p', 'bad', 'Android ' + j.android + ' no longer gets security fixes: the bulletins stopped listing it '
+      + (m.ended.startsWith('before') ? m.ended : 'after ' + m.ended) + '. Flaws found since then are not counted here, and no update will fix them.'));
     box.append(el('p', '', 'Known Android fixes this TV does not have: ' + m.critical + ' critical, ' + m.high + ' high.'));
     // The ways from a distance first (open, not determined, closed, not present), then the flaws that need an app on the TV.
     const order = ['open', 'unknown', 'closed', 'absent', 'reduced'];
@@ -1577,7 +1651,9 @@ const showHealth = j => {
 let last = null;     // the numbers now on screen
 let note = '';       // the report of the last clean restart, kept above the numbers until the page is closed
 let asking = null;   // the question to the TV now on its way, shared by the Optimize and Known flaws panels
-const readHealth = () => { document.getElementById('opt').onclick = document.getElementById('cvt').onclick = null;
+let restarting = false;   // a clean restart is running: it shows its own progress, nothing may write over it
+const readHealth = () => { if (restarting) return Promise.resolve();
+  document.getElementById('opt').onclick = document.getElementById('cvt').onclick = null;
   return asking || (asking = fetch('/'+T+'/health').then(r => r.json()).then(showHealth).catch(() => showHealth({})).finally(() => asking = null)); };
 
 // Clean restart. 1) Take a picture of what matters: the privacy blocks, who holds the permissions, the security
@@ -1610,7 +1686,7 @@ const worse = (was, now) => {
 const restart = async el => {
   if (el.disabled || !confirm('Restart the TV now? It takes about a minute and stops whatever is playing.')) return;
   const text = document.getElementById('opt'), optimize = document.getElementById('tunebtn');
-  el.disabled = optimize.disabled = true;   // one job at a time: no second restart and no Optimize while this one runs
+  el.disabled = optimize.disabled = restarting = true;   // one job at a time: no second restart, no Optimize, no refresh
   try {
     const was = await picture().catch(() => ({}));
     if (!was.ok) { text.textContent = 'The TV did not answer, so nothing was done.'; return; }
@@ -1635,7 +1711,7 @@ const restart = async el => {
           + '\\nIf you do not expect this, press Power to turn the TV off.\\n'
         : 'Nothing is more exposed than before: blocks, permissions, Cast, settings and port owners are as you left them.\\n');
     showPrivacy(now.p); showSecurity(now.s); showHealth(now.h);
-  } finally { el.disabled = optimize.disabled = false; }
+  } finally { el.disabled = optimize.disabled = restarting = false; }
 };
 // Optimize is idle or running. While it runs (5 seconds) the button is off, so a second press cannot start a second
 // clean-up or spoil the "before" numbers; the answer from the TV, or its absence, turns it back on.
@@ -1653,11 +1729,15 @@ new IntersectionObserver(seen => { seen.some(s => s.isIntersecting) && readHealt
 // not mistaken for a broken remote. "Reconnect TV" opens the link again; an unauthorized TV needs the TV's own remote.
 const LINK_TEXT = {unauthorized: 'The TV has not accepted this remote yet. On the TV, accept the prompt and tick Always allow.',
   offline: 'The TV is not responding.', none: 'Not connected to the TV.'};
+// On the owner page only, a device that announces the TV's identity at another address is offered, never used by itself.
 const showLink = j => {
-  const box = document.getElementById('lnk'), bad = j.state && j.state != 'device';
+  const box = document.getElementById('lnk'), bad = j.state && j.state != 'device', mv = document.getElementById('mv');
   box.hidden = !bad;
-  if (bad) { box.firstChild.textContent = LINK_TEXT[j.state] || 'The TV link is ' + j.state + '.'; }
+  if (bad) { box.firstChild.textContent = (LINK_TEXT[j.state] || 'The TV link is ' + j.state + '.')
+    + (j.moved ? ' A device that claims to be your TV answers at ' + j.moved + '. Use it only if your TV is on now.' : ''); }
+  if (mv) mv.hidden = !j.moved;
 };
+const moveTv = () => { press('link/move'); setTimeout(readLink, 3000); };
 const readLink = () => fetch('/'+T+'/link').then(r => r.json()).then(showLink).catch(() => showLink({}));  // the remote itself unreachable: the page is dead anyway, no TV warning
 const reconnectTv = () => { press('link/reconnect'); setTimeout(readLink, 3000); };
 readLink(); setInterval(readLink, 20000);
@@ -1762,7 +1842,7 @@ window.secTrust = j => {
     const b = document.createElement('button'), on = j.trusted.includes(n);
     b.textContent = (on ? 'Trusted: ' : 'Trust: ') + n;
     b.classList.toggle('on', on);
-    b.onpointerdown = () => { press((on ? 'untrust/' : 'trust/') + n); setTimeout(readSecurity, 500); };
+    b.onclick = () => { press((on ? 'untrust/' : 'trust/') + n); setTimeout(readSecurity, 500); };
     row.append(b);
   });
   trustBox.append(note, row);
@@ -1855,14 +1935,15 @@ def page(tok, admin=False, app=""):
         return f'<button class="{cls}" onpointerdown="k(\'{name}\')" aria-label="{name}">{ICONS[name]}</button>'
 
     apps = "".join(f'<button class=app style="--c:{colour}" onpointerdown="a(\'{name}\')">{name}</button>' for name, (_, colour) in APPS.items())
-    sound = "".join(f'<button onpointerdown="s(\'{name}\',this)">{name}</button>' for name in SND)
+    sound = "".join(f'<button onclick="s(\'{name}\',this)">{name}</button>' for name in SND)  # a setting: on click, like the footer
     arrows = "".join(f'<i class="e {side}">{CHEV}</i>' for side in "udlr")
     digits = "".join(f'<button onpointerdown="k(\'{n}\')">{n}</button>' for n in "1234567890")
     dpad = "".join(f'<button class=g{cls} onpointerdown="k(\'{name}\')" aria-label="{name}">{"OK" if name == "OK" else CHEV}</button>'
                    for cls, name in zip("ulord", ("Up", "Left", "OK", "Right", "Down")))
-    layouts = "".join(f'<button data-l="{cls}" onpointerdown="lay(\'{cls}\')">{name}</button>' for cls, name in LAYOUTS)
+    layouts = "".join(f'<button data-l="{cls}" onclick="lay(\'{cls}\')">{name}</button>' for cls, name in LAYOUTS)
     body = (
-        '<div id=lnk hidden><span></span><button onpointerdown="reconnectTv()">Reconnect TV</button></div>'
+        '<div id=lnk hidden><span></span><button onpointerdown="reconnectTv()">Reconnect TV</button>'
+        + ('<button id=mv hidden onclick="moveTv()">Use the new address</button>' if admin else "") + '</div>'
         '<div class=scr><main>'
         f'<section class=apps>{apps}</section>'
         f'<section class=num>{digits}</section>'
@@ -1891,11 +1972,12 @@ def page(tok, admin=False, app=""):
         '<button onpointerdown="kbClose()">Done</button></div>'
         f'<p id=kbn>Open the search on the TV first. Letters, numbers and spaces, up to {TYPE_MAX}; accents become plain '
         'letters. Nothing you type is kept, on this page or on the remote.</p></div>'
+        # Below the remote every button acts on click, not on the first touch: a scroll that starts on a switch must not flip it.
         f'<footer><h2 id=tvn></h2><h2>Layout</h2><section class=seg id=lay>{layouts}</section>'
-        '<h2 class=hd>Hand</h2><section class="seg hd" id=hnd><button data-h=r onpointerdown="hand(false)">Right hand</button>'
-        '<button data-h=l onpointerdown="hand(true)">Left hand</button></section>'
-        '<h2>Gestures</h2><section class=seg id=gst><button data-g=0 onpointerdown="gest(0)">Off</button>'
-        f'<button data-g=1 onpointerdown="gest(1)">Flick to jump {JUMP}</button></section>'
+        '<h2 class=hd>Hand</h2><section class="seg hd" id=hnd><button data-h=r onclick="hand(false)">Right hand</button>'
+        '<button data-h=l onclick="hand(true)">Left hand</button></section>'
+        '<h2>Gestures</h2><section class=seg id=gst><button data-g=0 onclick="gest(0)">Off</button>'
+        f'<button data-g=1 onclick="gest(1)">Flick to jump {JUMP}</button></section>'
         '<p id=gsh>Hold the touchpad pushed to one side; a quick flick the other way and back moves '
         f'{JUMP} steps at once. Off: the touchpad works as always.</p>'
         '<details id=how><summary><b>?</b>How can I do it?</summary>'
@@ -1908,16 +1990,16 @@ def page(tok, admin=False, app=""):
         '<p>The full guide is in the README on GitHub, github.com/sga95/tv-remote, section "A touchpad replaces the arrow '
         'keys". Written out, not linked: the remote\'s page holds no address outside your home.</p></details>'
         '<h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
-        '<section class=seg id=prv><span class=sw><button id=mic disabled onpointerdown="priv(\'mic\')">Microphone</button><button class=q onclick="help(\'mic\',this)" aria-label="What Microphone does">?</button></span>'
-        '<span class=sw><button id=cam disabled onpointerdown="priv(\'cam\')">Camera</button><button class=q onclick="help(\'cam\',this)" aria-label="What Camera does">?</button></span></section>'
+        '<section class=seg id=prv><span class=sw><button id=mic disabled onclick="priv(\'mic\')">Microphone</button><button class=q onclick="help(\'mic\',this)" aria-label="What Microphone does">?</button></span>'
+        '<span class=sw><button id=cam disabled onclick="priv(\'cam\')">Camera</button><button class=q onclick="help(\'cam\',this)" aria-label="What Camera does">?</button></span></section>'
         '<p class=hlp hidden></p>'
         '<section class="sw act"><button id=rev onclick="revoke(this)">Revoke all permissions</button><button class=q onclick="help(\'rev\',this)" aria-label="What Revoke all permissions does">?</button></section><p class=hlp hidden></p>'
         '<h2>Security</h2><p id=sct>Asking the TV...</p>'
-        '<section class=seg id=secb><span class=sw><button id=cast disabled onpointerdown="secure(\'cast\')">Cast</button><button class=q onclick="help(\'cast\',this)" aria-label="What Cast does">?</button></span>'
-        '<span class=sw><button id=adl disabled onpointerdown="secure(\'ads\')">Ad personalisation</button><button class=q onclick="help(\'adl\',this)" aria-label="What Ad personalisation does">?</button></span>'
-        '<span class=sw><button id=ext disabled onpointerdown="secure(\'unused\')">Unused services</button><button class=q onclick="help(\'ext\',this)" aria-label="What Unused services does">?</button></span>'
-        '<span class=sw><button id=kex disabled onpointerdown="secure(\'keys\')">Key expiry</button><button class=q onclick="help(\'kex\',this)" aria-label="What Key expiry does">?</button></span>'
-        '<span class=sw><button id=btb disabled onpointerdown="secure(\'bt\')">Bluetooth</button><button class=q onclick="help(\'btb\',this)" aria-label="What Bluetooth does">?</button></span></section>'
+        '<section class=seg id=secb><span class=sw><button id=cast disabled onclick="secure(\'cast\')">Cast</button><button class=q onclick="help(\'cast\',this)" aria-label="What Cast does">?</button></span>'
+        '<span class=sw><button id=adl disabled onclick="secure(\'ads\')">Ad personalisation</button><button class=q onclick="help(\'adl\',this)" aria-label="What Ad personalisation does">?</button></span>'
+        '<span class=sw><button id=ext disabled onclick="secure(\'unused\')">Unused services</button><button class=q onclick="help(\'ext\',this)" aria-label="What Unused services does">?</button></span>'
+        '<span class=sw><button id=kex disabled onclick="secure(\'keys\')">Key expiry</button><button class=q onclick="help(\'kex\',this)" aria-label="What Key expiry does">?</button></span>'
+        '<span class=sw><button id=btb disabled onclick="secure(\'bt\')">Bluetooth</button><button class=q onclick="help(\'btb\',this)" aria-label="What Bluetooth does">?</button></span></section>'
         '<p class=hlp hidden></p>'
         '<h2>Known flaws</h2><div id=cvt>Asking the TV...</div>'
         '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
@@ -1951,6 +2033,12 @@ class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # keeps the connection open: one encrypted handshake per session, not per tap
     timeout = 30                   # an idle connection gives its thread back after 30 s
 
+    def setup(self):
+        """The encrypted handshake runs here, in this connection's own thread and under its 30 s limit. Done while
+        accepting, one device that connects and sends nothing would hold up every other phone."""
+        super().setup()
+        self.connection.do_handshake()
+
     def reply(self, code, body=b"", ctype="text/html; charset=utf-8", cookie="", location=""):
         self.send_response(code)
         if location:  # only the QR code's way to the owner page uses it
@@ -1972,7 +2060,8 @@ class H(BaseHTTPRequestHandler):
             return None
         # The wrong-secret count of an address has three states: clean (no entry), counting (1 to 4, forgotten 5 minutes
         # after the last wrong secret) and locked (5, refused until 5 minutes have passed). Time alone moves it back to clean.
-        count, until = FAILS.get(ip, (0, 0))
+        with FAILS_LOCK:
+            count, until = FAILS.get(ip, (0, 0))
         if time.time() >= until:
             count = 0  # the last wrong secret is older than 5 minutes: start counting afresh
         secret, _, rest = path.lstrip("/").partition("/")
@@ -1981,13 +2070,16 @@ class H(BaseHTTPRequestHandler):
         admin = hmac.compare_digest(secret.encode(), ADMIN.encode())
         ticket, end = TICKETS.get(ip, ("", 0))
         by_ticket = hmac.compare_digest(secret.encode(), ticket.encode()) and ticket != "" and time.time() < end
-        if count >= 5 and not admin:
-            ev("request while locked out", ip)  # 5 wrong secrets = locked for 5 minutes; the owner secret still gets in
+        if count >= 5 and not (admin and cookie_ok(self.headers)):
+            # 5 wrong secrets = locked for 5 minutes, for every secret: a locked address could otherwise go on guessing
+            # the owner secret. Only a phone already paired gets in with it, so the owner is never locked out at home.
+            ev("request while locked out", ip)
             return None
         # The app pairing: the ticket this very address was given, once, and only as a GET of the bare address.
         if by_ticket and may_pair and rest == "" and take_ticket(ip, ticket, end):
             self.admin, self.ticket = False, True
-            FAILS.pop(ip, None)
+            with FAILS_LOCK:
+                FAILS.pop(ip, None)
             # Counted and recorded for the owner panel, so a pairing the owner did not make stands out.
             # The count stays when later records push this one out of the list.
             ST["paired"] += 1
@@ -1997,19 +2089,24 @@ class H(BaseHTTPRequestHandler):
         # The QR code of setup.py --pair: once, within 10 minutes, only as a GET of the bare address.
         if may_pair and rest == "" and secret and not (user or admin or by_ticket) and take_pair_code(secret):
             self.admin, self.qr = False, True
-            FAILS.pop(ip, None)
+            with FAILS_LOCK:
+                FAILS.pop(ip, None)
             ST["last_pair"] = time.strftime("%H:%M:%S ") + ip
             ev("phone paired with the QR code", ip)  # in the owner panel, so a pairing the owner did not make stands out
             return rest
         if admin or (user and cookie_ok(self.headers)):  # the plain remote also needs a paired phone
             self.admin = admin
-            FAILS.pop(ip, None)
+            with FAILS_LOCK:
+                FAILS.pop(ip, None)
             return rest
-        # Refused: count it.
-        if len(FAILS) > 1000:
-            FAILS.clear()  # a flood of addresses must not grow memory without limit
-        FAILS[ip] = (count + 1, time.time() + 300)
-        locked = FAILS[ip][0] == 5
+        # Refused: count it. Read again under the lock, so wrong secrets sent at the same moment all add up.
+        with FAILS_LOCK:
+            if len(FAILS) > 1000:
+                FAILS.clear()  # a flood of addresses must not grow memory without limit
+            count, until = FAILS.get(ip, (0, 0))
+            count = count if time.time() < until else 0
+            FAILS[ip] = (count + 1, time.time() + 300)
+            locked = count + 1 == 5
         ST["bad"] += 1
         ST["locks"] += locked
         ST["last_bad"] = time.strftime("%H:%M:%S ") + ip
@@ -2027,7 +2124,8 @@ class H(BaseHTTPRequestHandler):
             cookie = ""
             if self.admin and not cookie_ok(self.headers):  # the owner address on a new phone: pair it
                 cookie = new_device()
-            link = app_link(self.server.server_address, new_ticket(self.client_address[0])) if self.admin and PIN else ""
+            android = "Android" in self.headers.get("User-Agent", "")
+            link = app_link(self.server.server_address, new_ticket(self.client_address[0]), android) if self.admin and PIN else ""
             self.reply(200, page(ADMIN if self.admin else TOKEN, self.admin, link).encode("utf-8"), cookie=cookie)
         elif rest == "vol":
             self.reply(200, json.dumps(vol_get()).encode(), "application/json")
@@ -2039,12 +2137,13 @@ class H(BaseHTTPRequestHandler):
             self.reply(200, json.dumps(security()).encode(), "application/json")
         elif rest == "health":
             self.reply(200, json.dumps(health()).encode(), "application/json")
-        elif rest == "link":
-            self.reply(200, json.dumps({"state": link_state()}).encode(), "application/json")
+        elif rest == "link":  # the owner page also gets the address where the TV may be now, to confirm it
+            moved = {"moved": MOVED.split(":")[0]} if self.admin and MOVED else {}
+            self.reply(200, json.dumps({"state": link_state(), **moved}).encode(), "application/json")
         elif rest == "stats" and self.admin:
             self.reply(200, json.dumps(stats()).encode(), "application/json")
         elif rest == "applink" and self.admin and PIN:  # the owner page back on the screen: its link was used, a new one
-            link = app_link(self.server.server_address, new_ticket(self.client_address[0]))
+            link = app_link(self.server.server_address, new_ticket(self.client_address[0]), "Android" in self.headers.get("User-Agent", ""))
             self.reply(200, json.dumps({"link": link}).encode(), "application/json")
         else:
             self.reply(404)
@@ -2082,9 +2181,12 @@ class H(BaseHTTPRequestHandler):
         elif kind == "link" and name == "reconnect":
             reconnect()
             return self.reply(200, b"ok", "text/plain")
+        elif kind == "link" and name == "move" and self.admin and MOVED:  # the owner confirmed the TV's new address
+            move_tv(MOVED)
+            return self.reply(200, b"ok", "text/plain")
         else:
             return self.reply(404)
-        tv(cmd)
+        tv(cmd, tap=True)
         if name.startswith("keys/"):  # remember the choice: applied again at each start (see KEY_EXPIRY)
             with open(KEYS_FILE, "w", encoding="utf-8") as f:
                 f.write(name[5:])
@@ -2135,6 +2237,6 @@ if __name__ == "__main__":
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(cert, key)
-    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)  # see H.setup
     print("TLS on: use https://", flush=True)
     srv.serve_forever()
