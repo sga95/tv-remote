@@ -28,7 +28,7 @@ ns = {"__name__": "t", "__file__": path}
 exec(compile(open(path, encoding="utf-8").read(), path, "exec"), ns)
 H, TOKEN, ADMIN = ns["H"], ns["TOKEN"], ns["ADMIN"]
 sent = []
-ns["tv"] = sent.append  # nothing is sent to a TV
+ns["tv"] = lambda cmd, tap=False: sent.append(cmd)  # nothing is sent to a TV
 
 
 class F(H):
@@ -59,6 +59,12 @@ assert get("/" + TOKEN + "/")[0] == 404, "closed by default: no paired device ye
 code, cookie = get("/" + ADMIN + "/")
 assert code == 200 and len(cookie) >= 40, "owner URL pairs a device"
 assert cookie not in open(os.path.join(tmp, "device.txt")).read(), "only a hash is stored"
+if os.name != "nt":
+    for f in ("token.txt", "admin.txt", "device.txt"):
+        assert os.stat(os.path.join(tmp, f)).st_mode & 0o777 == 0o600, f + " can be read by this user only"
+    os.chmod(os.path.join(tmp, "admin.txt"), 0o644)  # as setup made it before 3.0.0
+    exec(compile(open(path, encoding="utf-8").read(), path, "exec"), {"__name__": "t0", "__file__": path})
+    assert os.stat(os.path.join(tmp, "admin.txt")).st_mode & 0o777 == 0o600, "an old secret file readable by all is closed at the start"
 assert get("/" + TOKEN + "/")[0] == 404, "right secret without the cookie is refused"
 assert get("/" + TOKEN + "/", cookie="dev=" + cookie)[0] == 200, "paired device works"
 assert get("/" + TOKEN + "/", cookie="dev=forged")[0] == 404
@@ -73,7 +79,7 @@ assert post("/" + TOKEN + "/jump/Down", cookie="dev=" + cookie)[0] == 200 and se
 assert sorted(ns["JUMPS"]) == ["Down", "Left", "Right", "Up"] and post("/" + TOKEN + "/jump/OK", cookie="dev=" + cookie)[0] == 404, "block jumps exist for the four arrows only"
 assert post("/" + TOKEN + "/jump/Down", cookie="")[0] == 404, "a block jump needs a paired device"
 pg = ns["page"]("x", False)
-assert pg.count('onpointerdown="gest(') == 2 and "gest(gestures);" in pg and "localStorage.gest == '1'" in pg, "the gesture has a switch, off unless this phone saved it on"
+assert pg.count('onclick="gest(') == 2 and "gest(gestures);" in pg and "localStorage.gest == '1'" in pg, "the gesture has a switch, off unless this phone saved it on"
 # "How can I do it?": the four gesture drawings are in the page, and the same drawings (plus xmlns) are the README's files.
 import xml.etree.ElementTree as ET
 G = ns["GESTURES"]
@@ -158,6 +164,18 @@ assert ns["missing"]("14", "2025-07-05") == {"critical": 2, "high": 1, "remote":
 ns["CVE"]["bulletins"]["2025-09"].append(["CVE-2026-0059", "system", "RCE", "High", "14"])
 assert ns["missing"]("14", "2025-07-05")["reach"] == {"unknown": ["CVE-2025-2"], "bluetooth": ["CVE-2026-0059"]}, "flaws grouped by how they arrive"
 assert ns["missing"]("14", "2025-09-01") == {} and ns["missing"]("14", "") == {}, "a patched or unknown TV gets no list"
+old = ns["CVE"]
+ns["CVE"] = {"made": "2025-07-01", "bulletins": {m: [["CVE-%s" % m, "system", "EoP", "High", "11,14" if m == "2025-01" else "14"]]
+                                                 for m in ("2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06")}}
+assert ns["missing"]("11", "2024-12-01")["ended"] == "2025-01" and ns["missing"]("11", "2025-03-01")["high"] == 0, \
+    "a version the bulletins stopped listing is marked as out of support, even when it shows no flaws"
+assert ns["missing"]("9", "2024-12-01")["ended"] == "before 2025-01" and "ended" not in ns["missing"]("14", "2024-12-01"), \
+    "never listed: out of support before the list starts; a supported version is not marked"
+assert "m.ended" in ns["page"]("x"), "the page says so"
+lb = ns["loopback"]
+assert lb("127.0.0.1") and lb("[::1]") and lb("[::ffff:127.0.0.1]") and lb("[::1%lo]"), "only the TV itself can reach these"
+assert not (lb("*") or lb("[::]") or lb("0.0.0.0") or lb("[2001:db8::1a]") or lb("192.168.1.5")), "these can be reached from the network"
+ns["CVE"] = old
 # Known flaws panel: each way in marked closed, not present, open, reduced or unknown, from what the TV reports now.
 ns["CVE"]["bulletins"]["2025-09"] += [["CVE-2026-28639", "system", "RCE", "Critical", "14"], ["CVE-2026-0073", "system", "RCE", "Critical", "14"]]
 known = ns["missing"]("14", "2025-07-05")
@@ -289,7 +307,7 @@ for p in (owner_page, plain_page):
     # mirrored for the left hand (a Hand choice shown with Smart only).
     assert p.index("lay('oh')\">Smart</button>") < p.index("lay('')\">Touch</button>"), "Smart first in the Layout control"
     assert "if (saved == null) saved = localStorage.lay || 'oh';" in p and "lay(saved == null ? 'oh' : saved);" in p, "Smart is the default"
-    assert 'onpointerdown="hand(false)">Right hand</button>' in p and 'onpointerdown="hand(true)">Left hand</button>' in p, "the Hand choice"
+    assert 'onclick="hand(false)">Right hand</button>' in p and 'onclick="hand(true)">Left hand</button>' in p, "the Hand choice"
     assert ".oh .pad{order:6;grid-column:span 2;height:300px}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
     assert ".oh .apps{margin-bottom:44px}" in p, "Smart: everything under the apps two touchpad dots lower"
     assert "if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
@@ -365,7 +383,8 @@ assert get("/" + ADMIN + "/", ip="8.8.8.8")[0] == 404, "non-LAN client refused"
 for _ in range(5):
     get("/wrong/", ip="192.168.0.77")
 assert get("/" + TOKEN + "/", cookie="dev=" + cookie, ip="192.168.0.77")[0] == 404, "5 wrong secrets lock the address"
-assert get("/" + ADMIN + "/", ip="192.168.0.77")[0] == 200, "the owner secret still gets in"
+assert get("/" + ADMIN + "/", ip="192.168.0.77")[0] == 404, "a locked address cannot go on guessing the owner secret"
+assert get("/" + ADMIN + "/", cookie="dev=" + cookie, ip="192.168.0.77")[0] == 200, "the owner secret on a paired phone still gets in"
 for _ in range(4):
     get("/wrong/", ip="192.168.0.78")
 assert ns["FAILS"]["192.168.0.78"][0] == 4
@@ -373,8 +392,20 @@ ns["FAILS"]["192.168.0.78"] = (4, 0)  # as if the last wrong secret were more th
 get("/wrong/", ip="192.168.0.78")
 assert ns["FAILS"]["192.168.0.78"][0] == 1, "wrong secrets older than 5 minutes are forgotten: one slip a day never adds up to a lockout"
 ns["FAILS"]["192.168.0.77"] = (5, 0)  # the lockout time has passed
+import threading as _th
+gate, real_code = _th.Barrier(40), ns["take_pair_code"]
+ns["take_pair_code"] = lambda secret: gate.wait(5) and False  # holds all 40 guesses after their first look at the count
+guesses = [_th.Thread(target=get, args=("/wrong/",), kwargs={"ip": "192.168.0.79"}) for _ in range(40)]
+[g.start() for g in guesses], [g.join() for g in guesses]
+ns["take_pair_code"] = real_code
+assert ns["FAILS"]["192.168.0.79"][0] == 40, "40 wrong secrets sent at the same moment all count: the address is locked"
 assert get("/" + TOKEN + "/", cookie="dev=" + cookie, ip="192.168.0.77")[0] == 200, "a lockout ends by itself after 5 minutes"
-assert "optimize.disabled = true" in ns["page"]("x") and "el.disabled = true;" in ns["page"]("x"), "Optimize and Clean restart run one at a time"
+assert "do_handshake_on_connect=False" in open(path).read() and "self.connection.do_handshake()" in open(path).read(), \
+    "the encrypted handshake runs in each connection's own thread, never while accepting"
+foot = ns["page"]("x", True).split("<footer>")[1].split("</footer>")[0]
+assert "onpointerdown" not in foot and "b.onpointerdown" not in ns["STATS_JS"], "below the remote nothing acts on the first touch: a scroll that starts there flips nothing"
+assert "onpointerdown=\"s(" not in ns["page"]("x"), "a sound preset is chosen on click too"
+assert "optimize.disabled = restarting = true" in ns["page"]("x") and "if (restarting) return" in ns["page"]("x") and "el.disabled = true;" in ns["page"]("x"), "Optimize and Clean restart run one at a time"
 assert all(ord(c) < 128 for c in ns["page"]("x", True)), "page is plain ASCII"
 
 # --- Stays local: the code has no way to call out except adb to the TV (plus two read-only Windows tools for the traffic watch).
@@ -395,7 +426,8 @@ assert not names & {"eval", "exec", "compile", "__import__", "getattr", "globals
 attrs = lambda mod: {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == mod}
 assert attrs("subprocess") <= {"run", "Popen", "PIPE", "DEVNULL", "TimeoutExpired"}
 assert attrs("socket") <= {"socket", "AF_INET", "SOCK_DGRAM", "create_connection"}
-assert attrs("os") <= {"path", "getpid"}, "os is used for file paths and the own process id only"
+assert attrs("os") <= {"path", "getpid", "open", "fdopen", "O_WRONLY", "O_CREAT", "O_TRUNC", "chmod", "stat", "name"}, \
+    "os is used for file paths, the own process id and files only this user can read"
 calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
 for c in calls:
     if isinstance(c.func.value, ast.Name) and c.func.value.id == "subprocess":
@@ -428,6 +460,61 @@ for name, what in tried:
     else:
         assert (what[0] if isinstance(what, tuple) else what) == TVA.split(":")[0], "unexpected address: %s %r" % (name, what)
 
+# A shell that stops reading (a stalled link fills its pipe) is ended after 2 s and the tap goes through a fresh one;
+# a tap that cannot reach the TV within a second is dropped, never sent late.
+import threading as _th, time as _time
+
+
+class _Pipe:
+    def __init__(self, stuck):
+        self.stuck, self.killed, self.lines = stuck, _th.Event(), []
+
+    def write(self, line):
+        if self.stuck:
+            self.killed.wait(10)
+            raise BrokenPipeError("the shell was ended")
+        self.lines.append(line)
+
+    def flush(self):
+        pass
+
+
+class _Shell:
+    made = []
+
+    def __init__(self, *a, **k):
+        self.stdin = _Pipe(stuck=not _Shell.made)  # the first shell is stalled, the next one reads
+        _Shell.made.append(self)
+
+    def poll(self):
+        return None
+
+    def kill(self):
+        self.stdin.killed.set()
+
+
+ns3 = {"__name__": "t3", "__file__": path}
+exec(compile(src, path, "exec"), ns3)
+ns3["adb"] = lambda *a, **k: ""
+ns3["subprocess"] = type("SP", (), {"Popen": _Shell, "PIPE": -1, "DEVNULL": -3, "TimeoutExpired": subprocess.TimeoutExpired})
+t = _time.time()
+ns3["tv"]("input keyevent KEYCODE_HOME", tap=True)
+assert 1.5 < _time.time() - t < 5 and len(_Shell.made) == 2 and _Shell.made[1].stdin.lines == [b"input keyevent KEYCODE_HOME\n"], \
+    "a stalled shell is ended after 2 s and the tap is sent through a fresh shell"
+ns3["_lock"].acquire()
+t = _time.time()
+ns3["tv"]("input keyevent KEYCODE_POWER", tap=True)
+ns3["_lock"].release()
+assert _time.time() - t < 2 and _Shell.made[1].stdin.lines == [b"input keyevent KEYCODE_HOME\n"], "a tap that cannot get through in 1 s is dropped"
+clock = [0.0]  # time.sleep is a stand-in by now, so the slow answer moves this clock instead
+ns3["time"] = type("T", (), {"perf_counter": staticmethod(lambda: clock[0]), "time": staticmethod(_time.time)})
+ns3["adb"] = lambda *a, **k: clock.__setitem__(0, clock[0] + 3.5)  # adb connect answers after 3.5 s: the TV was unreachable
+ns3["_sh"] = None
+ns3["tv"]("input keyevent KEYCODE_POWER", tap=True)
+assert len(_Shell.made) == 2, "a tap that waited for a slow connect is dropped, not sent late"
+ns3["tv"]("settings put global x 1")
+assert len(_Shell.made) == 3 and _Shell.made[2].stdin.lines == [b"settings put global x 1\n"], "the remote's own settings still wait and go through"
+
 # The page cannot load from, or send to, anywhere but the server it came from.
 # One exception, on the owner page only: the link that pairs the phone app (android/, ios/) with this very server.
 outside = r"[a-z][a-z0-9+.-]*://|\b(src|href|action)\s*="
@@ -438,6 +525,10 @@ ns["PIN"] = ns["cert_pin"](pem)
 assert ns["PIN"] == ns["hashlib"].sha256(b"first certificate").hexdigest(), "the fingerprint is the SHA-256 of the first certificate, as it travels (DER)"
 link = ns["app_link"](("192.0.2.7", 8765), "ticket-1")
 assert link == f"sga95-tvremote://192.0.2.7:8765/ticket-1?t={TOKEN}&pin={ns['PIN']}", "the app link holds the listening address, a ticket, the plain secret and the fingerprint"
+droid = ns["app_link"](("192.0.2.7", 8765), "ticket-1", True)
+assert droid == (f"intent://192.0.2.7:8765/ticket-1?t={TOKEN}&pin={ns['PIN']}#Intent;scheme=sga95-tvremote;package=io.github.sga95.tvremote;"
+                 f"S.browser_fallback_url=https%3A%2F%2F192.0.2.7%3A8765%2F{TOKEN};end"), "on Android only the app's own package can take the link"
+assert 'package="io.github.sga95.tvremote"' in open(os.path.join(here, "android", "AndroidManifest.xml")).read() if os.path.exists(os.path.join(here, "android")) else True
 assert '"Host"' not in src and "headers.get('Host'" not in src, "the address in the link is never taken from what a visitor sent"
 # The home-screen icon: inside the page (two tags, the same picture), so no browser asks the server for one.
 import base64
@@ -577,6 +668,8 @@ for _ in range(5):
     get("/wrong", ip=phone)
 assert get("/" + t10, ip=phone)[0] == 404, "a locked address cannot pair with a ticket either"
 assert ns["TICKETS"][phone][0] == t10, "and the refusal does not use the ticket up"
+assert get("/" + ADMIN, ip=phone)[0] == 404, "nor reach the owner page, which would give it a new ticket"
+ns["FAILS"].pop(phone)  # as if the 5 minutes had passed
 # What a ticket of one address does to the others, and what other requests do to a ticket.
 ta = ticket_of(other)
 ns["TICKETS"][other] = (ta, ns["time"].time() + 1)
@@ -678,13 +771,15 @@ assert mv(listing, "ef" * 32) == "192.0.2.31:5555"
 assert mv(listing, "") == "" and mv(listing, "12" * 32) == "", "no saved identity, or not found: stay"
 assert mv('[{"address": "8.8.8.8", "id": "' + "ef" * 32 + '"}]', "ef" * 32) == "", "never a public address"
 assert mv("not json", "ef" * 32) == "" and mv('[{"address": "x", "id": "' + "ef" * 32 + '"}]', "ef" * 32) == ""
+two = listing[:-1] + ', {"address": "192.0.2.32", "id": "' + "ef" * 32 + '"}]'
+assert mv(two, "ef" * 32) == "", "two addresses claim the same identity: one of them is copying it, so neither is offered"
 ns["reconnect"] = lambda: None
 old_tv = ns["TV"]
 ns["move_tv"]("192.0.2.31:5555")
 assert ns["TV"] == "192.0.2.31:5555" and open(os.path.join(tmp, "tv.txt")).read() == "192.0.2.31:5555", "followed and remembered"
 ns["TV"] = old_tv
 open(os.path.join(tmp, "tv.txt"), "w").write(old_tv)
-# keep_linked: a missing TV is looked for after 3 checks (90 s), then every 20 (10 minutes); found: followed at once.
+# keep_linked: a missing TV is looked for after 3 checks (90 s), then every 20 (10 minutes); found: only offered.
 class _Stop(Exception):
     pass
 
@@ -713,7 +808,19 @@ def run_linked(states, found=""):
 
 log = run_linked(["none"] * 24)
 assert [i for i, x in enumerate(e for e in log if e in ("look", "reconnect")) if x == "look"] == [2, 23], "looked for after 3 checks, then after 20 more"
-assert run_linked(["none"] * 3, found="192.0.2.31:5555")[-1] == "move 192.0.2.31:5555", "found at a new address: followed"
+log = run_linked(["none"] * 3, found="192.0.2.31:5555")
+assert "move 192.0.2.31:5555" not in log and ns["MOVED"] == "192.0.2.31:5555", "found at a new address: offered, never followed by itself"
+assert get("/" + TOKEN + "/link", cookie="dev=" + made[-1])[0] == 200 and "moved" not in ns["json"].loads(F.body), "the plain remote is not told"
+assert get("/" + ADMIN + "/link")[0] == 200 and ns["json"].loads(F.body)["moved"] == "192.0.2.31", "the owner page is told where"
+assert post("/" + TOKEN + "/link/move", cookie="dev=" + made[-1])[0] == 404 and ns["TV"] == old_tv, "only the owner can move the remote"
+assert 'id=mv hidden onclick="moveTv()"' in ns["page"]("x", True) and "id=mv" not in ns["page"]("x"), "the button is on the owner page only"
+assert post("/" + ADMIN + "/link/move")[0] == 200 and ns["TV"] == "192.0.2.31:5555" and ns["MOVED"] == "", "the owner's tap moves it"
+assert post("/" + ADMIN + "/link/move")[0] == 404, "nothing offered: nothing to move to"
+ns["TV"] = old_tv
+open(os.path.join(tmp, "tv.txt"), "w").write(old_tv)
+ns["MOVED"] = "192.0.2.31:5555"
+run_linked(["device"])
+assert ns["MOVED"] == "", "the TV answers where it was: the offer is withdrawn"
 assert "look" not in run_linked(["device"] * 0 + ["offline", "none", "unauthorized", "none", "none"]), "an unauthorized TV resets the count"
 # Opt-in alerts file for the Telegram notifier: nothing without alerts.txt; with it, when and what, never who.
 af = os.path.join(tmp, "alerts.txt")

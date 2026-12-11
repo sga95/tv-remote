@@ -81,7 +81,8 @@ def step_adb():
     """Find a working adb: the saved path, then PATH, then ask. Saves the path in adb.txt unless plain "adb" already works."""
     say("2. Android Debug Bridge (adb)")
     usual = [os.path.expanduser(p) for p in ("~/platform-tools/adb", "~/Downloads/platform-tools/adb", "~/Library/Android/sdk/platform-tools/adb")]
-    usual += [r"C:\platform-tools\adb.exe", "/opt/homebrew/bin/adb", "/usr/local/bin/adb"]
+    # Windows: in the user's own folder. A folder made straight on C:\ can be changed by every account on the computer.
+    usual += [os.path.expanduser(r"~\platform-tools\adb.exe"), "/opt/homebrew/bin/adb", "/usr/local/bin/adb"]
     found = read("adb.txt") or shutil.which("adb") or next((p for p in usual if os.path.exists(p)), "")
     while True:
         if found:
@@ -91,7 +92,7 @@ def step_adb():
             except (OSError, subprocess.TimeoutExpired):
                 pass
         say("   adb was not found. It is part of Google's free \"platform-tools\":")
-        say("     " + {"win32": "download \"SDK Platform-Tools for Windows\" from developer.android.com/tools/releases/platform-tools, unzip it to C:\\platform-tools",
+        say("     " + {"win32": "download \"SDK Platform-Tools for Windows\" from developer.android.com/tools/releases/platform-tools, unzip it in your user folder (C:\\Users\\<you>\\platform-tools), not straight on C:\\",
                        "darwin": "download \"SDK Platform-Tools for Mac\" from developer.android.com/tools/releases/platform-tools and unzip it in your home folder"}.get(
                            sys.platform, "install it with the system's package manager, for example:  sudo apt install adb  (or android-tools)"))
         found = ask("   Then type the full path to adb here (or drag the adb file into this window)")
@@ -289,7 +290,9 @@ def step_secrets():
         if read(f):
             say(f"   {f} already there: kept")
         else:
-            open(path(f), "w").write("-".join(secrets.choice(WORDS) for _ in range(5)))
+            fd = os.open(path(f), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # only this user can read it
+            with os.fdopen(fd, "w") as out:
+                out.write("-".join(secrets.choice(WORDS) for _ in range(5)))
             say(f"   {f} created ({what})")
 
 
