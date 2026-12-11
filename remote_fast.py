@@ -1130,8 +1130,10 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 
 /* Layout "Smart" (.oh, the default; .oh.lh for the left hand), for a phone held and used with one hand. The touchpad goes where the
    thumb rests: two thirds of the width on the side of the hand, low on the screen. The volume is next to it on the inner side,
-   Back and Home just above it on the side of the hand, and the keys used less (apps, Sound, power, play, input, channels)
-   at the top. .dock lets its three parts into the page grid (display:contents) so each can be placed on its own.
+   Back just above it on the side of the hand, and the keys used less (apps, Sound, power, play, input, channels)
+   at the top. Keys that do harm when pressed by mistake sit away from the keys used most: Power at the inner end of its row,
+   between Input, Sound and Keyboard; Menu (harmless) between Back and Home; Mute above Vol+, not between Vol+ and Vol-.
+   .dock lets its three parts into the page grid (display:contents) so each can be placed on its own.
    .lh is the mirror image: direction:rtl mirrors the grid and the rows; app names and Sound keep their reading order. */
 #lay{grid-template-columns:repeat(5,1fr)}
 body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
@@ -1140,8 +1142,11 @@ body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
 .oh .apps,.oh .nav,.oh .snd{grid-column:1/-1}
 .oh .apps{margin-bottom:44px}  /* two dots of the touchpad: everything under the apps sits that much lower, nearer the thumb */
 .oh .snd{order:1}
-.oh .dock .pill:last-child{order:2;flex-direction:row;align-items:center}
-.oh .mid{order:3;grid-column:span 2;flex-direction:row}
+.oh .mid{order:2;grid-column:span 2;flex-direction:row}
+.oh .dock .pill:last-child{order:3;flex-direction:row;align-items:center}
+.oh .mid [aria-label="Play/Pause"]{order:1}
+.oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}
+.oh [aria-label=Mute]{order:-1}
 .oh .nav{order:4;direction:rtl}
 .oh .dock .pill:first-child{order:5}
 .oh .pad{order:6;grid-column:span 2;height:300px}
