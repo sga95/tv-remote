@@ -988,6 +988,11 @@ if os.path.exists(os.path.join(here, "make_package.py")):  # in the repository; 
     with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
         mk = f.read()
     assert '"install.cmd"' in mk and 'if not f.endswith(".cmd"):' in mk, "the download holds install.cmd, with its Windows line ends"
+    # make_package.py stops on a user path in a text file it ships: found here, not when the release runs.
+    for name in ast.literal_eval(re.search(r"^FILES = (\[.*\])$", mk, re.M)[1]):
+        if not name.endswith((".jpg", ".png", ".svg")):
+            with open(os.path.join(here, name), "rb") as f:
+                assert b"C:" + b"\\Users\\" not in f.read(), "%s holds a user path: make_package.py would stop the release" % name
 # The release notes (repository only, like make_package.py): every field filled, this version's text and the zip's
 # "SHA-256:" line last, where the Raspberry Pi runbooks read it when GitHub lists no digest.
 if os.path.exists(os.path.join(here, "make_notes.py")):
