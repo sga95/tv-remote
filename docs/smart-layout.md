@@ -7,9 +7,9 @@ Smart is the default layout, for a phone held and used with one hand. Two rules 
 
 This page records how each rule was applied, with the figures, so that a later change can be checked against the same rules.
 
-<p align="center"><img src="smart-layout.jpg" alt="Smart before (2.1.7) and after (2.1.8), right hand. Before: channels, Power, Play/Pause, Input in one row, Power outlined in red with risk 41; Keyboard, Menu, Home, Back above the touchpad, Home with risk 43; Vol+, Mute, Vol- in the volume pill, Mute with risk 26. After: Power, Input, Play/Pause, channels, Power outlined in green with risk 15; Keyboard, Home, Menu, Back, Home with risk 23; Mute, Vol+, Vol-, Mute with risk 20. Blue arrows show the moves: Power and the channels swap ends of their row, Home and Menu swap, Mute goes to the top. A red circle marks where the thumb rests, on the centre of the touchpad in both" width="660"></p>
+<p align="center"><img src="smart-layout.jpg" alt="Smart before (2.1.7) and after (2.1.8), right hand. Before: channels, Power, Play/Pause, Input in one row, Power outlined in red with risk 41; Keyboard, Menu, Home, Back above the touchpad, Home with risk 43; Vol+, Mute, Vol- in the volume pill, Mute with risk 26. After: Power, Input, Play/Pause, channels, Power outlined in green with risk 15; Keyboard, Home, Menu, Back, Home with risk 23; Mute, Vol+, Vol-, Mute with risk 20; Input with risk 27 before and 23 after. Blue arrows show the main moves: Power and the channels swap ends of their row, Home and Menu swap, Mute goes to the top. A red circle marks where the thumb rests, on the centre of the touchpad in both" width="660"></p>
 
-Left: Smart in 2.1.7. Right: after the reorder (2.1.8). The badges are the risk of a wrong press of the four keys that changed most: red 30 or more, amber 20 to 30, green under 20 (how it is computed: [below](#the-criteria)). The blue arrows are the moves. Power is outlined: red before, green after. The red circle is where the maintainer's thumb rests. Both at 430 x 932 CSS px, the screen of the maintainer's iPhone, right hand.
+Left: Smart in 2.1.7. Right: after the reorder (2.1.8). The badges are the risk of a wrong press of the four keys that changed most: red 30 or more, amber 20 to 30, green under 20 (how it is computed: [below](#the-criteria)). The blue arrows are the main moves; Input also moves, next to Power. Power is outlined: red before, green after. The red circle is where the maintainer's thumb rests. Both at 430 x 932 CSS px, the screen of the maintainer's iPhone, right hand.
 
 ## 1. The touchpad under the thumb
 
@@ -23,7 +23,7 @@ Left: Smart in 2.1.7. Right: after the reorder (2.1.8). The badges are the risk 
 - The keys used less (apps, Sound, Power, Play/Pause, Input, channels) higher up, where the thumb goes only on purpose.
 - **Hand: Left hand** mirrors the whole layout; app names and Sound keep their reading order.
 
-**How low.** Measured, not guessed. The maintainer tried each version on the phone and sent a screenshot:
+**How low.** The maintainer tried each version on the phone and said what was still wrong. The positions below are measured in Chromium at the phone's size (430 x 932, with its safe areas); the 59 px come from the maintainer's screenshot of where the thumb rests:
 
 | Version | Change | Touchpad (top to bottom, px of 932) | Centre |
 | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ The 59 px come only from the height the screen has left: the remote never gets s
 
 ## 2. Keys away from unwanted actions
 
-**Why position matters here.** Every key acts when the finger lands on it, not when it lifts (it feels instant). So a finger that lands on the wrong key cannot slide off to cancel: where a key sits is the only protection.
+**Why position matters here.** Every key but Keyboard acts when the finger lands on it, not when it lifts (it feels instant; Keyboard acts on the lift and only opens a panel on the phone). So a finger that lands on the wrong key cannot slide off to cancel: where a key sits is the only protection.
 
 ### The criteria
 
@@ -68,7 +68,7 @@ Every order of the keys inside the slots they already had, so no space, gap or s
 
 The rule to pick one: first the lowest risk for Power, the only key whose wrong press the remote cannot undo (6 orders share it); among those, the lowest total.
 
-The positions are the boxes of the keys measured in Chromium at 430 x 932, with the iPhone's top and bottom safe areas (59 and 34 px).
+The positions are the boxes of the keys measured in Chromium at 430 x 932, with the iPhone's top and bottom safe areas (59 and 34 px). [`smart-layout-risk.py`](smart-layout-risk.py) holds those boxes and recomputes every figure on this page: `python3 docs/smart-layout-risk.py` (standard library only).
 
 ### The choice
 
@@ -93,7 +93,7 @@ The positions are the boxes of the keys measured in Chromium at 430 x 932, with 
 - **The channels** go to the side of the hand, nearer the thumb.
 - **The risk moves to harmless keys**: the channels from 4.0 and 6.1 to 12.8 and 12.0, Menu from 8.9 to 15.4, Vol+ from 8.1 to 11.0. All have S 1 or 2.
 
-**Why not the lowest total.** The lowest of the 216 scores 244.4 in all (2% less), but it puts Home under Power, so aiming at Home could turn the TV off (Power 26.9), and it moves the frequent keys away from the thumb (reach 12635, worse than before). The lowest that does not move them away scores 245.9 and also puts Home under Power (Power 24.7). The one taken: Power 14.7, the lowest of all; total 249.5; reach 12200, the 5th best of 216.
+**Why not the lowest total.** The lowest of the 216 scores 244.4 in all (2% less), but it keeps Power next to the channels, the very problem this change fixes (Power 26.9), and it moves the frequent keys away from the thumb (reach 12635, worse than before). The lowest that does not move them away scores 245.9, but it puts Home under Power, so aiming at Home could turn the TV off (Power 24.7). The one taken: Power 14.7, the lowest of all; total 249.5; reach 12200, joint 5th of 216 (4 orders are nearer the thumb).
 
 ### Limits
 
@@ -107,5 +107,5 @@ The positions are the boxes of the keys measured in Chromium at 430 x 932, with 
 Before moving a key in Smart:
 
 1. Give it S and F with the tables above.
-2. Measure the key boxes in Smart at 430 x 932 (the browser's `getBoundingClientRect`) and compute the risk of each key and the reach.
+2. Measure the key boxes in Smart at 430 x 932 (the browser's `getBoundingClientRect`), put them in `smart-layout-risk.py` and run it: it gives the risk of each key, the total and the reach.
 3. Keep the change only if Power's risk does not go up and the total and the reach do not get worse, or say in the CHANGELOG why.
