@@ -30,13 +30,21 @@ jobs:
           git checkout --quiet "$GITHUB_SHA"
           python3 test_remote_fast.py
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          LATEST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           if [ "$TAGS" = all ]; then LIST=$(python3 make_notes.py --older releases.json); else LIST=$(python3 make_notes.py --older releases.json $TAGS); fi
+          for TAG in $LIST; do [ "$TAG" != "$LATEST" ] || { echo "$TAG is the latest release: it keeps its own text"; exit 1; }; done
           # All the notes first: one that cannot be written stops the run before any release changes.
           for TAG in $LIST; do python3 make_notes.py --old releases.json "$TAG" > "notes-$TAG.md"; done
+          STOP=$(python3 -c 'import secrets; print(secrets.token_hex(16))')  # an old text is printed, never obeyed as a command
           for TAG in $LIST; do
             echo "::group::$TAG: the text before"
+            echo "::stop-commands::$STOP"
             jq -r --arg t "$TAG" '.[] | select(.tag_name == $t) | .body' releases.json
+            echo "::$STOP::"
             echo "::endgroup::"
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "SGA SecRemote ${TAG#v}" --notes-file "notes-$TAG.md"
+            # --latest=false: an edited old release must never become the latest (the Pis would install it).
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "SGA SecRemote ${TAG#v}" --notes-file "notes-$TAG.md" --latest=false
             echo "$TAG: done"
           done
+          NOW=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [ "$NOW" = "$LATEST" ] || { echo "the latest release is now $NOW, not $LATEST: mark $LATEST as latest again on its release page"; exit 1; }

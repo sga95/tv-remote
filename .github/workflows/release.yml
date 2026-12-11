@@ -19,18 +19,18 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Test, build, publish
+      # Two steps: the tests and the build run without the token that can publish; only the last step gets it.
+      - name: Test and build
         env:
           VERSION: ${{ inputs.version }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-beta(\.[0-9]+)?)?$' || { echo "version must look like 1.2.0 or 1.2.0-beta"; exit 1; }
-          # A beta is a pre-release: it is never "the latest", so the guide and the Raspberry Pi runbooks keep the last full release.
-          case "$VERSION" in *-beta*) KIND="--prerelease --latest=false" ;; *) KIND="--latest" ;; esac
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta(\.[0-9]+)?)?$ ]] || { echo "version must look like 1.2.0 or 1.2.0-beta"; exit 1; }
           git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
           cd src
           git checkout --quiet "$GITHUB_SHA"
+          # A tag that exists already would be published as it is, whatever commit it points to: stop instead.
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then echo "the tag v$VERSION exists already"; exit 1; fi
           grep -q "^## $VERSION " CHANGELOG.md || { echo "CHANGELOG.md has no '## $VERSION' heading"; exit 1; }
           python3 test_remote_fast.py
           python3 make_package.py "$VERSION"
@@ -45,4 +45,13 @@ jobs:
           # The notes: docs/release-notes.md filled by make_notes.py with this version's text from CHANGELOG.md and the
           # zip's size and SHA-256 (the zip's "SHA-256:" line stays the last one: the Pi runbooks read it).
           python3 make_notes.py "$VERSION" "$SUM" "$SIZE" "$PRE" "$PRESIZE" > notes.md
-          gh release create "v$VERSION" "$ZIP" precheck.py --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SGA SecRemote $VERSION" --notes-file notes.md $KIND
+      - name: Publish
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          # A beta is a pre-release: it is never "the latest", so the guide and the Raspberry Pi runbooks keep the last full release.
+          case "$VERSION" in *-beta*) KIND="--prerelease --latest=false" ;; *) KIND="--latest" ;; esac
+          cd src
+          gh release create "v$VERSION" "dist/tv-remote-$VERSION.zip" precheck.py --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SGA SecRemote $VERSION" --notes-file notes.md $KIND

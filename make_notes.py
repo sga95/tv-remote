@@ -96,7 +96,8 @@ def notes(version, zip_sha, zip_size, pre_sha, pre_size):
                "release. To try it, take the zip and its SHA-256 from this page by hand.")
     else:
         tip = ("> [!TIP]\n> **Remote on a Raspberry Pi with the Telegram runbook?** Send `/update remote` with the TV on: "
-               "the Pi installs %s by itself. Nothing else to do." % version)
+               "the Pi installs %s by itself. If the bot answers that the update failed, it is older than 3.0.0: run "
+               "Step 2 of the Telegram runbook by hand once, then send `/update remote` again." % version)
 
     return fill(template, {"version": version, "hero": hero, "hero_alt": alt.replace('"', "'"), "news": news, "tip": tip,
                            "recent": recent, "blob": blob, "zip_url": download + "tv-remote-%s.zip" % version,
