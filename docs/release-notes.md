@@ -54,6 +54,8 @@ Every change, with how it was checked: [CHANGELOG.md]({{blob}}CHANGELOG.md).
    - If Windows asks whether Python may use the network: tick **Private networks**, click **Allow**.
 6. At the end the black window shows a **big square (QR code)**. Leave it open.
 
+**Not tested yet:** install.cmd is checked by the tests but has not yet run on a real Windows computer. If it stops, follow [the step by step guide](https://github.com/sga95/tv-remote#get-it-running-step-by-step).
+
 </details>
 
 <details>
@@ -79,7 +81,7 @@ Every change, with how it was checked: [CHANGELOG.md]({{blob}}CHANGELOG.md).
 <details>
 <summary><b>D · iPhone app</b> · optional, 10 minutes, needs the computer and a cable</summary>
 
-The page from C already works. The app opens faster and looks like a real app. Apple lets it run **7 days** at a time with a free Apple ID: then you install it again (step 10).
+The page from C already works. The app looks like a real app, with no certificate warning. Apple lets it run **7 days** at a time with a free Apple ID: then you install it again (step 10).
 
 **This needs an Apple ID**: you sign in to it in iloader, which uses it to have Apple sign the app. No Apple ID, or you do not want to use it here? Use the page from C: the same remote, no account.
 
@@ -100,6 +102,8 @@ The page from C already works. The app opens faster and looks like a real app. A
 8. On the computer double-click **install.cmd** again: a new square appears.
 9. On the iPhone scan it with the camera (as in C), then tap **Open in the app**, then **Open**, then **Pair**. In Brave a message "cannot open the page" may appear even when the app opens: tap **OK**.
 10. **Every 7 days** the app stops opening: connect the iPhone and do step 5 again with the same file. The pairing is kept.
+
+This file is app 1.0.0, from release 2.1.2: the app fixes made since (CHANGELOG.md) are not in it yet.
 
 The Android app is not in this release yet: on Android use the page from C.
 
