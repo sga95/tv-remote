@@ -291,6 +291,7 @@ for p in (owner_page, plain_page):
     assert "if (saved == null) saved = localStorage.lay || 'oh';" in p and "lay(saved == null ? 'oh' : saved);" in p, "Smart is the default"
     assert 'onpointerdown="hand(false)">Right hand</button>' in p and 'onpointerdown="hand(true)">Left hand</button>' in p, "the Hand choice"
     assert ".oh .pad{order:6;grid-column:span 2;height:300px}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
+    assert ".oh .apps{margin-bottom:44px}" in p, "Smart: everything under the apps two touchpad dots lower"
 # Bluetooth switch and kept choices: the last press is saved; a choice the TV undid by itself is recorded and set again.
 ns["adb"] = lambda *a, **k: sec_answer("", "")
 assert ns["security"]()["bt"] == "on"

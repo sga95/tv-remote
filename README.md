@@ -146,7 +146,7 @@ Pick one with the **Layout** control in the settings below the remote; with Smar
 
 | Layout | For | What you get |
 | --- | --- | --- |
-| **Smart** (default) | the phone in one hand | The Touch keys, moved for the thumb of the hand that holds the phone. The touchpad sits where the thumb rests, low on the screen and two thirds wide on the side of the hand; the volume is next to it on the inner side, Back and Home just above it on the side of the hand; the apps, Sound, power, play, input and channels are at the top. **Hand**: Right hand (default) or Left hand, the mirror image. |
+| **Smart** (default) | the phone in one hand | The Touch keys, moved for the thumb of the hand that holds the phone. The touchpad sits where the thumb rests, low on the screen and two thirds wide on the side of the hand; the volume is next to it on the inner side, Back and Home just above it on the side of the hand; the apps, Sound, power, play, input and channels are at the top, with a gap under the apps so the rest sits lower. **Hand**: Right hand (default) or Left hand, the mirror image. |
 | **Touch** | everyday use, two hands | A touchpad: swipe moves the focus, tap is OK. Hold the finger pushed in one direction and it keeps scrolling, faster the further you push. Swipes lock to one axis and a small step back does not trigger the opposite key. |
 | **Future** | the neon look | The volume buttons become a bar with a live number, and the channel buttons become a number pad: type the channel number. |
 | **90s** | button lovers | A classic button remote: number pad, a D-pad cross with OK instead of the touchpad, raised rubber-style keys. |
