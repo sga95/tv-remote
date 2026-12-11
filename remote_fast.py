@@ -1667,8 +1667,19 @@ const M = document.querySelector('main');
 const fit = () => {
   const visible = document.getElementById('sv').offsetHeight || innerHeight;
   const freeHeight = visible - parseFloat(getComputedStyle(document.body).paddingTop) - 50;   // 50 = the strip under the remote + a little air
+  const apps = document.querySelector('.apps');
   M.style.zoom = 1;   // measure the remote at its natural size first
-  M.style.zoom = Math.max(.7, Math.min(1.6, freeHeight / M.offsetHeight, (innerWidth - 28) / M.offsetWidth));
+  apps.style.marginTop = '';
+  const height = M.offsetHeight;
+  const zoom = Math.max(.7, Math.min(1.6, freeHeight / height, (innerWidth - 28) / M.offsetWidth));
+  M.style.zoom = zoom;
+  // Smart: the whole remote, apps included, goes down by up to 59 px (where the screen has that room), so the centre of
+  // the touchpad comes under the thumb. Left = the screen without its top and bottom padding and the strip (36 px).
+  if (document.body.classList.contains('oh')) {
+    const body = getComputedStyle(document.body);
+    const left = visible - parseFloat(body.paddingTop) - parseFloat(body.paddingBottom) - 36 - height * zoom;
+    if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';
+  }
 };
 let fitWidth = innerWidth;
 onresize = () => { if (innerWidth != fitWidth) { fitWidth = innerWidth; fit(); } };   // a change of height alone is a browser bar: ignore it
