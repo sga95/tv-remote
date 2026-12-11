@@ -53,6 +53,8 @@ public final class MainActivity extends Activity {
             + "of this phone (reload it if it is already open) and tap \"Open in the app\". If you did not, another device may be "
             + "answering at that address.";
     private static final String UNREACHABLE = "The remote does not answer. Is this phone on the home Wi-Fi, and is the remote running?";
+    private static final String COOKIE_STAYED = "The app could not remove the cookie an earlier pairing left for this address, "
+            + "so the pairing was not started and nothing was sent.";
 
     private static final String KEPT = "\n\nThe earlier pairing was kept.";
     private static final String TRY_AGAIN = "Try again";
@@ -100,6 +102,7 @@ public final class MainActivity extends Activity {
     private Button saved;             // under "Try again" for a pairing: opens the remote this phone already has
     private Link pairing;             // not null while the pairing address is being opened, once
     private Link again;               // a pairing that got no answer: "Try again" repeats it. In memory only.
+    private AlertDialog asking;       // the question about a pairing link, while it is on screen
     private int screen = MESSAGE;
     private boolean started;          // the app is on screen
     private boolean reopen;           // the page stopped while the app was in the background: open it at the next start
@@ -262,17 +265,20 @@ public final class MainActivity extends Activity {
             return;
         }
         setIntent(new Intent(Intent.ACTION_MAIN));   // forget the link: a rebuilt screen must not offer it again
+        if (asking != null && asking.isShowing()) {
+            return;   // one question at a time: a second link cannot slip a new question under a finger on the first
+        }
         final Link link = Link.parse(uri.toString());
         if (link == null) {
-            new AlertDialog.Builder(this).setMessage(BAD_LINK).setPositiveButton("OK", null).show();
+            asking = new AlertDialog.Builder(this).setMessage(BAD_LINK).setPositiveButton("OK", null).show();
         } else {
             // Few people know the address of their remote by heart, so the question says when the link is for
             // another address or another certificate than the pairing this phone has now.
             SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
             String host = p.getString("host", null);
             int port = p.getInt("port", 0);
-            boolean other = host != null && !(host.equals(link.host) && port == link.port && link.pin.equals(p.getString("pin", null)));
-            new AlertDialog.Builder(this)
+            boolean other = host != null && !link.sameAs(host, port, p.getString("pin", null));
+            asking = new AlertDialog.Builder(this)
                     .setTitle("Pair with this remote?")
                     .setMessage(link.host + ":" + link.port + "\n\nPair only if you just tapped \"Open in the app\" "
                             + "on the owner page of your own remote. " + (other
@@ -282,18 +288,52 @@ public final class MainActivity extends Activity {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Pair", (dialog, which) -> pair(link))
                     .show();
+            // Android 10 and 11 let another app's window drawn on top pass a tap through to "Pair": such a tap does not count.
+            asking.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
         }
     }
 
-    /** Open the pairing address, once. The pairing saved before stays as it is until the remote has answered. */
+    /**
+     * Open the pairing address, once. The pairing saved before stays as it is until the remote has answered, unless the
+     * link is for its address with another port or certificate: then its cookie goes, and that pairing with it.
+     */
     private void pair(Link link) {
+        Remote r = new Remote(link.host, link.port, link.token, link.pin, link.admin);
+        // Whoever wrote the link chose the certificate the app will accept. So a cookie this phone holds for that address
+        // goes out with the pairing address only if the link is for exactly the pairing saved now.
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String host = p.getString("host", null);
+        if (!link.sameAs(host, p.getInt("port", 0), p.getString("pin", null))) {
+            if (!forgetCookies(r.origin() + r.path)) {
+                asking = new AlertDialog.Builder(this).setMessage(COOKIE_STAYED).setPositiveButton("OK", null).show();
+                return;
+            }
+            if (link.host.equals(host)) {
+                p.edit().clear().apply();             // that pairing just lost its cookie: the remote would refuse it now
+            }
+        }
         again = null;
         newWebView();                                 // whatever the page behind the question still reports is ignored
-        Remote r = new Remote(link.host, link.port, link.token, link.pin, link.admin);
         remote = r;                                   // in memory only until the remote has answered
         pairing = link;
         // The pairing address is never written anywhere: the remote answers it with the pairing cookie.
         start(r.origin() + r.path, "Pairing...");
+    }
+
+    /** Removes every cookie that would go out to this address. True when none is left. */
+    private static boolean forgetCookies(String url) {
+        CookieManager c = CookieManager.getInstance();
+        String all = c.getCookie(url);
+        if (all == null || all.isEmpty()) {
+            return true;
+        }
+        for (String one : all.split(";")) {
+            // An expired cookie of the same name and path removes the one there. The remote sets its cookie on Path=/.
+            c.setCookie(url, one.split("=", 2)[0].trim() + "=; Max-Age=0; Path=/; Secure; HttpOnly");
+        }
+        c.flush();
+        String left = c.getCookie(url);
+        return left == null || left.isEmpty();
     }
 
     private Remote load() {
