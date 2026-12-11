@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.1.7 (2026-12-11)
+Smart: the whole remote up to 59 px lower, the centre of the touchpad under the thumb.
 
+- Asked by the maintainer: publish it as a stable release, to try it on the phone.
 - Reported by the maintainer on the phone with 2.1.6: Smart still too high. A screenshot of where the thumb rests showed it 59 px (about 2.7 dots) under the centre of the touchpad. Now, where the screen has that room, the whole remote, from the app row down, goes 59 px lower with the same proportions (the gap under the apps stays 44 px), so the centre of the touchpad comes under the thumb. `fit()` already sized the remote to the screen; it now also puts up to 59 px above the apps in Smart, never more than the screen has left, so the remote never gets smaller or scrolls for it.
 
 ## 2.1.6 (2026-12-11)
