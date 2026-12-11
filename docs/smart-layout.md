@@ -7,9 +7,9 @@ Smart is the default layout, for a phone held and used with one hand. Two rules 
 
 This page records how each rule was applied, with the figures, so that a later change can be checked against the same rules.
 
-<p align="center"><img src="smart-layout.jpg" alt="Smart before and after the reorder, right hand. Left: channels, Power, Play/Pause, Input in one row; Keyboard, Menu, Home, Back above the touchpad; Vol+, Mute, Vol- in the volume pill. Right: Power, Input, Play/Pause, channels; Keyboard, Home, Menu, Back; Mute, Vol+, Vol-. A red circle marks where the thumb rests, on the centre of the touchpad in both" width="660"></p>
+<p align="center"><img src="smart-layout.jpg" alt="Smart before (2.1.7) and after (2.1.8), right hand. Before: channels, Power, Play/Pause, Input in one row, Power outlined in red with risk 41; Keyboard, Menu, Home, Back above the touchpad, Home with risk 43; Vol+, Mute, Vol- in the volume pill, Mute with risk 26. After: Power, Input, Play/Pause, channels, Power outlined in green with risk 15; Keyboard, Home, Menu, Back, Home with risk 23; Mute, Vol+, Vol-, Mute with risk 20. Blue arrows show the moves: Power and the channels swap ends of their row, Home and Menu swap, Mute goes to the top. A red circle marks where the thumb rests, on the centre of the touchpad in both" width="660"></p>
 
-Left: Smart in 2.1.7. Right: after the reorder. The red circle is where the maintainer's thumb rests. Both at 430 x 932 CSS px, the screen of the maintainer's iPhone, right hand.
+Left: Smart in 2.1.7. Right: after the reorder (2.1.8). The badges are the risk of a wrong press of the four keys that changed most: red 30 or more, amber 20 to 30, green under 20 (how it is computed: [below](#the-criteria)). The blue arrows are the moves. Power is outlined: red before, green after. The red circle is where the maintainer's thumb rests. Both at 430 x 932 CSS px, the screen of the maintainer's iPhone, right hand.
 
 ## 1. The touchpad under the thumb
 
