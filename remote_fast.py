@@ -341,14 +341,21 @@ def write_private(f, text):
     os.chmod(f, 0o600)  # a file that was already there keeps its old rights under os.open
 
 
+def close_to_others(f):
+    """A secret file that other users of the computer can read (made by setup before 3.0.0, or a key.pem made by openssl)
+    is closed to them. On Windows the folder's own rights apply."""
+    if os.stat(f).st_mode & 0o077 and os.name != "nt":
+        os.chmod(f, 0o600)
+
+
 def _secret(name):
     """Read a secret from its file. On the very first start the file does not exist yet: create it.
     One made readable by everyone (setup before 3.0.0) is closed to other users of the computer."""
     f = os.path.join(_dir, name)
     if not os.path.exists(f):
         write_private(f, secrets.token_urlsafe(16))
-    elif os.stat(f).st_mode & 0o077 and os.name != "nt":
-        os.chmod(f, 0o600)
+    else:
+        close_to_others(f)
     return open(f).read().strip()
 
 
@@ -365,38 +372,55 @@ def _h(value):
 # (256 bits, it carries no data).
 # The server keeps only the SHA-256 hash of each cookie in device.txt (one per line, newest 10), never the cookie.
 # So a leaked TOKEN alone is useless, and a stolen device.txt cannot be turned back into a cookie.
+# Each line also holds the time the phone was paired. A pairing ends after 90 days, the life of its cookie (Max-Age in
+# H.reply): the server refuses an older one itself, so a cookie copied off a phone does not work for ever.
 _devfile = os.path.join(_dir, "device.txt")
-DEVS = [line.strip() for line in open(_devfile)] if os.path.exists(_devfile) else []
-DEVS = [d if len(d) == 64 else _h(d) for d in DEVS if d]  # a very old device.txt held the plain cookie: hash it
+DEV_DAYS = 90
+
+
+def load_devs():
+    """device.txt as (hash, time paired) pairs, ended pairings left out. A line without a time (written before pairings
+    ended) counts from now, so its phone keeps working 90 more days. A very old line held the plain cookie: it is hashed."""
+    now, devs = int(time.time()), []
+    for line in open(_devfile) if os.path.exists(_devfile) else ():
+        parts = line.split()
+        if parts:
+            when = int(parts[1]) if parts[1:] and parts[1].isdigit() else now
+            devs.append((parts[0] if len(parts[0]) == 64 else _h(parts[0]), when))
+    return [d for d in devs if now - d[1] < DEV_DAYS * 86400]
+
+
+DEVS = load_devs()
 
 
 def save_devs():
-    write_private(_devfile, "\n".join(DEVS))
+    write_private(_devfile, "\n".join(f"{d} {t}" for d, t in DEVS))
 
 
-if DEVS:
-    save_devs()  # writes back the hashed form, in case the line above converted an old file
+if os.path.exists(_devfile):
+    save_devs()  # writes back the hashed form and the times, in case load_devs converted an old file or left a line out
 
 
 def new_device():
-    """Pair one more phone. Returns its new cookie; only the hash is kept, with the newest 10."""
-    cookie = secrets.token_urlsafe(32)
-    DEVS.append(_h(cookie))
+    """Pair one more phone. Returns its new cookie; only the hash is kept, with the time, for the newest 10."""
+    cookie, now = secrets.token_urlsafe(32), int(time.time())
+    DEVS[:] = [d for d in DEVS if now - d[1] < DEV_DAYS * 86400]  # ended pairings make room first
+    DEVS.append((_h(cookie), now))
     del DEVS[:-10]  # keep the newest 10 phones
     save_devs()
     return cookie
 
 
 def cookie_ok(headers):
-    """True if the request carries the cookie of a paired phone.
+    """True if the request carries the cookie of a phone paired less than 90 days ago.
     Every stored hash is compared, each in constant time, so the answer time tells an attacker nothing."""
-    ok = False
+    ok, oldest = False, time.time() - DEV_DAYS * 86400
     for part in headers.get("Cookie", "").split(";"):
         part = part.strip()
         if part.startswith("dev="):
             sent = _h(part[4:])
-            for known in DEVS:
-                ok |= hmac.compare_digest(sent, known)
+            for known, when in DEVS:
+                ok |= hmac.compare_digest(sent, known) and when > oldest
     return ok
 
 
@@ -2058,18 +2082,34 @@ class H(BaseHTTPRequestHandler):
         if not ipaddress.ip_address(ip).is_private:  # home-network addresses only
             ev("INBOUND from non-LAN address", ip)
             return None
-        # The wrong-secret count of an address has three states: clean (no entry), counting (1 to 4, forgotten 5 minutes
-        # after the last wrong secret) and locked (5, refused until 5 minutes have passed). Time alone moves it back to clean.
-        with FAILS_LOCK:
-            count, until = FAILS.get(ip, (0, 0))
-        if time.time() >= until:
-            count = 0  # the last wrong secret is older than 5 minutes: start counting afresh
         secret, _, rest = path.lstrip("/").partition("/")
         # Both comparisons always run, each in constant time: the answer time does not tell which secret was closer.
         user = hmac.compare_digest(secret.encode(), TOKEN.encode())
         admin = hmac.compare_digest(secret.encode(), ADMIN.encode())
         ticket, end = TICKETS.get(ip, ("", 0))
         by_ticket = hmac.compare_digest(secret.encode(), ticket.encode()) and ticket != "" and time.time() < end
+        # Sent by another web page? A site the phone visits can make its browser send requests here (an image, a form),
+        # and the browser marks them: Sec-Fetch-Site cross-site or same-site, or an Origin that is not this server. Their
+        # wrong secrets are refused but counted apart from the address's own, so no web page can lock the remote out on a
+        # phone: they can lock out only requests marked the same way. A program can forge the marks, so they get a count
+        # of their own rather than none: five more guesses, not unlimited ones.
+        host, port = self.server.server_address[:2]
+        origin = self.headers.get("Origin")
+        other = self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site") or (bool(origin) and origin != "https://%s:%d" % (host, port))
+        key = ip + " other site" if other else ip
+        # The wrong-secret count has three states: clean (no entry), counting (1 to 4, forgotten 5 minutes after the last
+        # wrong secret) and locked (5, refused until 5 minutes have passed). Time alone moves it back to clean.
+        # Checked and counted in one step, under the lock: each request takes its place in the count before its secret is
+        # looked at, and a right secret clears the count again. So of 40 wrong secrets sent at the same moment, five are
+        # looked at and the other 35 are refused unread.
+        with FAILS_LOCK:
+            count, until = FAILS.get(key, (0, 0))
+            if time.time() >= until:
+                count = 0  # the last wrong secret is older than 5 minutes: start counting afresh
+            if count < 5:
+                if len(FAILS) > 1000:
+                    FAILS.clear()  # a flood of addresses must not grow memory without limit
+                FAILS[key] = (count + 1, time.time() + 300)
         if count >= 5 and not (admin and cookie_ok(self.headers)):
             # 5 wrong secrets = locked for 5 minutes, for every secret: a locked address could otherwise go on guessing
             # the owner secret. Only a phone already paired gets in with it, so the owner is never locked out at home.
@@ -2079,7 +2119,7 @@ class H(BaseHTTPRequestHandler):
         if by_ticket and may_pair and rest == "" and take_ticket(ip, ticket, end):
             self.admin, self.ticket = False, True
             with FAILS_LOCK:
-                FAILS.pop(ip, None)
+                FAILS.pop(key, None)
             # Counted and recorded for the owner panel, so a pairing the owner did not make stands out.
             # The count stays when later records push this one out of the list.
             ST["paired"] += 1
@@ -2090,27 +2130,22 @@ class H(BaseHTTPRequestHandler):
         if may_pair and rest == "" and secret and not (user or admin or by_ticket) and take_pair_code(secret):
             self.admin, self.qr = False, True
             with FAILS_LOCK:
-                FAILS.pop(ip, None)
+                FAILS.pop(key, None)
             ST["last_pair"] = time.strftime("%H:%M:%S ") + ip
             ev("phone paired with the QR code", ip)  # in the owner panel, so a pairing the owner did not make stands out
             return rest
         if admin or (user and cookie_ok(self.headers)):  # the plain remote also needs a paired phone
             self.admin = admin
             with FAILS_LOCK:
-                FAILS.pop(ip, None)
+                FAILS.pop(key, None)
             return rest
-        # Refused: count it. Read again under the lock, so wrong secrets sent at the same moment all add up.
-        with FAILS_LOCK:
-            if len(FAILS) > 1000:
-                FAILS.clear()  # a flood of addresses must not grow memory without limit
-            count, until = FAILS.get(ip, (0, 0))
-            count = count if time.time() < until else 0
-            FAILS[ip] = (count + 1, time.time() + 300)
-            locked = count + 1 == 5
+        # Refused: already counted above, before the secret was looked at.
+        locked = count + 1 == 5
         ST["bad"] += 1
         ST["locks"] += locked
         ST["last_bad"] = time.strftime("%H:%M:%S ") + ip
-        ev("right token, device not paired" if user else "wrong token", ip + (" -> LOCKED 5 min" if locked else ""))
+        what = "right token, device not paired" if user else "wrong token"
+        ev(what + (" from another web page" if other else ""), ip + (" -> LOCKED 5 min" if locked else ""))
         return None
 
     def do_GET(self):
@@ -2232,6 +2267,7 @@ if __name__ == "__main__":
     cert, key = os.path.join(_dir, "cert.pem"), os.path.join(_dir, "key.pem")
     if not (os.path.exists(cert) and os.path.exists(key)):
         sys.exit("cert.pem and key.pem are missing: the remote never serves plain HTTP")
+    close_to_others(key)  # the private key of the certificate: this user only, as the secrets
     PIN = cert_pin(open(cert).read())  # read once: this is the certificate served until the next start
     srv = S((ip, PORT), H)  # bound to the home-network address only, never to every address
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

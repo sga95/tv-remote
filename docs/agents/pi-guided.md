@@ -100,7 +100,7 @@ for f in cert.pem key.pem token.txt admin.txt; do [ -s "$D/$f" ] && echo "after:
 openssl x509 -in "$D/cert.pem" -noout -subject -ext subjectAltName -enddate
 ```
 
-**What happens:** `setup.py` runs its six steps. With `tv.txt` and `adb.txt` written it asks nothing. It makes a self-signed certificate for the Pi's own address (so the phone can use HTTPS), two secrets of five words each (`token.txt` for the plain link, `admin.txt` for the owner link), then runs `test_remote_fast.py`. It never overwrites a file that exists; `< /dev/null` makes it answer "no" to the only question it could ask (replace a certificate made for another address).
+**What happens:** `setup.py` runs its six steps. With `tv.txt` and `adb.txt` written it asks nothing. It makes a self-signed certificate for the Pi's own address (so the phone can use HTTPS), two secrets of nine words each (`token.txt` for the plain link, `admin.txt` for the owner link), then runs `test_remote_fast.py`. It never overwrites a file that exists; `< /dev/null` makes it answer "no" to the only question it could ask (replace a certificate made for another address).
 
 **Logs:** the setup's own lines `1.` to `6.`, the before and after lists, and the certificate's details (public, not secret).
 

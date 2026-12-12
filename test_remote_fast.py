@@ -65,6 +65,14 @@ if os.name != "nt":
     os.chmod(os.path.join(tmp, "admin.txt"), 0o644)  # as setup made it before 3.0.0
     exec(compile(open(path, encoding="utf-8").read(), path, "exec"), {"__name__": "t0", "__file__": path})
     assert os.stat(os.path.join(tmp, "admin.txt")).st_mode & 0o777 == 0o600, "an old secret file readable by all is closed at the start"
+    key_pem = os.path.join(tmp, "key.pem")
+    open(key_pem, "w").write("x")
+    os.chmod(key_pem, 0o644)  # as an openssl that does not close it, or a copy, may leave it
+    ns["close_to_others"](key_pem)
+    assert os.stat(key_pem).st_mode & 0o777 == 0o600, "key.pem readable by all is closed the same way"
+    os.remove(key_pem)
+start_code = open(path, encoding="utf-8").read().split('if __name__ == "__main__":')[1]
+assert start_code.index("close_to_others(key)") < start_code.index("ctx.load_cert_chain(cert, key)"), "and the remote does it to key.pem at every start"
 assert get("/" + TOKEN + "/")[0] == 404, "right secret without the cookie is refused"
 assert get("/" + TOKEN + "/", cookie="dev=" + cookie)[0] == 200, "paired device works"
 assert get("/" + TOKEN + "/", cookie="dev=forged")[0] == 404
@@ -393,13 +401,51 @@ get("/wrong/", ip="192.168.0.78")
 assert ns["FAILS"]["192.168.0.78"][0] == 1, "wrong secrets older than 5 minutes are forgotten: one slip a day never adds up to a lockout"
 ns["FAILS"]["192.168.0.77"] = (5, 0)  # the lockout time has passed
 import threading as _th
-gate, real_code = _th.Barrier(40), ns["take_pair_code"]
-ns["take_pair_code"] = lambda secret: gate.wait(5) and False  # holds all 40 guesses after their first look at the count
-guesses = [_th.Thread(target=get, args=("/wrong/",), kwargs={"ip": "192.168.0.79"}) for _ in range(40)]
+start, looked, real_code = _th.Barrier(40), [], ns["take_pair_code"]
+ns["take_pair_code"] = lambda secret: looked.append(secret) or _th.Event().wait(0.2)  # a guess being looked at holds on: all overlap
+
+
+def guess():
+    start.wait(5)  # all 40 leave together
+    get("/wrong/", ip="192.168.0.79")
+
+
+guesses = [_th.Thread(target=guess) for _ in range(40)]
 [g.start() for g in guesses], [g.join() for g in guesses]
 ns["take_pair_code"] = real_code
-assert ns["FAILS"]["192.168.0.79"][0] == 40, "40 wrong secrets sent at the same moment all count: the address is locked"
+assert len(looked) == 5 and ns["FAILS"]["192.168.0.79"][0] == 5, \
+    "of 40 wrong secrets sent at the same moment, 5 are looked at and 35 refused unread: the limit holds, the address is locked"
 assert get("/" + TOKEN + "/", cookie="dev=" + cookie, ip="192.168.0.77")[0] == 200, "a lockout ends by itself after 5 minutes"
+# Wrong secrets sent by another web page (the browser marks them) are refused but counted apart: a site the phone visits
+# cannot lock the remote out on it. A program that forges the marks gets a count of its own, not unlimited guesses.
+own = {"Sec-Fetch-Site": "same-origin", "Origin": "https://192.0.2.7:8765"}  # the remote's own page (F's server address)
+
+
+def marked(path, ip, headers, cookie="", post=False):
+    f = F(path, cookie=cookie, ip=ip)
+    f.headers = dict(f.headers, **headers)
+    f.do_POST() if post else f.do_GET()
+    return f.out
+
+
+site = "192.0.2.80"
+for marks in ({"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}, {"Origin": "https://evil.example"}, {"Origin": "null"},
+              {"Origin": "http://192.0.2.7:8765"}, {"Sec-Fetch-Site": "cross-site", "Origin": "https://192.0.2.7:8765"}):
+    ns["FAILS"].clear(), ns["EV"].clear()
+    assert all(marked("/wrong/", site, marks)[0] == 404 for _ in range(10)), "still refused: %r" % marks
+    assert site not in ns["FAILS"] and ns["EV"][-1][1] == "wrong token from another web page", "never counted for the address itself: %r" % marks
+    assert marked("/" + TOKEN + "/", site, {"Sec-Fetch-Site": "none"}, cookie="dev=" + cookie)[0] == 200, "a bookmark or typed address still opens the remote"
+    assert marked("/" + TOKEN + "/key/OK", site, own, cookie="dev=" + cookie, post=True)[0] == 200 and marked("/" + TOKEN + "/vol", site, {"Sec-Fetch-Site": "same-origin"}, cookie="dev=" + cookie)[0] == 200, \
+        "and the remote's own page still works on that phone: %r" % marks
+    assert ns["FAILS"][site + " other site"][0] == 5 and marked("/" + TOKEN + "/", site, marks, cookie="dev=" + cookie)[0] == 404, \
+        "the marked ones have a count of their own, which locks out only requests marked the same way: %r" % marks
+ns["FAILS"].clear()
+for _ in range(5):
+    marked("/wrong/", site, own)
+    marked("/wrong/", "192.0.2.81", {"Sec-Fetch-Site": "none"})
+assert ns["FAILS"][site][0] == ns["FAILS"]["192.0.2.81"][0] == 5 and marked("/" + TOKEN + "/", site, {}, cookie="dev=" + cookie)[0] == 404, \
+    "wrong secrets from the remote's own page or a top-level navigation count for the address as before"
+ns["FAILS"].clear()
 assert "do_handshake_on_connect=False" in open(path).read() and "self.connection.do_handshake()" in open(path).read(), \
     "the encrypted handshake runs in each connection's own thread, never while accepting"
 foot = ns["page"]("x", True).split("<footer>")[1].split("</footer>")[0]
@@ -694,7 +740,30 @@ assert "app paired" not in panel["live records"] and panel["live records"].count
 assert panel["app pairings by ticket"] == pairings + 1 and panel["last app pairing"].endswith(" " + phone), "the count and the last pairing stay on the panel all the same"
 ns["DEVS"][:] = []
 made = [ns["new_device"]() for _ in range(11)]
-assert len(ns["DEVS"]) == 10 and ns["_h"](made[0]) not in ns["DEVS"] and ns["_h"](made[1]) in ns["DEVS"], "the newest 10 phones are kept, the oldest is forgotten"
+hashes = lambda devs: [d for d, _ in devs]
+assert len(ns["DEVS"]) == 10 and ns["_h"](made[0]) not in hashes(ns["DEVS"]) and ns["_h"](made[1]) in hashes(ns["DEVS"]), "the newest 10 phones are kept, the oldest is forgotten"
+# A pairing ends after 90 days on the server too, not only in the phone's browser: device.txt keeps the time of each one.
+devf, now = os.path.join(tmp, "device.txt"), int(ns["time"].time())
+lines = open(devf).read().split("\n")
+assert len(lines) == 10 and all(re.fullmatch(r"[0-9a-f]{64} \d+", x) and abs(int(x.split()[1]) - now) < 60 for x in lines), "each pairing is kept with the time it was made"
+assert get("/" + TOKEN, cookie="dev=" + made[-2])[0] == 200
+ns["DEVS"][-2] = (ns["DEVS"][-2][0], now - 91 * 86400)
+assert get("/" + TOKEN, cookie="dev=" + made[-2])[0] == 404, "a pairing older than 90 days is refused, whatever the phone still holds"
+ns["FAILS"].clear()
+code, again = get("/" + ADMIN, cookie="dev=" + made[-2])
+assert code == 200 and again and get("/" + TOKEN, cookie="dev=" + again)[0] == 200, "the owner link pairs that phone again, for 90 more days"
+assert ns["_h"](made[-2]) not in hashes(ns["DEVS"]) and len(ns["DEVS"]) == 10, "the ended pairing made room for the new one"
+# A device.txt from before: hashes without a time, and a very old plain cookie. They count from the first start after the
+# update (and are written back with that time), so those phones keep working 90 more days; an ended line is left out.
+old = open(devf).read()
+open(devf, "w").write("%s\nvery-old-plain-cookie\n%s %d\n" % (ns["_h"]("phone-from-before"), ns["_h"]("ended"), now - 91 * 86400))
+nd = {"__name__": "devices_t", "__file__": path}
+exec(compile(open(path, encoding="utf-8").read(), path, "exec"), nd)
+assert hashes(nd["DEVS"]) == [ns["_h"]("phone-from-before"), ns["_h"]("very-old-plain-cookie")] and all(abs(t - now) < 60 for _, t in nd["DEVS"]), \
+    "old lines count from now, a very old plain cookie is hashed, an ended line is left out"
+assert open(devf).read() == "\n".join("%s %d" % d for d in nd["DEVS"]), "and the file is written back with the times"
+assert nd["cookie_ok"]({"Cookie": "dev=phone-from-before"}) and not nd["cookie_ok"]({"Cookie": "dev=ended"}), "a phone paired before the update still gets in"
+open(devf, "w").write(old)
 ns["FAILS"].pop(phone, None), ns["FAILS"].pop(other, None), ns["TICKETS"].clear()
 # The page shows the release it came from (version.txt, written by make_package.py), on both pages; no file, no line.
 assert ns["VERSION"] == "" and "id=ver>" not in ns["page"]("x", True), "a copy without version.txt shows no version"
@@ -930,9 +999,42 @@ try:
 except ValueError:
     pass
 open(os.path.join(st_dir, "tv.txt"), "w").write("192.0.2.20:5555")
-for f in ("cert.pem", "key.pem"):
-    open(os.path.join(st_dir, f), "w").write("x")
 st["lan_ip"] = lambda tv_ip: "192.0.2.7"
+# The certificate step: openssl stands in here, and leaves key.pem readable by all; setup closes it to other users.
+made_cert = []
+
+
+def fake_openssl(cmd, **k):
+    made_cert.append(cmd)
+    for f, text in (("key.pem", "private key"), ("cert.pem", st["ssl"].DER_cert_to_PEM_cert(b"first certificate"))):
+        open(os.path.join(st_dir, f), "w").write(text)
+        os.chmod(os.path.join(st_dir, f), 0o644)
+    return type("R", (), {"stdout": "", "stderr": ""})
+
+
+st["run"], st["openssl_bin"] = fake_openssl, lambda: "openssl"
+old, sys.stdout = sys.stdout, io.StringIO()
+try:
+    assert st["step_cert"]("192.0.2.20") is True and made_cert[0][:3] == ["openssl", "req", "-x509"]
+finally:
+    sys.stdout = old
+if os.name != "nt":
+    assert os.stat(os.path.join(st_dir, "key.pem")).st_mode & 0o777 == 0o600, "setup makes key.pem readable by this user only"
+# The secrets: SECRET_WORDS words from the list, at least 64 bits, in the shape the server and the apps' pairing link accept.
+old, sys.stdout = sys.stdout, io.StringIO()
+try:
+    st["step_secrets"]()
+finally:
+    sys.stdout = old
+W, n = st["WORDS"], st["SECRET_WORDS"]
+assert len(set(W)) == len(W) and len(set(W)) ** n >= 2 ** 64, "the secrets hold at least 64 bits"
+for f in ("token.txt", "admin.txt"):
+    words = open(os.path.join(st_dir, f)).read().split("-")
+    assert len(words) == n and all(w in W for w in words), f + ": %d words from the list" % n
+    if os.name != "nt":
+        assert os.stat(os.path.join(st_dir, f)).st_mode & 0o777 == 0o600, f + " readable by this user only"
+longest = "-".join([max(W, key=len)] * n)
+assert re.fullmatch(r"[A-Za-z0-9_-]{8,128}", longest), "even the longest secret fits the apps' pairing link"
 out = io.StringIO()
 old, sys.stdout = sys.stdout, out
 try:
@@ -946,6 +1048,13 @@ assert 590 < float(saved[1]) - _time.time() <= 600, "it ends after 10 minutes"
 if os.name != "nt":
     assert os.stat(os.path.join(st_dir, "pair.txt")).st_mode & 0o077 == 0, "readable by this user only"
 assert "ONCE" in out.getvalue() and "\x1b[30;107m" in out.getvalue()
+# Trust on first use: --pair shows the certificate's SHA-256 fingerprint, to compare before accepting the browser's warning.
+fp = hashlib.sha256(b"first certificate").hexdigest().upper()
+fp = ":".join(fp[i:i + 2] for i in range(0, 64, 2))
+assert st["cert_fingerprint"]() == fp and "\n        %s\n        %s\n" % (fp[:47], fp[48:]) in out.getvalue(), "the fingerprint, as browsers show it"
+assert "compare the SHA-256 fingerprint in the browser's certificate details" in out.getvalue()
+open(os.path.join(st_dir, "cert.pem"), "w").write("x")
+assert st["cert_fingerprint"]() == "", "no certificate in cert.pem: no fingerprint"
 # setup.py --install (from install.cmd): the all-in-one way, no question about the way, and it starts nothing itself.
 done = []
 for step in ("step_verify", "step_secrets", "step_test"):

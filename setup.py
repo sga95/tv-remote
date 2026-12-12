@@ -15,11 +15,14 @@ python setup.py --check  does not change anything: it looks at everything that c
 python setup.py --pair   shows a one-time QR code that pairs one more phone (valid once, for 10 minutes).
 Works the same on Windows, macOS and Linux.
 Standard library only. It does not change firewall, startup or system settings: it prints the commands for you to run."""
-import ipaddress, hashlib, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, time
+import ipaddress, hashlib, json, os, re, secrets, shutil, socket, ssl, subprocess, sys, tempfile, time
 
 D = os.path.dirname(os.path.abspath(__file__))  # the folder this script is in: every file is read and written here
-# Word list for the secrets. Five random words from it give about 35 bits of randomness: enough here, because the
-# server locks an address out after five wrong tries, and far easier to read and type than random letters.
+# Word list for the secrets: words are far easier to read and type than random letters. The list has 139 different
+# words, so each random word adds log2(139) = 7.12 bits; SECRET_WORDS = 9 words give 64.07 bits, at least 64 even if
+# the lockout were bypassed (five words gave only 35.6). The longest secret, 9 words of 10 letters and 8 dashes, has 98
+# characters: within the 128 the phone apps accept in a pairing link.
+SECRET_WORDS = 9
 WORDS = """albero ape arancia asino aquila bacio barca bosco burro cane casa cavallo cielo cigno cinema colle corda
 cuore delfino dado faro fiore fiume foglia formica fragola freccia fuoco gatto gelato giglio giardino lago lampada
 leone libro luna maglia mare mela miele monte nave nebbia neve nido nuvola oca orso ombra onda orologio ostrica
@@ -242,6 +245,17 @@ def cert_ip(ssl_bin):
     return m.group(1) if m else ""
 
 
+def cert_fingerprint():
+    """SHA-256 of the certificate in cert.pem (its first one, as it travels: DER), as browsers show it: 32 pairs of hex
+    digits. The same number the phone apps pin (cert_pin in remote_fast.py). "" if cert.pem holds no certificate."""
+    m = re.search(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", read("cert.pem"), re.S)
+    try:
+        d = hashlib.sha256(ssl.PEM_cert_to_DER_cert(m.group(0))).hexdigest().upper() if m else ""
+    except ValueError:
+        d = ""
+    return ":".join(d[i:i + 2] for i in range(0, len(d), 2))
+
+
 def step_cert(tv_ip):
     """Create the TLS certificate with openssl, for this computer's home-network address. Returns False if it could not."""
     say("4. Encrypted connection (TLS certificate)")
@@ -278,6 +292,8 @@ def step_cert(tv_ip):
             r = run([ssl_bin, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "365", "-keyout", path("key.pem"),
                      "-out", path("cert.pem"), "-config", cfg], timeout=60)
         ok = os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem"))
+    if ok and os.name != "nt":  # the private key: readable by this user only, as token.txt and admin.txt (Windows: the folder's rights)
+        os.chmod(path("key.pem"), 0o600)
     say(f"   created for this computer's address {me}, valid one year" if ok else f"   failed: {r.stderr.strip()[:200]}")
     say("   If this computer's address changes, delete cert.pem and key.pem and run setup again.")
     return ok
@@ -285,14 +301,14 @@ def step_cert(tv_ip):
 
 def step_secrets():
     """Create the two secrets, unless they exist. secrets.choice uses the system's secure random source."""
-    say("5. Secrets (five random words each, never shared, never committed)")
+    say(f"5. Secrets ({SECRET_WORDS} random words each, never shared, never committed)")
     for f, what in (("token.txt", "plain remote URL"), ("admin.txt", "owner URL")):
         if read(f):
             say(f"   {f} already there: kept")
         else:
             fd = os.open(path(f), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # only this user can read it
             with os.fdopen(fd, "w") as out:
-                out.write("-".join(secrets.choice(WORDS) for _ in range(5)))
+                out.write("-".join(secrets.choice(WORDS) for _ in range(SECRET_WORDS)))
             say(f"   {f} created ({what})")
 
 
@@ -578,6 +594,11 @@ def pair():
     say("   2. Open the camera, point it at the square, tap the link that appears.")
     say("   3. The browser warns that the connection is not private. That is expected: this computer made its own certificate.")
     say("      iPhone (Safari): Show Details, then \"visit this website\". Android (Chrome): Advanced, then Proceed.")
+    fp = cert_fingerprint()
+    if fp:  # trust on first use: this is how the owner knows the certificate is this computer's own
+        say("      Before you accept, compare the SHA-256 fingerprint in the browser's certificate details with this one:")
+        say("        " + fp[:47])
+        say("        " + fp[48:])
     say("   4. The remote opens and this phone is paired. Bookmark the page.")
     say("")
     say("   This code works ONCE, for 10 minutes. Whoever scans it first gets in: show it only to your own phone,")
