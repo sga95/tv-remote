@@ -393,13 +393,51 @@ get("/wrong/", ip="192.168.0.78")
 assert ns["FAILS"]["192.168.0.78"][0] == 1, "wrong secrets older than 5 minutes are forgotten: one slip a day never adds up to a lockout"
 ns["FAILS"]["192.168.0.77"] = (5, 0)  # the lockout time has passed
 import threading as _th
-gate, real_code = _th.Barrier(40), ns["take_pair_code"]
-ns["take_pair_code"] = lambda secret: gate.wait(5) and False  # holds all 40 guesses after their first look at the count
-guesses = [_th.Thread(target=get, args=("/wrong/",), kwargs={"ip": "192.168.0.79"}) for _ in range(40)]
+start, looked, real_code = _th.Barrier(40), [], ns["take_pair_code"]
+ns["take_pair_code"] = lambda secret: looked.append(secret) or _th.Event().wait(0.2)  # a guess being looked at holds on: all overlap
+
+
+def guess():
+    start.wait(5)  # all 40 leave together
+    get("/wrong/", ip="192.168.0.79")
+
+
+guesses = [_th.Thread(target=guess) for _ in range(40)]
 [g.start() for g in guesses], [g.join() for g in guesses]
 ns["take_pair_code"] = real_code
-assert ns["FAILS"]["192.168.0.79"][0] == 40, "40 wrong secrets sent at the same moment all count: the address is locked"
+assert len(looked) == 5 and ns["FAILS"]["192.168.0.79"][0] == 5, \
+    "of 40 wrong secrets sent at the same moment, 5 are looked at and 35 refused unread: the limit holds, the address is locked"
 assert get("/" + TOKEN + "/", cookie="dev=" + cookie, ip="192.168.0.77")[0] == 200, "a lockout ends by itself after 5 minutes"
+# Wrong secrets sent by another web page (the browser marks them) are refused but counted apart: a site the phone visits
+# cannot lock the remote out on it. A program that forges the marks gets a count of its own, not unlimited guesses.
+own = {"Sec-Fetch-Site": "same-origin", "Origin": "https://192.0.2.7:8765"}  # the remote's own page (F's server address)
+
+
+def marked(path, ip, headers, cookie="", post=False):
+    f = F(path, cookie=cookie, ip=ip)
+    f.headers = dict(f.headers, **headers)
+    f.do_POST() if post else f.do_GET()
+    return f.out
+
+
+site = "192.168.0.80"
+for marks in ({"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}, {"Origin": "https://evil.example"}, {"Origin": "null"},
+              {"Origin": "http://192.0.2.7:8765"}, {"Sec-Fetch-Site": "cross-site", "Origin": "https://192.0.2.7:8765"}):
+    ns["FAILS"].clear(), ns["EV"].clear()
+    assert all(marked("/wrong/", site, marks)[0] == 404 for _ in range(10)), "still refused: %r" % marks
+    assert site not in ns["FAILS"] and ns["EV"][-1][1] == "wrong token from another web page", "never counted for the address itself: %r" % marks
+    assert marked("/" + TOKEN + "/", site, {"Sec-Fetch-Site": "none"}, cookie="dev=" + cookie)[0] == 200, "a bookmark or typed address still opens the remote"
+    assert marked("/" + TOKEN + "/key/OK", site, own, cookie="dev=" + cookie, post=True)[0] == 200 and marked("/" + TOKEN + "/vol", site, {"Sec-Fetch-Site": "same-origin"}, cookie="dev=" + cookie)[0] == 200, \
+        "and the remote's own page still works on that phone: %r" % marks
+    assert ns["FAILS"][site + " other site"][0] == 5 and marked("/" + TOKEN + "/", site, marks, cookie="dev=" + cookie)[0] == 404, \
+        "the marked ones have a count of their own, which locks out only requests marked the same way: %r" % marks
+ns["FAILS"].clear()
+for _ in range(5):
+    marked("/wrong/", site, own)
+    marked("/wrong/", "192.168.0.81", {"Sec-Fetch-Site": "none"})
+assert ns["FAILS"][site][0] == ns["FAILS"]["192.168.0.81"][0] == 5 and marked("/" + TOKEN + "/", site, {}, cookie="dev=" + cookie)[0] == 404, \
+    "wrong secrets from the remote's own page or a top-level navigation count for the address as before"
+ns["FAILS"].clear()
 assert "do_handshake_on_connect=False" in open(path).read() and "self.connection.do_handshake()" in open(path).read(), \
     "the encrypted handshake runs in each connection's own thread, never while accepting"
 foot = ns["page"]("x", True).split("<footer>")[1].split("</footer>")[0]

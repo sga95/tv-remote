@@ -2075,18 +2075,34 @@ class H(BaseHTTPRequestHandler):
         if not ipaddress.ip_address(ip).is_private:  # home-network addresses only
             ev("INBOUND from non-LAN address", ip)
             return None
-        # The wrong-secret count of an address has three states: clean (no entry), counting (1 to 4, forgotten 5 minutes
-        # after the last wrong secret) and locked (5, refused until 5 minutes have passed). Time alone moves it back to clean.
-        with FAILS_LOCK:
-            count, until = FAILS.get(ip, (0, 0))
-        if time.time() >= until:
-            count = 0  # the last wrong secret is older than 5 minutes: start counting afresh
         secret, _, rest = path.lstrip("/").partition("/")
         # Both comparisons always run, each in constant time: the answer time does not tell which secret was closer.
         user = hmac.compare_digest(secret.encode(), TOKEN.encode())
         admin = hmac.compare_digest(secret.encode(), ADMIN.encode())
         ticket, end = TICKETS.get(ip, ("", 0))
         by_ticket = hmac.compare_digest(secret.encode(), ticket.encode()) and ticket != "" and time.time() < end
+        # Sent by another web page? A site the phone visits can make its browser send requests here (an image, a form),
+        # and the browser marks them: Sec-Fetch-Site cross-site or same-site, or an Origin that is not this server. Their
+        # wrong secrets are refused but counted apart from the address's own, so no web page can lock the remote out on a
+        # phone: they can lock out only requests marked the same way. A program can forge the marks, so they get a count
+        # of their own rather than none: five more guesses, not unlimited ones.
+        host, port = self.server.server_address[:2]
+        origin = self.headers.get("Origin")
+        other = self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site") or (bool(origin) and origin != "https://%s:%d" % (host, port))
+        key = ip + " other site" if other else ip
+        # The wrong-secret count has three states: clean (no entry), counting (1 to 4, forgotten 5 minutes after the last
+        # wrong secret) and locked (5, refused until 5 minutes have passed). Time alone moves it back to clean.
+        # Checked and counted in one step, under the lock: each request takes its place in the count before its secret is
+        # looked at, and a right secret clears the count again. So of 40 wrong secrets sent at the same moment, five are
+        # looked at and the other 35 are refused unread.
+        with FAILS_LOCK:
+            count, until = FAILS.get(key, (0, 0))
+            if time.time() >= until:
+                count = 0  # the last wrong secret is older than 5 minutes: start counting afresh
+            if count < 5:
+                if len(FAILS) > 1000:
+                    FAILS.clear()  # a flood of addresses must not grow memory without limit
+                FAILS[key] = (count + 1, time.time() + 300)
         if count >= 5 and not (admin and cookie_ok(self.headers)):
             # 5 wrong secrets = locked for 5 minutes, for every secret: a locked address could otherwise go on guessing
             # the owner secret. Only a phone already paired gets in with it, so the owner is never locked out at home.
@@ -2096,7 +2112,7 @@ class H(BaseHTTPRequestHandler):
         if by_ticket and may_pair and rest == "" and take_ticket(ip, ticket, end):
             self.admin, self.ticket = False, True
             with FAILS_LOCK:
-                FAILS.pop(ip, None)
+                FAILS.pop(key, None)
             # Counted and recorded for the owner panel, so a pairing the owner did not make stands out.
             # The count stays when later records push this one out of the list.
             ST["paired"] += 1
@@ -2107,27 +2123,22 @@ class H(BaseHTTPRequestHandler):
         if may_pair and rest == "" and secret and not (user or admin or by_ticket) and take_pair_code(secret):
             self.admin, self.qr = False, True
             with FAILS_LOCK:
-                FAILS.pop(ip, None)
+                FAILS.pop(key, None)
             ST["last_pair"] = time.strftime("%H:%M:%S ") + ip
             ev("phone paired with the QR code", ip)  # in the owner panel, so a pairing the owner did not make stands out
             return rest
         if admin or (user and cookie_ok(self.headers)):  # the plain remote also needs a paired phone
             self.admin = admin
             with FAILS_LOCK:
-                FAILS.pop(ip, None)
+                FAILS.pop(key, None)
             return rest
-        # Refused: count it. Read again under the lock, so wrong secrets sent at the same moment all add up.
-        with FAILS_LOCK:
-            if len(FAILS) > 1000:
-                FAILS.clear()  # a flood of addresses must not grow memory without limit
-            count, until = FAILS.get(ip, (0, 0))
-            count = count if time.time() < until else 0
-            FAILS[ip] = (count + 1, time.time() + 300)
-            locked = count + 1 == 5
+        # Refused: already counted above, before the secret was looked at.
+        locked = count + 1 == 5
         ST["bad"] += 1
         ST["locks"] += locked
         ST["last_bad"] = time.strftime("%H:%M:%S ") + ip
-        ev("right token, device not paired" if user else "wrong token", ip + (" -> LOCKED 5 min" if locked else ""))
+        what = "right token, device not paired" if user else "wrong token"
+        ev(what + (" from another web page" if other else ""), ip + (" -> LOCKED 5 min" if locked else ""))
         return None
 
     def do_GET(self):
