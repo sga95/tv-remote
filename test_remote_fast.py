@@ -356,18 +356,40 @@ ns["adb"] = lambda *a, **k: "0\n#next#\n" + demo + "#next#\n" + demo            
 sent.clear()
 ns["keep_choices"]("after a TV restart")
 assert sent == [], "nothing undone: nothing sent"
-# The link keeper notices a TV restart by its uptime going down, and only then looks at the kept choices.
-looks, ups, ticks = [], iter(["5000.0 1", "5030.0 1", "40.0 1"]), iter(range(3))
+# The same undone choice is told once in 10 minutes; tv-changes.log keeps every one, and it is set back every time.
+ns["adb"] = tv_answers
+told = lambda: sum("TV changed by itself" in e[1] for e in ns["EV"])
+before = told()
+ns["keep_choices"]("2 min after the TV started")
+assert told() == before and open(ns["CHANGES_FILE"]).read().count("Bluetooth was on again") == 2 \
+    and sent[-1] == "cmd bluetooth_manager disable", "told once, written down and set back each time"
+# The link keeper notices a TV restart by its uptime going down, and then looks at the kept choices; while Bluetooth
+# is kept off it also asks whether Bluetooth is on, every 5 seconds, and sets it off at once, at most once a minute.
 ns["link_state"] = lambda: "device"
-ns["keep_choices"] = lambda why: looks.append(why)
-ns["adb"] = lambda *a, **k: next(ups)
-ns["time"].sleep = lambda s: next(ticks)  # the fourth sleep ends the loop
-try:
-    ns["keep_linked"]()
-except StopIteration:
-    pass
-assert looks == ["after a TV restart"], "one look, after the uptime went down"
 ns["time"].sleep = lambda s: None
+
+
+def run_keeper(answers):
+    looks, asked, it = [], [], iter(answers)
+    ns["keep_choices"] = lambda why: looks.append(why)
+    ns["adb"] = lambda *a, **k: (asked.append(a[-1]), next(it))[1]  # no answer left: StopIteration ends the loop
+    try:
+        ns["keep_linked"]()
+    except StopIteration:
+        pass
+    return looks, asked
+
+
+looks, asked = run_keeper(["5000.0 1", "5030.0 1", "40.0 1"])
+assert looks == ["after a TV restart"], "one look, after the uptime went down"
+assert asked[0] == "cat /proc/uptime; settings get global bluetooth_on", "Bluetooth kept off: asked with the uptime"
+looks, _ = run_keeper(["5000.0 1\n0", "5005.0 1\n1", "5010.0 1\n1", "5015.0 1\n0"])
+assert looks == ["83 min after the TV started"], "Bluetooth on while the TV was on: set off at once, then not again within a minute"
+looks, _ = run_keeper(["5000.0 1\n0", "40.0 1\n1", "45.0 1\n1"])
+assert looks == ["after a TV restart"], "the look after a restart counts as the look of that minute"
+open(ns["CHOICES_FILE"], "w").write("unused/off\n")
+looks, asked = run_keeper(["5000.0 1", "5005.0 1"])
+assert looks == [] and set(asked) == {"cat /proc/uptime"}, "Bluetooth not kept off: only the uptime is asked"
 os.remove(ns["CHOICES_FILE"]); os.remove(ns["CHANGES_FILE"])
 calls = []
 ns["adb"] = lambda *a, **k: calls.append(a) or ""
@@ -864,7 +886,7 @@ ns["move_tv"]("192.0.2.31:5555")
 assert ns["TV"] == "192.0.2.31:5555" and open(os.path.join(tmp, "tv.txt")).read() == "192.0.2.31:5555", "followed and remembered"
 ns["TV"] = old_tv
 open(os.path.join(tmp, "tv.txt"), "w").write(old_tv)
-# keep_linked: a missing TV is looked for after 3 checks (90 s), then every 20 (10 minutes); found: only offered.
+# keep_linked: a missing TV is looked for after 18 checks (90 s), then every 120 (10 minutes); found: only offered.
 class _Stop(Exception):
     pass
 
@@ -891,9 +913,9 @@ def run_linked(states, found=""):
     return log
 
 
-log = run_linked(["none"] * 24)
-assert [i for i, x in enumerate(e for e in log if e in ("look", "reconnect")) if x == "look"] == [2, 23], "looked for after 3 checks, then after 20 more"
-log = run_linked(["none"] * 3, found="192.0.2.31:5555")
+log = run_linked(["none"] * 140)
+assert [i for i, x in enumerate(e for e in log if e in ("look", "reconnect")) if x == "look"] == [17, 138], "looked for after 18 checks, then after 120 more"
+log = run_linked(["none"] * 18, found="192.0.2.31:5555")
 assert "move 192.0.2.31:5555" not in log and ns["MOVED"] == "192.0.2.31:5555", "found at a new address: offered, never followed by itself"
 assert get("/" + TOKEN + "/link", cookie="dev=" + made[-1])[0] == 200 and "moved" not in ns["json"].loads(F.body), "the plain remote is not told"
 assert get("/" + ADMIN + "/link")[0] == 200 and ns["json"].loads(F.body)["moved"] == "192.0.2.31", "the owner page is told where"
