@@ -694,7 +694,30 @@ assert "app paired" not in panel["live records"] and panel["live records"].count
 assert panel["app pairings by ticket"] == pairings + 1 and panel["last app pairing"].endswith(" " + phone), "the count and the last pairing stay on the panel all the same"
 ns["DEVS"][:] = []
 made = [ns["new_device"]() for _ in range(11)]
-assert len(ns["DEVS"]) == 10 and ns["_h"](made[0]) not in ns["DEVS"] and ns["_h"](made[1]) in ns["DEVS"], "the newest 10 phones are kept, the oldest is forgotten"
+hashes = lambda devs: [d for d, _ in devs]
+assert len(ns["DEVS"]) == 10 and ns["_h"](made[0]) not in hashes(ns["DEVS"]) and ns["_h"](made[1]) in hashes(ns["DEVS"]), "the newest 10 phones are kept, the oldest is forgotten"
+# A pairing ends after 90 days on the server too, not only in the phone's browser: device.txt keeps the time of each one.
+devf, now = os.path.join(tmp, "device.txt"), int(ns["time"].time())
+lines = open(devf).read().split("\n")
+assert len(lines) == 10 and all(re.fullmatch(r"[0-9a-f]{64} \d+", x) and abs(int(x.split()[1]) - now) < 60 for x in lines), "each pairing is kept with the time it was made"
+assert get("/" + TOKEN, cookie="dev=" + made[-2])[0] == 200
+ns["DEVS"][-2] = (ns["DEVS"][-2][0], now - 91 * 86400)
+assert get("/" + TOKEN, cookie="dev=" + made[-2])[0] == 404, "a pairing older than 90 days is refused, whatever the phone still holds"
+ns["FAILS"].clear()
+code, again = get("/" + ADMIN, cookie="dev=" + made[-2])
+assert code == 200 and again and get("/" + TOKEN, cookie="dev=" + again)[0] == 200, "the owner link pairs that phone again, for 90 more days"
+assert ns["_h"](made[-2]) not in hashes(ns["DEVS"]) and len(ns["DEVS"]) == 10, "the ended pairing made room for the new one"
+# A device.txt from before: hashes without a time, and a very old plain cookie. They count from the first start after the
+# update (and are written back with that time), so those phones keep working 90 more days; an ended line is left out.
+old = open(devf).read()
+open(devf, "w").write("%s\nvery-old-plain-cookie\n%s %d\n" % (ns["_h"]("phone-from-before"), ns["_h"]("ended"), now - 91 * 86400))
+nd = {"__name__": "devices_t", "__file__": path}
+exec(compile(open(path, encoding="utf-8").read(), path, "exec"), nd)
+assert hashes(nd["DEVS"]) == [ns["_h"]("phone-from-before"), ns["_h"]("very-old-plain-cookie")] and all(abs(t - now) < 60 for _, t in nd["DEVS"]), \
+    "old lines count from now, a very old plain cookie is hashed, an ended line is left out"
+assert open(devf).read() == "\n".join("%s %d" % d for d in nd["DEVS"]), "and the file is written back with the times"
+assert nd["cookie_ok"]({"Cookie": "dev=phone-from-before"}) and not nd["cookie_ok"]({"Cookie": "dev=ended"}), "a phone paired before the update still gets in"
+open(devf, "w").write(old)
 ns["FAILS"].pop(phone, None), ns["FAILS"].pop(other, None), ns["TICKETS"].clear()
 # The page shows the release it came from (version.txt, written by make_package.py), on both pages; no file, no line.
 assert ns["VERSION"] == "" and "id=ver>" not in ns["page"]("x", True), "a copy without version.txt shows no version"

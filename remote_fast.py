@@ -365,38 +365,55 @@ def _h(value):
 # (256 bits, it carries no data).
 # The server keeps only the SHA-256 hash of each cookie in device.txt (one per line, newest 10), never the cookie.
 # So a leaked TOKEN alone is useless, and a stolen device.txt cannot be turned back into a cookie.
+# Each line also holds the time the phone was paired. A pairing ends after 90 days, the life of its cookie (Max-Age in
+# H.reply): the server refuses an older one itself, so a cookie copied off a phone does not work for ever.
 _devfile = os.path.join(_dir, "device.txt")
-DEVS = [line.strip() for line in open(_devfile)] if os.path.exists(_devfile) else []
-DEVS = [d if len(d) == 64 else _h(d) for d in DEVS if d]  # a very old device.txt held the plain cookie: hash it
+DEV_DAYS = 90
+
+
+def load_devs():
+    """device.txt as (hash, time paired) pairs, ended pairings left out. A line without a time (written before pairings
+    ended) counts from now, so its phone keeps working 90 more days. A very old line held the plain cookie: it is hashed."""
+    now, devs = int(time.time()), []
+    for line in open(_devfile) if os.path.exists(_devfile) else ():
+        parts = line.split()
+        if parts:
+            when = int(parts[1]) if parts[1:] and parts[1].isdigit() else now
+            devs.append((parts[0] if len(parts[0]) == 64 else _h(parts[0]), when))
+    return [d for d in devs if now - d[1] < DEV_DAYS * 86400]
+
+
+DEVS = load_devs()
 
 
 def save_devs():
-    write_private(_devfile, "\n".join(DEVS))
+    write_private(_devfile, "\n".join(f"{d} {t}" for d, t in DEVS))
 
 
-if DEVS:
-    save_devs()  # writes back the hashed form, in case the line above converted an old file
+if os.path.exists(_devfile):
+    save_devs()  # writes back the hashed form and the times, in case load_devs converted an old file or left a line out
 
 
 def new_device():
-    """Pair one more phone. Returns its new cookie; only the hash is kept, with the newest 10."""
-    cookie = secrets.token_urlsafe(32)
-    DEVS.append(_h(cookie))
+    """Pair one more phone. Returns its new cookie; only the hash is kept, with the time, for the newest 10."""
+    cookie, now = secrets.token_urlsafe(32), int(time.time())
+    DEVS[:] = [d for d in DEVS if now - d[1] < DEV_DAYS * 86400]  # ended pairings make room first
+    DEVS.append((_h(cookie), now))
     del DEVS[:-10]  # keep the newest 10 phones
     save_devs()
     return cookie
 
 
 def cookie_ok(headers):
-    """True if the request carries the cookie of a paired phone.
+    """True if the request carries the cookie of a phone paired less than 90 days ago.
     Every stored hash is compared, each in constant time, so the answer time tells an attacker nothing."""
-    ok = False
+    ok, oldest = False, time.time() - DEV_DAYS * 86400
     for part in headers.get("Cookie", "").split(";"):
         part = part.strip()
         if part.startswith("dev="):
             sent = _h(part[4:])
-            for known in DEVS:
-                ok |= hmac.compare_digest(sent, known)
+            for known, when in DEVS:
+                ok |= hmac.compare_digest(sent, known) and when > oldest
     return ok
 
 

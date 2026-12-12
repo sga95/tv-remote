@@ -625,7 +625,15 @@ What differs from Windows:
 
 <br>
 
-Delete `device.txt` and restart. Open the owner URL on the devices you want to keep; on a phone that uses the app, then tap **Open in the app** on that page.
+A device you still have in your hands: delete `device.txt` and restart. Every device is unpaired; open the owner URL on the devices you want to keep; on a phone that uses the app, then tap **Open in the app** on that page.
+
+A **lost or stolen** device: that is not enough. The two secrets do not change, and the device may still hold the owner link (a bookmark, the browser history), which pairs it again at once. Change the secrets too:
+
+1. Stop the remote, delete `device.txt`, `admin.txt` and `token.txt`, and start it again. At start it makes two new secrets (random letters; to get words instead, run `python setup.py` before the start: it creates only the files that are missing) and prints the two new links. Every old link, bookmark and pairing stops working, on every device.
+2. Pair each device you keep again: `python setup.py --pair` and its QR code, or the new owner link (`https://<computer address>:8765/<what the new admin.txt holds>`) typed on the device. Bookmark the new page in place of the old one. On a phone that uses the app, then tap **Open in the app** on the owner page: the link gives the app the new plain secret.
+3. On a Raspberry Pi with diskless Alpine, run `lbu commit -d` once the remote has started, or the old secrets and pairings come back at the next reboot.
+
+A pairing also ends by itself 90 days after it was made: the server refuses it then, not only the phone's browser. Open the owner link on that device again to pair it for 90 more days.
 
 </details>
 
@@ -771,7 +779,7 @@ flowchart TD
 - **Closed by default.** It needs `tv.txt`, a certificate and a paired device before the plain URL answers. Without a certificate it refuses to start and never falls back to plain HTTP (TLS 1.2 minimum).
 - **Home network only.** Binds to the laptop LAN address only, serves private-range clients only.
 - **Two secrets** in the URL path, compared in constant time. Five wrong secrets in a row, each within five minutes of the one before, lock that client address for five minutes; a wrong secret older than five minutes is forgotten, so an occasional slip never adds up to a lockout. Wrong secrets sent at the same moment all count. A locked address is refused whatever it sends, the owner secret, the QR code and the app ticket included; only the owner secret from a phone already paired still gets through, so the owner is never locked out at home. The pairing ticket of the app link is not a third secret: it pairs one app once and gives access to nothing by itself. Nor is the QR code of `setup.py --pair`: a one-time code (only its SHA-256 is kept, in `pair.txt`) that opens the owner page once, within 10 minutes, from any home-network address.
-- **Pairing.** The owner URL (typed, or opened by the QR code), or a one-time ticket from the owner page for the app, gives the device a random 256-bit cookie (`Secure`, `HttpOnly`, `SameSite=Strict`, 90 days). The server stores only its SHA-256 hash (newest ten devices) and compares in constant time. Encrypting the cookie would add nothing: it is opaque random data and already encrypted by TLS.
+- **Pairing.** The owner URL (typed, or opened by the QR code), or a one-time ticket from the owner page for the app, gives the device a random 256-bit cookie (`Secure`, `HttpOnly`, `SameSite=Strict`, 90 days). The server stores only its SHA-256 hash (newest ten devices) with the time of the pairing, compares in constant time, and refuses a pairing older than 90 days itself, so a copied cookie does not work for ever. A lost device: change the secrets too (see "Unpair a device"). Encrypting the cookie would add nothing: it is opaque random data and already encrypted by TLS.
 - **Fixed commands.** Commands to the TV come only from fixed tables (keys, apps, sound presets, 1 to 5 volume steps, blocks of 5 arrow presses, 1 to 40 erases for the keyboard, the four privacy switches, revoke all, the Cast, ad, unused services, key expiry and Bluetooth switches, optimize, clean restart). User input is only a lookup key, never part of a command. The one exception is the keyboard's text: it must match `[A-Za-z0-9 ]`, 1 to 40 characters, as a whole, so nothing the TV's shell would read as an instruction (quotes, `;`, `$`, `&`, `|`, newlines) can get in, and it is never recorded. POST only; no CSRF risk because the secret is in the URL and not in a cookie.
 - **Strict response headers** (no-store, CSP with `default-src 'none'`, nosniff, no referrer, no framing, no camera/microphone/location). Requests and secrets are never logged. Nothing is recorded about what is watched.
 - **Traffic watch.** Every 15 seconds the server checks its own and adb's connections. Anything to the internet or to a host other than the TV is recorded and turns the panel to ALERT. Inbound from non-LAN addresses is recorded too. Limits: Windows only (it reads `tasklist` and `netstat`), TCP only, sampled every 15 seconds, so a very short connection can be missed. On other systems the panel says "not available on this system" and does not start the watch.
@@ -823,6 +831,7 @@ Every promise above, and the check behind it (`python test_remote_fast.py`). "No
 | `install.cmd` installs three fixed programs with winget, downloads nothing of its own, needs no administrator, runs only `setup.py --install` and `--pair`, registers one task at this user's sign-in | checks on the file's text; `setup.py --install` runs the six steps without the question about the way and without starting the remote | the file is checked; **not yet run on a real Windows computer** |
 | Pairing cookie: only its hash is stored, a forged cookie is refused | stored-hash and forged-cookie checks | tested |
 | Cookie is `Secure`, `HttpOnly`, `SameSite=Strict`, 90 days | cookie flags check | tested |
+| The server refuses a pairing older than 90 days; a `device.txt` line from an older version counts from the first start after the update | pairing-time, ended-pairing, pairing-again and old-file checks | tested |
 | The remote offers only what the TV reports (installed apps, sound settings, Android level); an unreadable answer hides nothing | recorded answers of two TVs and an unreadable one | tested |
 | It works on TVs of other makers | none (one TV available; other makers are covered by recorded answers only) | not tested |
 | Commands only from fixed tables, volume steps and privacy switches included | allowlist, `snd/Evil`, volume step and privacy switch checks | tested |
@@ -925,7 +934,7 @@ Files that exist only on your computer, next to the script:
 | `cert.pem`, `key.pem` | TLS certificate and key. Required: no certificate, no start. |
 | `token.txt` | Secret for the plain remote URL. `setup.py` writes five random words; if the server has to create it itself (no setup) it uses a random URL-safe string instead. |
 | `admin.txt` | Second secret for the owner URL, same rule as `token.txt`. |
-| `device.txt` | SHA-256 hashes of paired cookies, one per line. Created on pairing. |
+| `device.txt` | SHA-256 hashes of paired cookies, one per line, each with the time it was paired (a line without a time, written by an older version, gets the time of the first start after the update). A pairing older than 90 days is refused and left out. Created on pairing. |
 | `tv_id.txt` | Only when the setup remembered the TV: the SHA-256 of the TV's Google Cast identity, used to find the TV again after its address changed. |
 | `pair.txt` | Only while a QR code is waiting: the SHA-256 of its one-time code and the time it ends. Written by `python setup.py --pair`, readable by your user only, emptied by the remote when the code is used, or at the first try after it expired (an expired code opens nothing). |
 | `trusted.txt` | Only after you trusted an app on the owner page: the package names, one per line, at most 100. |
