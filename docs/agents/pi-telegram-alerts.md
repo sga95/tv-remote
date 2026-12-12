@@ -1,14 +1,16 @@
 # Raspberry Pi: Telegram alerts
 
-Optional. The Pi sends you a Telegram message when the remote stops answering, when the Pi loses the network, when its address no longer matches the certificate (the phone cannot connect), when it comes back, and when the Pi has just started (a restart you did not ask for usually means a power cut). You can also write commands to the bot and get an answer within seconds: `/status` (the remote), `/pi` (temperature, CPU, memory, disk, power, fan, Wi-Fi), `/update remote`, `/update bot` or `/update all` (the remote to the latest release, these commands and alerts, or both, from GitHub), `/reboot` and `/shutdown` (clean, with a confirmation code). All messages are in English. It also forwards the remote's own security records (wrong secrets and lockouts, a phone or app paired, an outbound connection, a setting the TV changed by itself) within two minutes; this needs a remote newer than 2.1.2, which writes them to `alerts.txt` (when and what, never who). Once a day (09:07) it reminds you before the iPhone app (free Apple ID, 7 days) or the remote's certificate expires, and tells you about a new release of the remote or of Free My TV. Read the prompt and the rules in [README.md](README.md) first; the output lines are the same as in [All in one](pi-all-in-one.md) (`OK`, `CHANGED`, `PROBLEM`, `STOP`, `RESULT`).
+Optional. The Pi sends you a Telegram message when the remote stops answering, when the Pi loses the network, when its address no longer matches the certificate (the phone cannot connect), when it comes back, and when the Pi has just started (a restart you did not ask for usually means a power cut). You can also write commands to the bot and get an answer within seconds: `/status` (the remote), `/pi` (temperature, CPU, memory, disk, power, fan, Wi-Fi), `/update remote`, `/update bot` or `/update all` (the remote to the latest release, these commands and alerts, or both, from GitHub, after it shows you the release and the SHA-256 of what would run and you confirm with a code), `/reboot` and `/shutdown` (clean, with a confirmation code). All messages are in English. It also forwards the remote's own security records (wrong secrets and lockouts, a phone or app paired, an outbound connection, a setting the TV changed by itself) within two minutes; this needs a remote newer than 2.1.2, which writes them to `alerts.txt` (when and what, never who). Once a day (09:07) it reminds you before the iPhone app (free Apple ID, 7 days) or the remote's certificate expires, and tells you about a new release of the remote or of Free My TV. Read the prompt and the rules in [README.md](README.md) first; the output lines are the same as in [All in one](pi-all-in-one.md) (`OK`, `CHANGED`, `PROBLEM`, `STOP`, `RESULT`).
 
 What you need: a Telegram bot made with @BotFather (its token) and your chat id (write to the bot once, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and read `"chat":{"id":...}`).
 
 What it does not do: it never restarts the remote by itself (the service's `supervise-daemon` already does; only `/update remote`, when it installs a new release, and `/reboot` and `/shutdown`, confirmed with a code, with the whole Pi, stop it), never reads or sends a secret or a page link, never touches the firewall or the network settings. It reads `cert.pem` (the public certificate, for its address and end date), `version.txt`, and the TV address in `tv.txt` only to ping the TV and, for `/update remote`, to hand it to Block 1 on the Pi. It reads `version.txt` and `tv.txt` as the remote's user, first line only, so a link in that folder to a file only root may read shows nothing. The only data it sends to Telegram: the Pi's host name, yes/no for each check, the version, dates, uptime, temperature, CPU, memory, disk, power, fan and Wi-Fi figures, and the `CHANGED`, `PROBLEM` and `STOP` lines of an update, with any address and the remote's user name replaced. No address leaves the Pi.
 
-Commands: the Pi asks Telegram for new messages (long polling, outbound only); nothing reaches the Pi from outside and no port is opened. Messages from any chat other than `TELEGRAM_CHAT_ID`, or written there by anyone but that same account (your private chat with the bot: in a group, only you), are ignored without an answer, and so are messages older than 5 minutes. The bot's token goes to `curl` on its input, never on its command line, so other users on the Pi cannot read it in the process list. A service (`/etc/init.d/tv-bot`, `tv-bot --forever` under `supervise-daemon`) keeps asking, so a reply comes in a few seconds; cron runs `tv-bot` every minute as a fallback, and it exits at once while the service runs. The commands are `/status`, `/pi`, `/iphone`, `/update`, `/reboot`, `/shutdown` and `/help`. These change something: `/iphone` (or `/iphone dd/mm`) records the day you imported the iPhone app, in `/etc/tv-alerts/iphone`; `/update bot` downloads this page as it is in the latest release (its tag on GitHub, never the `main` branch, where changes wait until they are released) and runs Step 2 again, `/update remote` downloads [All in one](pi-all-in-one.md) from the same release and runs its Block 1 with the user and the TV address of the installed service (Block 1 downloads the latest release and checks its SHA-256, as by hand), and `/update all` does both, the remote first; `/update` alone lists the three. A page that does not download whole (its script must end with its closing line) runs nothing. As by hand, only what is published there runs, and Block 1 and Step 2 end with `lbu commit -d`. Block 1 needs the TV: `/update remote` first asks it, and if it does not answer it changes nothing and says so; `/reboot` and `/shutdown` answer with a 4-digit code and act only when you send the same command with that code within 2 minutes (`poweroff` and `reboot`: OpenRC stops the remote cleanly first). Before acting they tell Telegram the message was read, so a restart never reads it again, and they warn you when `lbu status` lists unsaved changes. State under `/etc/tv-alerts` is saved with `lbu commit -d` only when it is the only unsaved change on the Pi, so a change of yours is never committed by surprise. Release checks ask the public GitHub API, without a token.
+Commands: the Pi asks Telegram for new messages (long polling, outbound only); nothing reaches the Pi from outside and no port is opened. Messages from any chat other than `TELEGRAM_CHAT_ID`, or written there by anyone but that same account (your private chat with the bot: in a group, only you), are ignored without an answer, and so are messages older than 5 minutes. The bot's token goes to `curl` on its input, never on its command line, so other users on the Pi cannot read it in the process list. A service (`/etc/init.d/tv-bot`, `tv-bot --forever` under `supervise-daemon`) keeps asking, so a reply comes in a few seconds; cron runs `tv-bot` every minute as a fallback, and it exits at once while the service runs. The commands are `/status`, `/pi`, `/iphone`, `/update`, `/reboot`, `/shutdown` and `/help`. These change something: `/iphone` (or `/iphone dd/mm`) records the day you imported the iPhone app, in `/etc/tv-alerts/iphone`; `/update bot` downloads this page as it is in the latest release (its tag on GitHub, never the `main` branch, where changes wait until they are released) and runs Step 2 again, `/update remote` downloads [All in one](pi-all-in-one.md) from the same release and runs its Block 1 with the user and the TV address of the installed service (Block 1 downloads the latest release and checks its SHA-256, as by hand), and `/update all` does both, the remote first; `/update` alone lists the three. Each runs in two steps, like `/reboot`: the bot first downloads the page (or both pages) into a folder only root can read (`/run/tv-update.d`) and answers with the release's tag, the first 12 characters of each page's SHA-256, the version installed now and a 4-digit code; only the same command with that code within 2 minutes (`/update remote 4821`) runs them, the very bytes it hashed, checked again, with no second download (for the remote, the latest release must also still be that tag, since Block 1 downloads its zip by itself). Any other message, or the code after 2 minutes, runs nothing (the same command without the right code asks again, with a new code). A latest release older than the remote's `version.txt` is refused before anything is downloaded ("Update refused: the latest release v3.0.0 is older than the installed v3.0.1"), for the bot as well; the same version again is allowed, as a repair. A page that does not download whole (its script must end with its closing line) runs nothing. As by hand, only what is published there runs, and Block 1 and Step 2 end with `lbu commit -d`. Block 1 needs the TV: `/update remote` first asks it, and if it does not answer it changes nothing and says so; `/reboot` and `/shutdown` answer with a 4-digit code and act only when you send the same command with that code within 2 minutes (`poweroff` and `reboot`: OpenRC stops the remote cleanly first). Before acting they tell Telegram the message was read, so a restart never reads it again, and they warn you when `lbu status` lists unsaved changes. State under `/etc/tv-alerts` is saved with `lbu commit -d` only when it is the only unsaved change on the Pi, so a change of yours is never committed by surprise. Release checks ask the public GitHub API, without a token.
 
 Limit: the Pi watches itself. If it is switched off or frozen it cannot write; you learn it from the "Pi restarted" message when it comes back. Noticing a dead Pi from outside needs a heartbeat service on the internet, which this setup does not use.
+
+Trust, for `/update`: what runs as root comes from GitHub over HTTPS, and nothing else vouches for it. The pages are trusted because GitHub's TLS says they come from this repository and because a release was published; whoever can publish a release here, or get around GitHub's TLS, decides what the Pi runs. Nothing is signed yet: signing the releases, and checking the signature on the Pi, is a future step. What the two checks add: the confirmation shows you the tag and the start of each page's SHA-256 before anything runs, so a release you did not expect runs nothing, and you can compare the numbers with the release on another computer (`curl -fsSL https://raw.githubusercontent.com/sga95/tv-remote/<tag>/docs/agents/pi-all-in-one.md | sha256sum`); the downgrade check stops an older release, for example one marked as the latest again, from putting back a version with known flaws. Neither stops a harmful release that is newer than yours: only a signature would.
 
 ## Step 1. HUMAN: save the token and chat id on the Pi
 
@@ -26,7 +28,7 @@ Expect: `-rw-------    1 root     root` in front of `/etc/telegram-notify.env`. 
 
 Runs as root. Idempotent: a second run must end with `RESULT: OK, 0 change(s), 0 problem(s)`.
 
-Bot installed from an older version of this page (before 3.0.0): it reads the pages from `main` and does not find this block any more, so `/update bot` and `/update remote` answer "update failed" and change nothing. Run this block once by hand; from then on `/update` reads the latest release.
+Bot installed from an older version of this page (before 3.0.0): it reads the pages from `main` and does not find this block any more, so `/update bot` and `/update remote` answer "update failed" and change nothing. Run this block once by hand; from then on `/update` reads the latest release. A bot installed by 3.0.0 asks for no code: send it `/update bot` once (it runs at once, as it always did) to get the two steps and the downgrade check described above.
 
 ```sh
 F=$(mktemp) && cat > "$F" <<'TV_ALERTS'
@@ -218,8 +220,8 @@ while :; do
   R=$(tg "getUpdates?offset=$OFF&timeout=$WAIT&allowed_updates=%5B%22message%22%5D" -m $((WAIT + 10)) 2>/dev/null 9>&-) || { sleep 5; continue; }
   case "$R" in *'"ok":true'*) ;; *) sleep 10; continue ;; esac   # wrong token or another poller: no fast loop
   NOW=$(date +%s)
-  echo "$R" | jq -r --arg c "$TELEGRAM_CHAT_ID" '.result[]? | [.update_id, (((.message.chat.id // 0 | tostring) == $c) and ((.message.from.id // 0 | tostring) == $c)), (.message.date // 0), ((.message.text // "") | split(" ")[0] | split("@")[0] | ascii_downcase), ((.message.text // "") | split(" ")[1] // "")] | @tsv' |
-  while IFS="$(printf '\t')" read -r id mine when cmd arg; do
+  echo "$R" | jq -r --arg c "$TELEGRAM_CHAT_ID" '.result[]? | [.update_id, (((.message.chat.id // 0 | tostring) == $c) and ((.message.from.id // 0 | tostring) == $c)), (.message.date // 0), ((.message.text // "") | split(" ")[0] | split("@")[0] | ascii_downcase), ((.message.text // "") | split(" ")[1] // ""), ((.message.text // "") | split(" ")[2] // "")] | @tsv' |
+  while IFS="$(printf '\t')" read -r id mine when cmd arg arg2; do
     echo $((id + 1)) > "$W/offset"
     [ "$mine" = true ] || continue                # someone else: ignored, no answer
     [ $((NOW - when)) -lt 300 ] || continue       # older than 5 minutes (Pi was off): ignored
@@ -234,17 +236,24 @@ while :; do
           bot) WH="these commands and the alerts (Step 2)" ;;
           all) WH="the remote, then these commands and the alerts" ;;
         esac
-        if [ -n "$WH" ]; then tv-notify info "Updating $a" "From GitHub: $WH. The result follows shortly."
-          setsid tv-update "$a" </dev/null >/dev/null 2>&1 9>&- &
-        else tv-notify info "Update what?" "/update remote  the TV remote, to the latest release (the TV must be on)
+        # Two steps, as /reboot: tv-update first answers with the release, the SHA-256 of each page and a code; only the
+        # same command with that code, within 2 minutes, runs the pages it downloaded then.
+        if [ -z "$WH" ]; then tv-notify info "Update what?" "/update remote  the TV remote, to the latest release (the TV must be on)
 /update bot  these commands and the alerts
-/update all  both, the remote first"; fi ;;
+/update all  both, the remote first
+Each answers with the release and a code: send it back within 2 minutes to install."
+        elif [ -n "$arg2" ] && [ -s "$CF" ] && read -r c code t < "$CF" && [ "$c" = "/update-$a" ] && [ "$code" = "$arg2" ] && [ $(( $(date +%s) - ${t:-0} )) -lt 120 ]; then
+          rm -f "$CF"; tv-notify info "Updating $a" "Confirmed: $WH. The result follows shortly."
+          setsid tv-update run "$a" </dev/null >/dev/null 2>&1 9>&- &
+        else tv-notify info "Checking the update" "From GitHub: $WH. The release, the SHA-256 of what would run and a code to confirm follow shortly."
+          setsid tv-update prepare "$a" </dev/null >/dev/null 2>&1 9>&- &
+        fi ;;
       /shutdown) power /shutdown "$arg" "$id" ;;
       /reboot) power /reboot "$arg" "$id" ;;
       /start|/help) tv-notify info "Commands" "/status  the remote and the Pi
 /pi  Pi health: temperature, CPU, memory, disk, power
 /iphone  iPhone app imported today (or /iphone dd/mm): reminder before the 7 days end
-/update remote, bot or all  the remote, these commands, or both, from GitHub
+/update remote, bot or all  the remote, these commands, or both, from GitHub (asks for a code)
 /shutdown  shut the Pi down cleanly (asks for a code)
 /reboot  restart the Pi (asks for a code)" ;;
       *) tv-notify info "Unknown command" "Send /status, /pi or /help" ;;
@@ -313,30 +322,84 @@ SH
 
 put /usr/local/bin/tv-update <<'SH'
 #!/bin/sh
-# tv-update <remote|bot|all> : brings up to date, as published in the latest release on GitHub (the pages at
-# its tag, never main), the remote (Block 1 of pi-all-in-one: the latest release, its SHA-256 checked) and/or
-# these commands and alerts (Step 2 of this page), and sends one card per part. Started by /update, detached
-# from the bot (an install may restart a service). Addresses and the remote's user name in what it sends are
-# replaced: no address leaves the Pi.
+# tv-update <prepare|run> <remote|bot|all> : brings up to date, as published in the latest release on GitHub (the
+# pages at its tag, never main), the remote (Block 1 of pi-all-in-one: the latest release, its SHA-256 checked) and/or
+# these commands and alerts (Step 2 of this page). Started by /update, detached from the bot (an install may restart
+# a service), in two steps. prepare: refuses a release older than the installed remote, downloads the pages to a
+# folder only root can read, and sends the tag, the start of each page's SHA-256 and a code. run: started by the bot
+# once the owner sent that code back within 2 minutes; runs those same bytes (no second download), one card per part.
+# Addresses and the remote's user name in what it sends are replaced: no address leaves the Pi.
 PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin; export PATH
 umask 077   # its logs and downloads: root only
 exec 8>/run/tv-update.lock; flock -n 8 || { tv-notify info "Update already running" "The result follows when it ends."; exit 0; }
 TU=$(sed -n 's/^command_user="\([^:"]*\).*$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
 TD=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
 uline() { [ -n "$TU" ] && su -s /bin/sh "$TU" -c "head -n 1 '$1'" 2>/dev/null 8>&- </dev/null | cut -c1-64; }   # as the remote's user, first line
-TAG=$(curl -fsS -m 30 https://api.github.com/repos/sga95/tv-remote/releases/latest 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null)
-echo "$TAG" | grep -Eqx 'v[0-9][0-9.]*' || TAG=""
+PD=/run/tv-update.d   # the pages waiting for the owner's code: under /run, which only root may write; root only
 # The user name as a whole word (twice: "u:u" has two that share the ":").
 W="(^|[^A-Za-z0-9_.-])$TU([^A-Za-z0-9_.-]|\$)"
 mask() { sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<address>/g' | if [ -n "$TU" ]; then sed -E "s#$W#\1<user>\2#g; s#$W#\1<user>\2#g"; else cat; fi; }
-run() { # $1 = name on the card, $2 = page, $3 = the line that ends its script, then the script's arguments: download, run, one card.
-  WHAT=$1; PAGE=$2; E=$3; LOG=/run/tv-update-$(echo "$E" | tr 'A-Z_' 'a-z-').log; shift 3
-  PG=$(mktemp) && F=$(mktemp) || { tv-notify warn "$WHAT: update failed" "No temporary file (mktemp). Nothing changed."; return; }
-  # The script runs only if the page came whole: curl succeeded and the script reached its closing line.
-  if [ -n "$TAG" ] && curl -fsS -m 30 -o "$PG" "https://raw.githubusercontent.com/sga95/tv-remote/$TAG/docs/agents/$PAGE" 2>/dev/null \
-    && awk -v e="$E" -v q="'" '!f && index($0, "<<" q e q) {f=1; next} f && $0 == e {d=1; exit} f; END {exit !d}' "$PG" > "$F" \
-    && [ -s "$F" ] && sh -n "$F"; then
-    rm -f "$LOG"; sh "$F" "$@" > "$LOG" 2>&1 8>&- </dev/null
+older() { # true if version $1 is older than $2: number by number (v3.0.9 < v3.0.10 < v3.1), a missing number counts 0,
+  # and a pre-release comes before its release (3.1.0-beta < 3.1.0-beta.2 < 3.1.0). In awk: busybox has no sort -V.
+  awk -v a="${1#v}" -v b="${2#v}" 'BEGIN {
+    i = index(a, "-"); pa = i ? substr(a, i + 1) : ""; if (i) a = substr(a, 1, i - 1)
+    i = index(b, "-"); pb = i ? substr(b, i + 1) : ""; if (i) b = substr(b, 1, i - 1)
+    n = split(a, x, "."); m = split(b, y, "."); if (m > n) n = m
+    for (i = 1; i <= n; i++) if (x[i] + 0 != y[i] + 0) exit (x[i] + 0 < y[i] + 0) ? 0 : 1
+    if (pa == pb || pa == "") exit 1
+    if (pb == "") exit 0
+    n = split(pa, p, "."); m = split(pb, q, ".")
+    for (i = 1; i <= n && i <= m; i++) if (p[i] != q[i]) {
+      if (p[i] ~ /^[0-9]+$/ && q[i] ~ /^[0-9]+$/) exit (p[i] + 0 < q[i] + 0) ? 0 : 1
+      exit (p[i] < q[i]) ? 0 : 1
+    }
+    exit (n < m) ? 0 : 1
+  }'
+}
+name() { [ "$1" = remote ] && echo Remote || echo Bot; }   # $1 = remote or bot: its name on the cards,
+page() { [ "$1" = remote ] && echo pi-all-in-one.md || echo pi-telegram-alerts.md; }   # its page,
+ends() { [ "$1" = remote ] && echo TV_INSTALL || echo TV_ALERTS; }   # the line that ends its script.
+script() { # $1 = remote or bot: the script of its downloaded page, to $PD/$1.sh. Only a page that came whole has
+  # one: its script reached its closing line, and the shell reads it without error.
+  awk -v e="$(ends "$1")" -v q="'" '!f && index($0, "<<" q e q) {f=1; next} f && $0 == e {d=1; exit} f; END {exit !d}' "$PD/$1.md" > "$PD/$1.sh" \
+    && [ -s "$PD/$1.sh" ] && sh -n "$PD/$1.sh"
+}
+latest() { # the tag of the latest release, or nothing
+  T=$(curl -fsS -m 30 https://api.github.com/repos/sga95/tv-remote/releases/latest 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null)
+  echo "$T" | grep -Eqx 'v[0-9][0-9.]*' && echo "$T"
+}
+prepare() { # $1 = remote, bot or all: download, show, ask for the code. Runs nothing.
+  TAG=$(latest)
+  V=$(uline "$TD/version.txt" | tr -cd '0-9A-Za-z.+-')
+  # Never back: a latest release older than the remote installed here (taken back on GitHub, or an answer that is not
+  # GitHub's) runs nothing, the bot part included. The same version again is allowed: that is a repair.
+  if [ -n "$TAG" ] && [ -n "$V" ] && older "$TAG" "$V"; then
+    tv-notify warn "Update refused" "The latest release $TAG is older than the installed v${V#v}: nothing runs, nothing changed. Look at the releases on GitHub before you try again."; return
+  fi
+  rm -f "$PD"/*; mkdir -p "$PD"
+  case "$1" in all) PARTS="remote bot" ;; *) PARTS=$1 ;; esac
+  L=""
+  for p in $PARTS; do
+    if [ -n "$TAG" ] && curl -fsS -m 30 -o "$PD/$p.md" "https://raw.githubusercontent.com/sga95/tv-remote/$TAG/docs/agents/$(page "$p")" 2>/dev/null && script "$p"; then
+      sha256sum "$PD/$p.md" | cut -d' ' -f1 > "$PD/$p.sum"
+      L="$L$(page "$p")  SHA-256 $(cut -c1-12 "$PD/$p.sum")
+"
+    else
+      rm -f "$PD"/*
+      tv-notify warn "$(name "$p"): update failed" "Could not download $(page "$p") of the latest release (${TAG:-no release found}) from GitHub whole (network or GitHub down). Nothing changed."; return
+    fi
+  done
+  n=$(od -An -N2 -tu2 /dev/urandom 2>/dev/null | tr -dc 0-9); code=$(( ${n:-$$} % 9000 + 1000 ))
+  echo "$1 $TAG $(date +%s)" > "$PD/what"
+  echo "/update-$1 $code $(date +%s)" > /run/tv-bot-confirm   # tv-bot checks it, as for /reboot
+  tv-notify info "Update $1 to $TAG?" "${L}Installed now: ${V:-unknown}.
+Send /update $1 $code within 2 minutes to run exactly these pages. Otherwise nothing happens."
+}
+run() { # $1 = remote or bot, then the script's arguments: the page prepare downloaded, its SHA-256 checked again, run, one card.
+  P=$1; shift; WHAT=$(name "$P"); E=$(ends "$P"); LOG=/run/tv-update-$(echo "$E" | tr 'A-Z_' 'a-z-').log
+  # The bytes whose SHA-256 the owner saw, and no others: nothing is downloaded between the code and the run.
+  if [ -s "$PD/$P.sum" ] && [ "$(sha256sum "$PD/$P.md" 2>/dev/null | cut -d' ' -f1)" = "$(cat "$PD/$P.sum")" ] && script "$P"; then
+    rm -f "$LOG"; sh "$PD/$P.sh" "$@" > "$LOG" 2>&1 8>&- </dev/null
     RES=$(grep '^RESULT' "$LOG" | tail -n 1)
     DET=$(grep -E '^  (CHANGED|PROBLEM|STOP) ' "$LOG" | sed 's/^  *//; s/   */ /' | head -n 15)
     case "$RES" in "RESULT: OK, 0 change"*) LV=ok; TI="$WHAT: already up to date" ;; "RESULT: OK"*) LV=ok; TI="$WHAT: updated" ;;
@@ -347,9 +410,8 @@ run() { # $1 = name on the card, $2 = page, $3 = the line that ends its script, 
 }${RES:-No RESULT line: see $LOG on the Pi}${VER:+
 $VER}" | mask)"
   else
-    tv-notify warn "$WHAT: update failed" "Could not download $PAGE of the latest release (${TAG:-no release found}) from GitHub whole (network or GitHub down). Nothing changed."
+    tv-notify warn "$WHAT: update failed" "$(page "$P") of $TAG is missing or changed since it was downloaded. Nothing changed. Send /update again."
   fi
-  rm -f "$PG" "$F"
 }
 remote() {
   TVP=$(uline "$TD/tv.txt" | tr -cd '0-9.:'); TV=${TVP%:*}
@@ -361,13 +423,26 @@ remote() {
   if [ "$ST" != device ]; then
     tv-notify warn "Remote: not updated" "$(printf '%s' "The TV does not answer (${ST:-no answer}). Turn it on; if it asks \"Allow debugging?\", tick Always allow and choose OK. Then send /update remote again. Nothing changed." | mask)"; return
   fi
+  # Block 1 downloads the latest release by itself: it must still be the one the owner confirmed.
+  NEW=$(latest)
+  if [ "$NEW" != "$TAG" ]; then
+    tv-notify warn "Remote: not updated" "The latest release is now ${NEW:-unknown (GitHub not reached)}, not the $TAG you confirmed. Nothing changed. Send /update remote again."; return
+  fi
   V0=$(uline "$TD/version.txt" | tr -cd '0-9A-Za-z.+-')
-  run "Remote" pi-all-in-one.md TV_INSTALL "$TU" "$TV"
+  run remote "$TU" "$TV"
 }
-case "${1:-}" in
-  remote) remote ;;
-  bot) run "Bot" pi-telegram-alerts.md TV_ALERTS ;;
-  all) remote; run "Bot" pi-telegram-alerts.md TV_ALERTS ;;
+case "${1:-} ${2:-}" in
+  "prepare remote"|"prepare bot"|"prepare all") prepare "$2" ;;
+  "run remote"|"run bot"|"run all")
+    # Only what prepare left for this part, within the 2 minutes of its code (the bot checked the code itself).
+    PW=""; [ -s "$PD/what" ] && read -r PW TAG PT < "$PD/what"
+    if [ "$PW" = "$2" ] && [ $(( $(date +%s) - ${PT:-0} )) -lt 150 ]; then
+      rm -f "$PD/what"   # one run per code
+      case "$2" in remote) remote ;; bot) run bot ;; all) remote; run bot ;; esac
+    else
+      tv-notify warn "Update: nothing to run" "No pages wait for this code (too late, or another /update came after it). Nothing changed. Send /update $2 again."
+    fi
+    rm -f "$PD"/* ;;
   *) tv-notify info "Update what?" "/update remote, /update bot or /update all" ;;
 esac
 SH
@@ -464,7 +539,7 @@ else ln -s /run/tv-remote/alerts.txt "$TD/alerts.txt" && chown -h "$TU:$TU" "$TD
 [ -d /etc/tv-alerts ] && ok "/etc/tv-alerts exists" || { mkdir -p /etc/tv-alerts; changed "/etc/tv-alerts created (reminder and release state)"; }
 . "$ENV"
 tg() { TGM=$1; shift; printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$TELEGRAM_BOT_TOKEN" "$TGM" | curl -sS -m 15 -K - "$@"; }   # token never on a command line
-MENU='{"commands":[{"command":"status","description":"The remote and the Pi"},{"command":"pi","description":"Pi health: temperature, CPU, memory, disk"},{"command":"iphone","description":"iPhone app imported today (or /iphone dd/mm)"},{"command":"update","description":"remote, bot or all: update from GitHub"},{"command":"reboot","description":"Restart the Pi (asks for a code)"},{"command":"shutdown","description":"Shut the Pi down (asks for a code)"},{"command":"help","description":"Commands"}]}'
+MENU='{"commands":[{"command":"status","description":"The remote and the Pi"},{"command":"pi","description":"Pi health: temperature, CPU, memory, disk"},{"command":"iphone","description":"iPhone app imported today (or /iphone dd/mm)"},{"command":"update","description":"remote, bot or all: update from GitHub (asks for a code)"},{"command":"reboot","description":"Restart the Pi (asks for a code)"},{"command":"shutdown","description":"Shut the Pi down (asks for a code)"},{"command":"help","description":"Commands"}]}'
 if [ "$(tg getMyCommands 2>/dev/null | jq -c '[.result[]?|.command,.description]' 2>/dev/null)" = "$(echo "$MENU" | jq -c '[.commands[]|.command,.description]')" ]; then ok "bot menu up to date"
 elif tg setMyCommands -H 'Content-Type: application/json' -d "$MENU" 2>/dev/null | grep -q '"ok":true'; then changed "bot menu set: /status, /pi, /iphone, /update, /reboot, /shutdown, /help"
 else problem "could not set the bot menu (Telegram not reached?): run this block again later"; fi
@@ -533,6 +608,8 @@ pi5 · 10 Dec, 01:40
 Thresholds: CPU 70 °C hot, 80 °C the Pi slows down; CPU use 90%; free memory under 10%; a disk 90% full; under-voltage or slow-down now or since boot (from `vcgencmd get_throttled` or the firmware's `get_throttled` file); Wi-Fi under -70 dBm. Any of these turns the card to a warning.
 
 `/reboot`: the bot answers "Reboot the Pi? Send /reboot 4821 within 2 minutes"; send exactly that, and the Pi restarts ("Pi restarted" comes back in 1-2 minutes). `/shutdown` works the same way; switch the Pi on again at its power.
+
+`/update remote` (with the TV on): the bot answers "Update remote to v3.0.1?" with `pi-all-in-one.md  SHA-256 ` and its first 12 characters, the version installed now and "Send /update remote 4821 within 2 minutes"; send exactly that, and "Remote: updated" follows with the `CHANGED` lines and the versions. `/update bot` and `/update all` work the same way.
 
 After you import the iPhone app with iloader, write `/iphone` (or `/iphone 07/12` for an earlier day): the bot answers with the day it expires and reminds you two days before.
 
