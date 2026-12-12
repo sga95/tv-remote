@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Why Bluetooth came back is now written down.** On 2026-12-12, in the morning after the update to 3.0.1, the remote found the TV's Bluetooth on again and set it off, as kept choices should, but could not say why. When it finds Bluetooth on again it now first asks the TV, read-only, the reason it last started (`sys.boot.reason`) and the newest line of its Bluetooth enable log (which app turned the radio on and the reason it gave, in the Android 10 to 14 and the Android 15 wording), and adds them to the owner panel, the alert and `tv-changes.log`, for example "Bluetooth was on again (TV start reason: reboot,ota; turned on by: android, system boot)". The filter runs on the TV, so the radio's address and name, which the same log prints, never leave it; only letters, digits and a few signs of the answer are kept. If the TV does not answer within 12 seconds the line is written as before. Checks: the line written after a TV restart, the filter in the question, the Android 15 wording, an older line with no reason, an empty answer, an answer with shell characters.
+
 ## 3.0.1 (2026-12-12)
 A second security pass after 3.0.0: the Raspberry Pi updates only after you send back a code and never goes back to an older release, a pairing ends on the server after 90 days, a web page the phone visits can no longer lock it out, and new secrets have nine words.
 What changes for you: on the Pi, send `/update bot` once (it runs at once), then `/update remote` and send back the code it gives. Phones paired before keep working for 90 more days. `setup.py --pair` now also prints the certificate's fingerprint; for the longer secrets, see "Unpair a device" in the README.
