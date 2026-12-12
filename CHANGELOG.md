@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **New: What's playing?** A Song panel in the settings asks the TV, read-only, what its apps say they are playing: the title, artist and album that a music or video app gives Android, read from `dumpsys media_session` with a filter that runs on the TV, so only the app, its play state and that text leave it. Nothing is heard (no microphone, no recording), nothing is kept and nothing leaves your home; an app that says nothing, as many films and ads do, shows nothing. It is off until the owner switches it on with the new **Song finder** switch on the owner page (kept in `songfinder.txt`, recorded in the owner panel and the alerts); while it is off the TV is not asked. Built in, with no new program: the first step of a song finder that needs no microphone. Android 14 writes the play state as a word and earlier versions as a number: both are read. Checks: off by default, a paired phone cannot switch it, the owner can, the filter in the question, the playing app chosen by its button name, nothing playing, the Android 13 wording, an odd package name and unprintable text, no session, no answer; each help text is checked to be one whole JavaScript string, since an unescaped apostrophe stopped the page script while this was written. Seen in a phone browser in all five states. Not yet run on the Pi.
+- The Bluetooth help text now says what 3.0.2 does: Bluetooth turned on by the TV goes off again within seconds, not only after a restart.
+
 ## 3.0.2 (2026-12-12)
 Bluetooth kept off is now looked at every 5 seconds and set off again at once, not only after a TV restart, and the remote writes down why the TV turned it on.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives. To use Bluetooth, turn it on with the remote's Bluetooth switch: turned on from the TV's own settings it now goes off again within seconds.

@@ -308,9 +308,9 @@ assert "window.secTrust = " in owner_page and "window.secTrust = " not in plain_
 assert "line(j.vpn, 'VPN (sees all the traffic of the TV)')" in plain_page, "both pages show the VPN line"
 # The "?" next to each switch of the Privacy and Security panels and each action button, with its text, on both pages.
 for p in (owner_page, plain_page):
-    for key in ("mic", "cam", "cast", "adl", "ext", "kex", "btb", "rev", "tunebtn", "rst"):
+    for key in ("mic", "cam", "cast", "adl", "ext", "kex", "btb", "rev", "tunebtn", "rst", "sngb"):
         assert p.count(f"onclick=\"help('{key}',this)\"") == 1 and p.count(f"\n  {key}: '") == 1, key + ": a ? and what it does"
-    assert p.count("<p class=hlp hidden></p>") == 5, "one help line under each row of switches and under each action button"
+    assert p.count("<p class=hlp hidden></p>") == (7 if p is owner_page else 6), "one help line under each row of switches and under each action button"
     # Smart, the layout for one hand: first in the Layout control and the default, the touchpad on the side of the hand,
     # mirrored for the left hand (a Hand choice shown with Smart only).
     assert p.index("lay('oh')\">Smart</button>") < p.index("lay('')\">Touch</button>"), "Smart first in the Layout control"
@@ -321,6 +321,39 @@ for p in (owner_page, plain_page):
     assert "if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
     assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
         and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
+assert owner_page.count("onclick=\"help('sngo',this)\"") == 1 and "id=sngo" not in plain_page, "the song finder switch is on the owner page only"
+# Each help text is one whole JavaScript string: an apostrophe left unescaped (What's) would stop the whole page script.
+helps = plain_page.split("const HELP = {\n", 1)[1].split("\n};", 1)[0].splitlines()
+assert len(helps) == 12 and all(re.fullmatch(r"  \w+: '(?:[^'\\]|\\.)*',?", h) for h in helps), "every help text is a well-formed string"
+# Song finder: off by default (the TV is not asked), switched by the owner only; on, it reads the TV's media sessions.
+song_seen = []
+ns["adb"] = lambda *a, **k: (song_seen.append(a[-1]), "")[1]
+assert get("/" + TOKEN + "/song", cookie="dev=" + cookie)[0] == 200 and ns["json"].loads(F.body) == {"off": True} and song_seen == [], \
+    "off by default: the TV is not asked"
+assert post("/" + TOKEN + "/song/on", cookie="dev=" + cookie)[0] == 404 and not os.path.exists(ns["SONG_FILE"]), "a paired phone cannot switch it on"
+assert post("/" + ADMIN + "/song/on")[0] == 200 and open(ns["SONG_FILE"]).read() == "on" \
+    and ns["EV"][0][1] == "song finder switched on by the owner", "the owner switches it on, and it is recorded"
+sessions = ("    package=com.google.android.youtube.tv\n      state=PlaybackState {state=PAUSED, position=1000, buffered position=0}\n"
+            "      metadata: size=5, description=A video, A channel, null\n"
+            "    package=com.spotify.tv.android\n      state=PlaybackState {state=PLAYING, position=2000, buffered position=0}\n"
+            "      metadata: size=9, description=Song, with a comma, Artist, Album\n#end#\n")
+ns["adb"] = lambda *a, **k: (song_seen.append(a[-1]), sessions)[1]
+assert get("/" + TOKEN + "/song", cookie="dev=" + cookie)[0] == 200 \
+    and ns["json"].loads(F.body) == {"title": "Song, with a comma, Artist, Album", "app": "Spotify", "playing": True}, "the app that plays, by its button name"
+assert "dumpsys media_session | grep -E '^ *(package=|state=|metadata: )'; echo '#end#'" == song_seen[-1], "only three kinds of line leave the TV"
+now_playing = ns["now_playing"]
+assert now_playing(sessions.replace("PLAYING", "PAUSED")) == {"title": "A video, A channel", "app": "YouTube", "playing": False}, \
+    "nothing plays: the first that says what it holds, empty fields left out"
+assert now_playing("package=com.example.music\nstate=PlaybackState {state=3, position=0}\nmetadata: size=2, description=Old, Android, null\n#end#") \
+    == {"title": "Old, Android", "app": "com.example.music", "playing": True}, "Android 13 and before write the state as a number"
+assert now_playing("package=bad name;rm\nstate=null\nmetadata: size=1, description=X\x07" + "y" * 300 + "\n#end#") \
+    == {"title": "X" + "y" * 199, "app": "", "playing": False}, "an odd package name is left out, unprintable characters dropped, 200 characters at most"
+assert now_playing("package=com.example.music\nmetadata: null\n#end#\n") == {"title": ""}, "no app says what it plays"
+assert ns["song"]() == {"title": "Song, with a comma, Artist, Album", "app": "Spotify", "playing": True}
+ns["adb"] = lambda *a, **k: ""
+assert ns["song"]() == {}, "no answer from the TV"
+assert post("/" + ADMIN + "/song/off")[0] == 200 and ns["song"]() == {"off": True}, "switched off: the TV is not asked again"
+os.remove(ns["SONG_FILE"])
 # Bluetooth switch and kept choices: the last press is saved; a choice the TV undid by itself is recorded and set again.
 ns["adb"] = lambda *a, **k: sec_answer("", "")
 assert ns["security"]()["bt"] == "on"
