@@ -65,6 +65,14 @@ if os.name != "nt":
     os.chmod(os.path.join(tmp, "admin.txt"), 0o644)  # as setup made it before 3.0.0
     exec(compile(open(path, encoding="utf-8").read(), path, "exec"), {"__name__": "t0", "__file__": path})
     assert os.stat(os.path.join(tmp, "admin.txt")).st_mode & 0o777 == 0o600, "an old secret file readable by all is closed at the start"
+    key_pem = os.path.join(tmp, "key.pem")
+    open(key_pem, "w").write("x")
+    os.chmod(key_pem, 0o644)  # as an openssl that does not close it, or a copy, may leave it
+    ns["close_to_others"](key_pem)
+    assert os.stat(key_pem).st_mode & 0o777 == 0o600, "key.pem readable by all is closed the same way"
+    os.remove(key_pem)
+start_code = open(path, encoding="utf-8").read().split('if __name__ == "__main__":')[1]
+assert start_code.index("close_to_others(key)") < start_code.index("ctx.load_cert_chain(cert, key)"), "and the remote does it to key.pem at every start"
 assert get("/" + TOKEN + "/")[0] == 404, "right secret without the cookie is refused"
 assert get("/" + TOKEN + "/", cookie="dev=" + cookie)[0] == 200, "paired device works"
 assert get("/" + TOKEN + "/", cookie="dev=forged")[0] == 404
@@ -420,7 +428,7 @@ def marked(path, ip, headers, cookie="", post=False):
     return f.out
 
 
-site = "192.168.0.80"
+site = "192.0.2.80"
 for marks in ({"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}, {"Origin": "https://evil.example"}, {"Origin": "null"},
               {"Origin": "http://192.0.2.7:8765"}, {"Sec-Fetch-Site": "cross-site", "Origin": "https://192.0.2.7:8765"}):
     ns["FAILS"].clear(), ns["EV"].clear()
@@ -434,8 +442,8 @@ for marks in ({"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"},
 ns["FAILS"].clear()
 for _ in range(5):
     marked("/wrong/", site, own)
-    marked("/wrong/", "192.168.0.81", {"Sec-Fetch-Site": "none"})
-assert ns["FAILS"][site][0] == ns["FAILS"]["192.168.0.81"][0] == 5 and marked("/" + TOKEN + "/", site, {}, cookie="dev=" + cookie)[0] == 404, \
+    marked("/wrong/", "192.0.2.81", {"Sec-Fetch-Site": "none"})
+assert ns["FAILS"][site][0] == ns["FAILS"]["192.0.2.81"][0] == 5 and marked("/" + TOKEN + "/", site, {}, cookie="dev=" + cookie)[0] == 404, \
     "wrong secrets from the remote's own page or a top-level navigation count for the address as before"
 ns["FAILS"].clear()
 assert "do_handshake_on_connect=False" in open(path).read() and "self.connection.do_handshake()" in open(path).read(), \
@@ -991,9 +999,42 @@ try:
 except ValueError:
     pass
 open(os.path.join(st_dir, "tv.txt"), "w").write("192.0.2.20:5555")
-for f in ("cert.pem", "key.pem"):
-    open(os.path.join(st_dir, f), "w").write("x")
 st["lan_ip"] = lambda tv_ip: "192.0.2.7"
+# The certificate step: openssl stands in here, and leaves key.pem readable by all; setup closes it to other users.
+made_cert = []
+
+
+def fake_openssl(cmd, **k):
+    made_cert.append(cmd)
+    for f, text in (("key.pem", "private key"), ("cert.pem", st["ssl"].DER_cert_to_PEM_cert(b"first certificate"))):
+        open(os.path.join(st_dir, f), "w").write(text)
+        os.chmod(os.path.join(st_dir, f), 0o644)
+    return type("R", (), {"stdout": "", "stderr": ""})
+
+
+st["run"], st["openssl_bin"] = fake_openssl, lambda: "openssl"
+old, sys.stdout = sys.stdout, io.StringIO()
+try:
+    assert st["step_cert"]("192.0.2.20") is True and made_cert[0][:3] == ["openssl", "req", "-x509"]
+finally:
+    sys.stdout = old
+if os.name != "nt":
+    assert os.stat(os.path.join(st_dir, "key.pem")).st_mode & 0o777 == 0o600, "setup makes key.pem readable by this user only"
+# The secrets: SECRET_WORDS words from the list, at least 64 bits, in the shape the server and the apps' pairing link accept.
+old, sys.stdout = sys.stdout, io.StringIO()
+try:
+    st["step_secrets"]()
+finally:
+    sys.stdout = old
+W, n = st["WORDS"], st["SECRET_WORDS"]
+assert len(set(W)) == len(W) and len(set(W)) ** n >= 2 ** 64, "the secrets hold at least 64 bits"
+for f in ("token.txt", "admin.txt"):
+    words = open(os.path.join(st_dir, f)).read().split("-")
+    assert len(words) == n and all(w in W for w in words), f + ": %d words from the list" % n
+    if os.name != "nt":
+        assert os.stat(os.path.join(st_dir, f)).st_mode & 0o777 == 0o600, f + " readable by this user only"
+longest = "-".join([max(W, key=len)] * n)
+assert re.fullmatch(r"[A-Za-z0-9_-]{8,128}", longest), "even the longest secret fits the apps' pairing link"
 out = io.StringIO()
 old, sys.stdout = sys.stdout, out
 try:
@@ -1007,6 +1048,13 @@ assert 590 < float(saved[1]) - _time.time() <= 600, "it ends after 10 minutes"
 if os.name != "nt":
     assert os.stat(os.path.join(st_dir, "pair.txt")).st_mode & 0o077 == 0, "readable by this user only"
 assert "ONCE" in out.getvalue() and "\x1b[30;107m" in out.getvalue()
+# Trust on first use: --pair shows the certificate's SHA-256 fingerprint, to compare before accepting the browser's warning.
+fp = hashlib.sha256(b"first certificate").hexdigest().upper()
+fp = ":".join(fp[i:i + 2] for i in range(0, 64, 2))
+assert st["cert_fingerprint"]() == fp and "\n        %s\n        %s\n" % (fp[:47], fp[48:]) in out.getvalue(), "the fingerprint, as browsers show it"
+assert "compare the SHA-256 fingerprint in the browser's certificate details" in out.getvalue()
+open(os.path.join(st_dir, "cert.pem"), "w").write("x")
+assert st["cert_fingerprint"]() == "", "no certificate in cert.pem: no fingerprint"
 # setup.py --install (from install.cmd): the all-in-one way, no question about the way, and it starts nothing itself.
 done = []
 for step in ("step_verify", "step_secrets", "step_test"):

@@ -424,7 +424,7 @@ If Windows asks to allow Python through the firewall, tick **Private networks** 
 
 ### Step 7. Pair the phone with its camera
 
-**Do:** the window shows a black and white square, a QR code. On the phone (same Wi-Fi as the TV) open the **camera**, point it at the square and tap the link that appears. The browser says the connection is **not private** or **not secure**. This is expected: your own computer made the certificate. Tap **Advanced** (Safari on iPhone: **Show Details**), then **continue** or **visit this website**. Bookmark the page. No camera, or the code does not scan: type the line under the square into the phone's browser.
+**Do:** the window shows a black and white square, a QR code. On the phone (same Wi-Fi as the TV) open the **camera**, point it at the square and tap the link that appears. The browser says the connection is **not private** or **not secure**. This is expected: your own computer made the certificate. Tap **Advanced** (Safari on iPhone: **Show Details**), then **continue** or **visit this website**; before that, if you can, open the certificate's details and check that its SHA-256 fingerprint is the one the window shows under the square. Bookmark the page. No camera, or the code does not scan: type the line under the square into the phone's browser.
 
 To pair **another phone** later, or when the code has expired: keep the remote running, open a second PowerShell window in the same folder and run `python setup.py --pair` (on a Mac or Linux: `python3 setup.py --pair`).
 
@@ -796,7 +796,7 @@ flowchart TD
 - The volume safety limits apply to the Future bar only, not to the Vol+ key of the other layouts.
 - The 90s D-pad sends one step per press (no hold to repeat).
 - No cap on simultaneous LAN connections.
-- Self-signed certificate (the browser warns, trust on first use).
+- Self-signed certificate (the browser warns, trust on first use). `python setup.py --pair` prints the certificate's SHA-256 fingerprint: compare it with the one in the browser's certificate details before you accept the warning.
 - The owner page holds the **Open in the app** link with a one-time pairing ticket, the secret of the plain remote and the certificate hash, never the owner secret. On iPhone, an app on the same phone that takes the link before yours (on Android the link names this app, so no other app can take it) gets a pairing of the plain remote, not the owner page, and your own pairing is then refused: load the owner page again for a new link. The owner panel counts the pairings by ticket since the remote started (`app pairings by ticket`, and `last app pairing` with time and address) and lists each one among its 8 newest records (`app paired with a ticket`); later records push it out of that list, the count stays, and a restart sets it back to 0. If the count is higher than the pairings you made, delete `device.txt`, restart and pair your devices again (see "Unpair a device"). Tickets are kept in memory only and are gone when the remote restarts.
 - A paired phone that is unlocked can use the remote, all of it: on the plain remote too, every switch of the Privacy and Security panels and Clean restart work, not only the keys. This is a choice, kept on purpose: the phones you pair are your household's. Only the owner page shows the status panel, trusts apps and moves the remote to the TV's new address.
 - The link from the computer to the TV (adb over the network, port 5555) is not encrypted: a device on the same network can read the keys and commands sent to the TV. The link from the phone to the computer is encrypted. Keep the TV and the computer on your own network, away from guests (see "Home setups, drawn").
@@ -854,7 +854,9 @@ Every promise above, and the check behind it (`python test_remote_fast.py`). "No
 | Private-range clients only | non-LAN client check | tested |
 | Five wrong secrets lock the address for every secret, QR code and ticket included, and of wrong secrets sent at the same moment only five are tried; only the owner secret on a paired phone still gets in | lockout checks, 40 wrong secrets at once (5 looked at), a locked ticket | tested |
 | Wrong secrets sent by another web page are refused but counted apart: they never lock out the remote page, a bookmark or a typed address on that phone | six kinds of marks (`Sec-Fetch-Site` cross-site and same-site, other `Origin`s, `null`), then the plain remote, a key and the volume from the same address | tested |
-| `token.txt`, `admin.txt`, `device.txt` and `pair.txt` are readable by their user only (Mac, Linux, Raspberry Pi), and an older secret readable by all is closed at the start | file-rights checks | tested |
+| `token.txt`, `admin.txt`, `device.txt`, `pair.txt` and `key.pem` are readable by their user only (Mac, Linux, Raspberry Pi), and an older secret or key readable by all is closed at the start | file-rights checks, `setup.py`'s certificate step with an openssl that leaves the key open | tested |
+| `setup.py` makes secrets of 9 words from a list of 139 (64 bits), which the server and the apps' pairing link accept | word count, bits, shape and length checks | tested |
+| `setup.py --pair` shows the certificate's SHA-256 fingerprint, to compare before accepting the browser's warning | fingerprint check against a known certificate | tested |
 | A TV found at a new address is only offered on the owner page, never followed by the remote itself; two addresses with the same identity offer nothing | move checks: offered not followed, plain remote not told, owner only | tested |
 | A key never arrives late: it waits at most 1 s, is dropped after a 3 s connect, and a stalled link is closed after 2 s | slow-tap, slow-connect and stalled-shell checks | tested |
 | The encrypted handshake runs in each connection's own thread | a check on the file's text | the file is checked; not timed |
@@ -933,7 +935,7 @@ Files that exist only on your computer, next to the script:
 | `tv.txt` | TV address and adb port, for example `192.168.1.50:5555`. Required. |
 | `adb.txt` | Path to `adb` (optional, defaults to `adb` on PATH). |
 | `cert.pem`, `key.pem` | TLS certificate and key. Required: no certificate, no start. |
-| `token.txt` | Secret for the plain remote URL. `setup.py` writes five random words; if the server has to create it itself (no setup) it uses a random URL-safe string instead. |
+| `token.txt` | Secret for the plain remote URL. `setup.py` writes nine random words (64 bits; five before this version, kept until you delete the file and run `setup.py` again, then pair again); if the server has to create it itself (no setup) it uses a random URL-safe string instead. |
 | `admin.txt` | Second secret for the owner URL, same rule as `token.txt`. |
 | `device.txt` | SHA-256 hashes of paired cookies, one per line, each with the time it was paired (a line without a time, written by an older version, gets the time of the first start after the update). A pairing older than 90 days is refused and left out. Created on pairing. |
 | `tv_id.txt` | Only when the setup remembered the TV: the SHA-256 of the TV's Google Cast identity, used to find the TV again after its address changed. |
@@ -944,7 +946,7 @@ Files that exist only on your computer, next to the script:
 | `tv-changes.log` | Only when the TV undid a kept choice: date, time and what changed, nothing else. |
 | `alerts.txt` | Only if you create it (the Telegram alerts on a Raspberry Pi do); the remote never creates it. Each security record is then added with when and what, never who: any address in the text is masked. Emptied when it grows past 64 KB. |
 
-The secret files and the key are never committed or published. `token.txt`, `admin.txt`, `device.txt` and `pair.txt` are written readable by your user only; an older secret file readable by everyone is closed when the remote starts. On Windows that cannot be set this way, and the rights of your user folder apply. The code holds no personal data.
+The secret files and the key are never committed or published. `token.txt`, `admin.txt`, `device.txt`, `pair.txt` and `key.pem` are written readable by your user only; an older secret file or `key.pem` readable by everyone is closed when the remote starts. On Windows that cannot be set this way, and the rights of your user folder apply. The code holds no personal data.
 
 ## Publishing a release
 

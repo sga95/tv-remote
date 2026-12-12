@@ -341,14 +341,21 @@ def write_private(f, text):
     os.chmod(f, 0o600)  # a file that was already there keeps its old rights under os.open
 
 
+def close_to_others(f):
+    """A secret file that other users of the computer can read (made by setup before 3.0.0, or a key.pem made by openssl)
+    is closed to them. On Windows the folder's own rights apply."""
+    if os.stat(f).st_mode & 0o077 and os.name != "nt":
+        os.chmod(f, 0o600)
+
+
 def _secret(name):
     """Read a secret from its file. On the very first start the file does not exist yet: create it.
     One made readable by everyone (setup before 3.0.0) is closed to other users of the computer."""
     f = os.path.join(_dir, name)
     if not os.path.exists(f):
         write_private(f, secrets.token_urlsafe(16))
-    elif os.stat(f).st_mode & 0o077 and os.name != "nt":
-        os.chmod(f, 0o600)
+    else:
+        close_to_others(f)
     return open(f).read().strip()
 
 
@@ -2260,6 +2267,7 @@ if __name__ == "__main__":
     cert, key = os.path.join(_dir, "cert.pem"), os.path.join(_dir, "key.pem")
     if not (os.path.exists(cert) and os.path.exists(key)):
         sys.exit("cert.pem and key.pem are missing: the remote never serves plain HTTP")
+    close_to_others(key)  # the private key of the certificate: this user only, as the secrets
     PIN = cert_pin(open(cert).read())  # read once: this is the certificate served until the next start
     srv = S((ip, PORT), H)  # bound to the home-network address only, never to every address
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
