@@ -208,8 +208,10 @@ SEC["bt/off"], SEC["bt/on"] = "cmd bluetooth_manager disable", "cmd bluetooth_ma
 # at a night restart, without telling anyone. The last press of the Unused services and Bluetooth switches is saved in
 # choices.txt; when the remote sees that the TV restarted (its uptime went down) or when the remote starts, it reads
 # the TV, writes down every kept choice the TV undid (owner panel and tv-changes.log next to this script: time, what
-# changed and, for Bluetooth, why the TV says it came back, see BT_WHY_ASK), and sets it again.
+# changed and, for Bluetooth, why the TV says it came back, see BT_WHY_ASK), and sets it again. While Bluetooth is
+# kept off it is also looked at every 5 seconds, so a TV that turns it on is answered within seconds (keep_linked).
 CHOICES_FILE, CHANGES_FILE = os.path.join(_dir, "choices.txt"), os.path.join(_dir, "tv-changes.log")
+TOLD = {}  # kept choice -> when the owner was last told the TV undid it
 KEEP_ASK = "settings get global bluetooth_on; echo '#next#'; pm list packages; echo '#next#'; pm list packages -d"
 # Why Bluetooth came back, read when the remote finds it on again: why the TV last started (sys.boot.reason) and the
 # TV's own record of who turned the radio on (the enable log of dumpsys bluetooth_manager: Enabled or Disabled, the
@@ -279,7 +281,9 @@ def keep_choices(why):
             except (subprocess.TimeoutExpired, OSError, ValueError):
                 found = ""
             what += " (" + found + ")" if found else ""
-        ev("TV changed by itself: " + what, why)
+        if time.time() - TOLD.get(choice, -1e9) >= 600:  # the same change is told at most once in 10 minutes; the log keeps all
+            TOLD[choice] = time.time()
+            ev("TV changed by itself: " + what, why)
         try:
             with open(CHANGES_FILE, "a", encoding="utf-8") as f:
                 f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + what + " (" + why + "), set back\n")
@@ -620,21 +624,23 @@ def move_tv(new):
 
 
 def keep_linked():
-    """Every 30 seconds: a TV that is missing or offline gets one adb connect. An unauthorized TV is left alone, since
+    """Every 5 seconds: a TV that is missing or offline gets one adb connect. An unauthorized TV is left alone, since
     connecting again only raises another prompt on the TV; that one needs a person with the TV's own remote.
     A TV missing for about 90 seconds may have a new address from the router: it is looked for by its identity
     (then every 10 minutes while it stays missing), when setup.py saved one. What is found is only offered on the
     owner page: the identity is announced openly, so another device could copy it while the TV is off.
-    A TV that answers is asked how long it has been on: after a restart the kept choices are checked (see keep_choices)."""
+    A TV that answers is asked how long it has been on and, while Bluetooth is kept off, whether it is on: after a
+    restart the kept choices are checked (see keep_choices), and Bluetooth found on is set off again within seconds,
+    at most once a minute, so a TV that keeps turning it on cannot keep the remote busy."""
     global MOVED
-    last_up, missing = None, 0
+    last_up, missing, bt_look = None, 0, 0.0
     while True:
-        time.sleep(30)
+        time.sleep(5)
         state = link_state()
         missing = missing + 1 if state in ("none", "offline") else 0
         if not missing:
             MOVED = ""  # the TV answers where it was: nothing to offer
-        if TV_ID and missing >= 3 and (missing - 3) % 20 == 0:  # after 90 s, then every 10 minutes
+        if TV_ID and missing >= 18 and (missing - 18) % 120 == 0:  # after 90 s, then every 10 minutes
             new = find_tv_again()
             if new != MOVED:
                 MOVED = new if new != TV else ""
@@ -643,12 +649,19 @@ def keep_linked():
         if state in ("none", "offline"):
             reconnect()
         elif state == "device":
+            bt_kept = "bt/off" in saved_choices()
             try:  # seconds since the TV started; a smaller number than last time means it restarted
-                up = float(adb("-s", TV, "shell", "cat /proc/uptime", timeout=5).split()[0])
+                lines = adb("-s", TV, "shell", "cat /proc/uptime" + ("; settings get global bluetooth_on" if bt_kept else ""),
+                            timeout=5).splitlines()
+                up = float(lines[0].split()[0])
             except (subprocess.TimeoutExpired, OSError, ValueError, IndexError):
                 continue
             if last_up is not None and up < last_up:
+                bt_look = time.time()
                 keep_choices("after a TV restart")
+            elif bt_kept and len(lines) > 1 and lines[1].strip() == "1" and time.time() - bt_look >= 60:
+                bt_look = time.time()
+                keep_choices(f"{int(up // 60)} min after the TV started")
             last_up = up
 
 
