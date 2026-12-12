@@ -330,12 +330,28 @@ post("/" + TOKEN + "/sec/bt/on", cookie="dev=" + cookie)
 post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)
 assert ns["saved_choices"]() == ["unused/off", "bt/off"], "one kept choice per switch, the last press wins"
 demo = "package:fusion.android.tv.demo\npackage:com.android.adservices.api\n"
-ns["adb"] = lambda *a, **k: "1\n#next#\n" + demo + "#next#\npackage:com.android.adservices.api\n"   # the TV undid both
+bt_log = ("12-12 04:49:10.123 Disabled due to APPLICATION_REQUEST by com.android.shell\n"
+          "12-12 07:55:31.567  Enabled  due to SYSTEM_BOOT by android\n")
+ask_seen = []
+def tv_answers(*a, **k):  # the TV undid both; asked why, it gives its start reason and its Bluetooth enable log
+    ask_seen.append(a[-1])
+    return "reboot,ota\n#next#\n" + bt_log if "bluetooth_manager" in a[-1] else "1\n#next#\n" + demo + "#next#\npackage:com.android.adservices.api\n"
+ns["adb"] = tv_answers
 sent.clear()
 ns["keep_choices"]("after a TV restart")
 assert sent == [ns["SEC"]["unused/off"], "cmd bluetooth_manager disable"], "both undone choices are set again"
 log = open(ns["CHANGES_FILE"]).read()
-assert "Bluetooth was on again (after a TV restart), set back" in log and "unused service was enabled again" in log, "and written down"
+assert "Bluetooth was on again (TV start reason: reboot,ota; turned on by: android, system boot) (after a TV restart), set back" in log \
+    and "unused service was enabled again (after a TV restart)" in log, "and written down, Bluetooth with why it came back"
+assert "| grep -E ' (Enabled|Disabled) |requested to \\['" in ask_seen[-1], "the radio's address and name are filtered out on the TV"
+# Why Bluetooth came back, as Android 10 to 14 and Android 15 write it; the newest enable is the last line.
+bt_why = ns["bt_why"]
+assert bt_why("cold,powerkey\n#next#\n" + bt_log) == "TV start reason: cold,powerkey; turned on by: android, system boot"
+assert bt_why("\n#next#\n2026-12-12 07:55:31.567 +0100 \tPackage [com.vendor.rc] requested to [Enable]. \tReason is ENABLE_DISABLE_REASON_APPLICATION_REQUEST\n") \
+    == "turned on by: com.vendor.rc, application request", "the Android 15 wording"
+assert bt_why("\n#next#\n12-12 07:55:31 Enabled by com.example.app\n") == "turned on by: com.example.app", "no reason given (older Android)"
+assert bt_why("\n#next#\n") == "" and bt_why("") == "", "nothing said: nothing added"
+assert bt_why("x; rm -rf /\n#next#\n") == "TV start reason: xrm-rf", "a start reason keeps only plain characters"
 ns["adb"] = lambda *a, **k: "0\n#next#\n" + demo + "#next#\n" + demo                                 # the TV kept both
 sent.clear()
 ns["keep_choices"]("after a TV restart")

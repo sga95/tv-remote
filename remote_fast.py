@@ -207,10 +207,34 @@ SEC["bt/off"], SEC["bt/on"] = "cmd bluetooth_manager disable", "cmd bluetooth_ma
 # Kept choices. A TV can undo some switches by itself: the tested TV turned Bluetooth on again and re-enabled its demo app
 # at a night restart, without telling anyone. The last press of the Unused services and Bluetooth switches is saved in
 # choices.txt; when the remote sees that the TV restarted (its uptime went down) or when the remote starts, it reads
-# the TV, writes down every kept choice the TV undid (owner panel and tv-changes.log next to this script, time and
-# what changed, nothing else), and sets it again.
+# the TV, writes down every kept choice the TV undid (owner panel and tv-changes.log next to this script: time, what
+# changed and, for Bluetooth, why the TV says it came back, see BT_WHY_ASK), and sets it again.
 CHOICES_FILE, CHANGES_FILE = os.path.join(_dir, "choices.txt"), os.path.join(_dir, "tv-changes.log")
 KEEP_ASK = "settings get global bluetooth_on; echo '#next#'; pm list packages; echo '#next#'; pm list packages -d"
+# Why Bluetooth came back, read when the remote finds it on again: why the TV last started (sys.boot.reason) and the
+# TV's own record of who turned the radio on (the enable log of dumpsys bluetooth_manager: Enabled or Disabled, the
+# reason and the app). grep runs on the TV, so the radio's address and name, which the same dump prints, never leave it.
+BT_WHY_ASK = "getprop sys.boot.reason; echo '#next#'; dumpsys bluetooth_manager | grep -E ' (Enabled|Disabled) |requested to \\['"
+
+
+def bt_why(answer):
+    """From the answer to BT_WHY_ASK, for example "TV start reason: reboot,ota; turned on by: android, system boot";
+    "" if the TV says neither. The newest enable is the last line of the log (Android 10 to 14 and 15 wording)."""
+    boot, _, log = answer.partition("#next#")
+    on = []
+    for line in log.splitlines():
+        a = re.search(r"\bEnabled\s+(?:due to (\w+)\s+)?by ([\w.:-]+)", line)
+        b = re.search(r"Package \[([\w.:-]+)\] requested to \[Enable\]\.?\s*(?:Reason is (\w+))?", line)
+        if a:
+            on.append((a.group(2), a.group(1) or ""))
+        elif b:
+            on.append((b.group(1), b.group(2) or ""))
+    boot = re.sub(r"[^\w,.-]", "", boot.strip())[:40]
+    parts = ["TV start reason: " + boot] if boot else []
+    if on:
+        reason = re.sub(r"^ENABLE_DISABLE_REASON_", "", on[-1][1]).replace("_", " ").lower()
+        parts.append("turned on by: " + on[-1][0] + (", " + reason if reason else ""))
+    return "; ".join(parts)
 
 
 def saved_choices():
@@ -249,6 +273,12 @@ def keep_choices(why):
         return
     for choice in lost:
         what = {"bt": "Bluetooth was on again", "unused": "an unused service was enabled again"}[choice.split("/")[0]]
+        if choice.startswith("bt/"):  # ask the TV why, before setting it back
+            try:
+                found = bt_why(ask(BT_WHY_ASK, timeout=12))
+            except (subprocess.TimeoutExpired, OSError, ValueError):
+                found = ""
+            what += " (" + found + ")" if found else ""
         ev("TV changed by itself: " + what, why)
         try:
             with open(CHANGES_FILE, "a", encoding="utf-8") as f:
