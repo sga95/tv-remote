@@ -117,10 +117,37 @@ assert post("/" + TOKEN + "/type/" + "x" * 40, cookie=dev)[0] == 200 and sent[-1
 assert post("/" + TOKEN + "/type/abc", cookie="")[0] == 404 and post("/" + TOKEN + "/del/1", cookie="")[0] == 404, "typing needs a paired device"
 assert post("/" + TOKEN + "/del/3", cookie=dev)[0] == 200 and sent[-1] == "input keyevent" + " KEYCODE_DEL" * 3, "erase 3 letters in one command"
 assert all(post("/" + TOKEN + "/del/" + n, cookie=dev)[0] == 404 for n in ("0", "41", "-1", "1;reboot", "")), "1 to 40 erases only"
-assert "kbClear = () => { clearTimeout(kbTimer); kbt.value = ''; kbSent = ''; kbPost('del/%d');" % ns["TYPE_MAX"] in ns["page"]("x"), "Clear always sends the most erases, so letters the TV missed go too and a second tap still works"
+assert "kbClear = () => { clearTimeout(kbTimer); kbt.value = ''; kbSent = ''; kbFind || kbPost('del/%d');" % ns["TYPE_MAX"] in ns["page"]("x"), "Clear always sends the most erases, so letters the TV missed go too and a second tap still works"
 assert post("/" + TOKEN + "/key/Enter", cookie=dev)[0] == 200 and sent[-1] == "input keyevent KEYCODE_ENTER", "the keyboard's Search button"
+# An app whose search ignores typed letters (Prime Video): the whole text goes as its search link, only while it is on screen.
+front, asked_front = ["Netflix"], []
+def front_answer(*a, **k):
+    asked_front.append(a[-1])
+    pkg = {"Prime": "com.amazon.amazonvideo.livingroom", "Netflix": "com.netflix.ninja"}[front[0]]
+    return "  topResumedActivity=ActivityRecord{5c2b1a1 u0 %s/com.example.MainActivity t42}\n" % pkg
+adb_before, ns["adb"] = ns["adb"], front_answer
+assert get("/" + TOKEN + "/kb", cookie=dev)[0] == 200 and ns["json"].loads(F.body) == {"find": False}, "Netflix takes typed letters"
+n = len(sent)
+assert post("/" + TOKEN + "/find/the%20matrix", cookie=dev)[0] == 404 and len(sent) == n, "no search link while Prime is not on screen"
+front[0] = "Prime"
+assert get("/" + TOKEN + "/kb", cookie=dev)[0] == 200 and ns["json"].loads(F.body) == {"find": True}, "Prime on screen: the page sends the text as a link"
+assert asked_front[-1] == "dumpsys activity activities | grep -m1 topResumedActivity", "only the line of the app on screen is read"
+assert post("/" + TOKEN + "/find/the%20Matrix%202", cookie=dev)[0] == 200 \
+    and sent[-1] == "am start -a android.intent.action.VIEW -d 'https://app.primevideo.com/search?phrase=the+Matrix+2' -p com.amazon.amazonvideo.livingroom", \
+    "the Prime search link, a space as +, for the Prime app only"
+for bad in ("a%27b", "a%3Bb", "a%26b", "a%3Fb", "a%3Db", "a%2Fb", "x" * 41, ""):
+    n, m = len(sent), len(asked_front)
+    assert post("/" + TOKEN + "/find/" + bad, cookie=dev)[0] == 404 and len(sent) == n and len(asked_front) == m, "refused before the TV is asked: %r" % bad
+assert post("/" + TOKEN + "/find/abc", cookie="")[0] == 404, "a search link needs a paired device"
+page_js = ns["page"]("x")
+assert "if (kbFind) { if (v && v !== kbSent) kbPost('find/' + encodeURIComponent(v)); kbSent = v; return; }" in page_js \
+    and "const kbEnter = () => kbFind ? (kbSync(), kbt.focus()) : kbKey('Enter');" in page_js, "the page sends the whole text, and Enter presses nothing in Prime"
+ns["adb"] = adb_before
 secret_word = "Zq7xWordNobodyTypes"
 ns["EV"].clear(), post("/" + TOKEN + "/type/" + secret_word, cookie=dev)
+ns["adb"] = front_answer
+post("/" + TOKEN + "/find/" + secret_word, cookie=dev)
+ns["adb"] = adb_before
 get("/" + ADMIN + "/stats")
 kept = repr(list(ns["EV"])) + repr(ns["ST"]) + F.body.decode("utf-8", "replace")
 for name in os.listdir(os.path.dirname(path)):
@@ -128,7 +155,8 @@ for name in os.listdir(os.path.dirname(path)):
     if os.path.isfile(full) and name != os.path.basename(path):
         with open(full, "rb") as f:
             kept += f.read().decode("utf-8", "replace")
-assert sent[-1].endswith(secret_word) and secret_word not in kept, "typed text is not in the records, the counters, the owner panel or any file"
+assert sent[-2].endswith(secret_word) and "phrase=" + secret_word + "'" in sent[-1] and secret_word not in kept, \
+    "typed text, and the same text as a search link, is not in the records, the counters, the owner panel or any file"
 pg = ns["page"]("x", False)
 assert "autocomplete=off autocorrect=off autocapitalize=off spellcheck=false" in pg and "<form" not in pg, "the field asks the phone not to remember or correct it"
 kbjs = pg.split("// ---------------------------------------------------------------- Keyboard")[1].split("// ----------------")[0]
@@ -308,9 +336,9 @@ assert "window.secTrust = " in owner_page and "window.secTrust = " not in plain_
 assert "line(j.vpn, 'VPN (sees all the traffic of the TV)')" in plain_page, "both pages show the VPN line"
 # The "?" next to each switch of the Privacy and Security panels and each action button, with its text, on both pages.
 for p in (owner_page, plain_page):
-    for key in ("mic", "cam", "cast", "adl", "ext", "kex", "btb", "rev", "tunebtn", "rst"):
+    for key in ("mic", "cam", "cast", "adl", "ext", "kex", "btb", "rev", "tunebtn", "rst", "sngb"):
         assert p.count(f"onclick=\"help('{key}',this)\"") == 1 and p.count(f"\n  {key}: '") == 1, key + ": a ? and what it does"
-    assert p.count("<p class=hlp hidden></p>") == 5, "one help line under each row of switches and under each action button"
+    assert p.count("<p class=hlp hidden></p>") == (7 if p is owner_page else 6), "one help line under each row of switches and under each action button"
     # Smart, the layout for one hand: first in the Layout control and the default, the touchpad on the side of the hand,
     # mirrored for the left hand (a Hand choice shown with Smart only).
     assert p.index("lay('oh')\">Smart</button>") < p.index("lay('')\">Touch</button>"), "Smart first in the Layout control"
@@ -321,6 +349,39 @@ for p in (owner_page, plain_page):
     assert "if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
     assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
         and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
+assert owner_page.count("onclick=\"help('sngo',this)\"") == 1 and "id=sngo" not in plain_page, "the song finder switch is on the owner page only"
+# Each help text is one whole JavaScript string: an apostrophe left unescaped (What's) would stop the whole page script.
+helps = plain_page.split("const HELP = {\n", 1)[1].split("\n};", 1)[0].splitlines()
+assert len(helps) == 12 and all(re.fullmatch(r"  \w+: '(?:[^'\\]|\\.)*',?", h) for h in helps), "every help text is a well-formed string"
+# Song finder: off by default (the TV is not asked), switched by the owner only; on, it reads the TV's media sessions.
+song_seen = []
+ns["adb"] = lambda *a, **k: (song_seen.append(a[-1]), "")[1]
+assert get("/" + TOKEN + "/song", cookie="dev=" + cookie)[0] == 200 and ns["json"].loads(F.body) == {"off": True} and song_seen == [], \
+    "off by default: the TV is not asked"
+assert post("/" + TOKEN + "/song/on", cookie="dev=" + cookie)[0] == 404 and not os.path.exists(ns["SONG_FILE"]), "a paired phone cannot switch it on"
+assert post("/" + ADMIN + "/song/on")[0] == 200 and open(ns["SONG_FILE"]).read() == "on" \
+    and ns["EV"][0][1] == "song finder switched on by the owner", "the owner switches it on, and it is recorded"
+sessions = ("    package=com.google.android.youtube.tv\n      state=PlaybackState {state=PAUSED, position=1000, buffered position=0}\n"
+            "      metadata: size=5, description=A video, A channel, null\n"
+            "    package=com.spotify.tv.android\n      state=PlaybackState {state=PLAYING, position=2000, buffered position=0}\n"
+            "      metadata: size=9, description=Song, with a comma, Artist, Album\n#end#\n")
+ns["adb"] = lambda *a, **k: (song_seen.append(a[-1]), sessions)[1]
+assert get("/" + TOKEN + "/song", cookie="dev=" + cookie)[0] == 200 \
+    and ns["json"].loads(F.body) == {"title": "Song, with a comma, Artist, Album", "app": "Spotify", "playing": True}, "the app that plays, by its button name"
+assert "dumpsys media_session | grep -E '^ *(package=|state=|metadata: )'; echo '#end#'" == song_seen[-1], "only three kinds of line leave the TV"
+now_playing = ns["now_playing"]
+assert now_playing(sessions.replace("PLAYING", "PAUSED")) == {"title": "A video, A channel", "app": "YouTube", "playing": False}, \
+    "nothing plays: the first that says what it holds, empty fields left out"
+assert now_playing("package=com.example.music\nstate=PlaybackState {state=3, position=0}\nmetadata: size=2, description=Old, Android, null\n#end#") \
+    == {"title": "Old, Android", "app": "com.example.music", "playing": True}, "Android 13 and before write the state as a number"
+assert now_playing("package=bad name;rm\nstate=null\nmetadata: size=1, description=X\x07" + "y" * 300 + "\n#end#") \
+    == {"title": "X" + "y" * 199, "app": "", "playing": False}, "an odd package name is left out, unprintable characters dropped, 200 characters at most"
+assert now_playing("package=com.example.music\nmetadata: null\n#end#\n") == {"title": ""}, "no app says what it plays"
+assert ns["song"]() == {"title": "Song, with a comma, Artist, Album", "app": "Spotify", "playing": True}
+ns["adb"] = lambda *a, **k: ""
+assert ns["song"]() == {}, "no answer from the TV"
+assert post("/" + ADMIN + "/song/off")[0] == 200 and ns["song"]() == {"off": True}, "switched off: the TV is not asked again"
+os.remove(ns["SONG_FILE"])
 # Bluetooth switch and kept choices: the last press is saved; a choice the TV undid by itself is recorded and set again.
 ns["adb"] = lambda *a, **k: sec_answer("", "")
 assert ns["security"]()["bt"] == "on"

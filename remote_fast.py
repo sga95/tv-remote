@@ -134,6 +134,22 @@ JUMPS = {d: "input keyevent " + " ".join([KEYS[d]] * JUMP) for d in ("Up", "Down
 TYPE_MAX = 40
 TYPE_OK = re.compile(r"[A-Za-z0-9 ]{1,%d}" % TYPE_MAX)
 DELS = {str(n): "input keyevent " + " ".join(["KEYCODE_DEL"] * n) for n in range(1, TYPE_MAX + 1)}  # erase n letters
+# Apps whose own search ignores typed letters and takes only the arrows and OK: there the page sends the whole text as
+# the app's own search link instead (find/<text>), which opens its search with the results. Prime Video: no search
+# request and no system search on the tested TV, but its web link opens the search (tried on it on 2026-12-13; when
+# Prime asks who is watching, the results come after the profile is picked). The text is the same TYPE_OK text, a space
+# travels as +, and the link is sent only while that app is on screen.
+FINDS = {"com.amazon.amazonvideo.livingroom": "https://app.primevideo.com/search?phrase="}
+FRONT_ASK = "dumpsys activity activities | grep -m1 topResumedActivity"
+
+
+def front_find():
+    """(package, search link) of the app on screen when it is in FINDS, else ("", "")."""
+    try:
+        on = re.search(r" ([\w.]+)/", ask(FRONT_ASK))
+    except (subprocess.TimeoutExpired, OSError):
+        return "", ""
+    return (on[1], FINDS[on[1]]) if on and on[1] in FINDS else ("", "")
 
 # Volume bar safety, so a slip of the finger cannot blast the speakers or wake the house. Change the numbers here.
 # The bar never raises the volume above "day" (or above "night" between night_from and night_to o'clock),
@@ -779,6 +795,56 @@ def privacy():
             "mic_apps": holding["RECORD_AUDIO"], "cam_apps": holding["CAMERA"]}
 
 
+# Song finder, off until the owner switches it on. "What's playing?" asks the TV, read-only, what its media apps say they
+# play: Android keeps a media session per app with the title, artist and album the app gives it. Nothing is heard: no
+# microphone, no recording. grep runs on the TV, so only three kinds of line leave it: the app, its play state and the
+# text of what it plays; "#end#" tells an answer with nothing playing from no answer. Shown on the page, then forgotten.
+SONG_FILE = os.path.join(_dir, "songfinder.txt")  # "on" while the owner keeps the song finder on
+SONG_ASK = "dumpsys media_session | grep -E '^ *(package=|state=|metadata: )'; echo '#end#'"
+
+
+def song_on():
+    try:
+        with open(SONG_FILE, encoding="utf-8") as f:
+            return f.read().strip() == "on"
+    except OSError:
+        return False
+
+
+def now_playing(answer):
+    """From the answer to SONG_ASK, the session that plays, else the first that says what it holds, for example
+    {"title": "Song, Artist, Album", "app": "Spotify", "playing": True}; {"title": ""} when no app says anything.
+    The text is the app's own: unprintable characters are dropped and it is cut at 200 characters."""
+    label = {pkg: name for name, (pkg, _) in APPS.items()}
+    found, app, state = [], "", ""
+    for line in answer.splitlines():
+        line = line.strip()
+        if line.startswith("package="):
+            app, state = line[8:] if PKG.fullmatch(line[8:]) else "", ""
+        elif line.startswith("state="):
+            playing = re.match(r"state=PlaybackState \{state=(\w+)", line)  # "PLAYING" from Android 14, "3" before
+            state = playing[1] if playing else ""
+        elif line.startswith("metadata: ") and "description=" in line:
+            text = line.split("description=", 1)[1]
+            text = ", ".join(part for part in text.split(", ") if part not in ("null", ""))  # empty fields print as null
+            text = "".join(c for c in text if c.isprintable())[:200].strip()
+            if text:
+                found.append({"title": text, "app": label.get(app, app), "playing": state in ("PLAYING", "3")})
+    return next((s for s in found if s["playing"]), found[0] if found else {"title": ""})
+
+
+def song():
+    """What the Song panel shows: {"off": True} while the song finder is off (the TV is not asked), {} if the TV
+    does not answer, else now_playing()."""
+    if not song_on():
+        return {"off": True}
+    try:
+        answer = ask(SONG_ASK, timeout=8)
+    except (subprocess.TimeoutExpired, OSError):
+        return {}
+    return now_playing(answer) if "#end#" in answer else {}
+
+
 def security():
     """What the Security panel shows, read from the TV each time; {} if the TV does not answer.
     Lists hold package names. "cast" is "on", "off" or "none" (no Cast receiver on this TV).
@@ -1178,6 +1244,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 
 /* Privacy panel: what the TV reported (#pvt) and the two switches. A switch that is .on means "blocked". */
 #prv,#secb,#gst,#hnd{grid-template-columns:repeat(2,1fr)}
+#sngs{grid-template-columns:1fr}  /* the song finder switch: one, across the row */
 /* The "?" next to a switch (.q), and the line under the row that says what the switch does (.hlp). */
 .sw{display:flex;gap:2px;min-width:0}.sw button:first-child{flex:1;min-width:0}.seg .q{flex:0 0 30px;padding:0;font-weight:700}
 .hlp{margin:8px 4px 0;font-size:13px;line-height:1.4;color:var(--mu)}
@@ -1199,7 +1266,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 #cvt summary::before{content:'\\25B8';color:var(--mu);width:10px}#cvt details[open]>summary::before{content:'\\25BE'}
 #cvt .mark{display:block;font-size:11px;font-weight:700;letter-spacing:.04em}#cvt .way{flex:1;color:var(--tx)}#cvt .n{font-weight:700;font-size:14px;min-width:28px;text-align:right}
 #cvt .why,#cvt .ids{padding:0 0 8px 18px}#cvt .ids{color:var(--tx)}
-#pvt,#opt,#sct,#cvt{margin:0;padding:12px;border-radius:16px;background:#0f0f15;border:1px solid var(--bd);font:12px/1.5 ui-monospace,monospace;color:var(--mu);white-space:pre-wrap}
+#pvt,#opt,#sct,#cvt,#sng{margin:0;padding:12px;border-radius:16px;background:#0f0f15;border:1px solid var(--bd);font:12px/1.5 ui-monospace,monospace;color:var(--mu);white-space:pre-wrap}
 
 /* Warning when adb cannot use the TV (#lnk): fixed over the page, so the layout does not move */
 #lnk{position:fixed;top:0;left:0;right:0;z-index:9;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:#3a1f1f;color:#ffd7d7;font-size:13px;border-bottom:1px solid #6b3434}
@@ -1312,12 +1379,16 @@ const flash = (el, cls) => { el.classList.add(cls); setTimeout(() => el.classLis
 // Nothing is kept: no storage, and the field is emptied when the panel closes or the page leaves the screen.
 const kb = document.getElementById('kb'), kbt = document.getElementById('kbt'), kbn = document.getElementById('kbn');
 let kbSent = '', kbTimer = 0, kbQ = Promise.resolve();   // kbSent: what this page has typed on the TV so far
+// kbFind: the app on screen ignores typed letters (Prime Video), so the whole text goes as its search link (find/<text>).
+let kbFind = false;
+const KBN = kbn.textContent;
 const kbPost = path => { kbQ = kbQ.then(() => fetch('/'+T+'/'+path, {method: 'POST'})).catch(() => {}); };
 // NFKD also turns ligatures and wide letters into plain ones (the fi ligature becomes fi); the sharp s becomes ss.
 const kbClean = v => v.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/\\u00df/g, 'ss').replace(/[^A-Za-z0-9 ]/g, '').slice(0, @TYPE_MAX@);
 const kbSync = () => {
   clearTimeout(kbTimer);
   const v = kbt.value; let p = 0;
+  if (kbFind) { if (v && v !== kbSent) kbPost('find/' + encodeURIComponent(v)); kbSent = v; return; }
   while (p < v.length && p < kbSent.length && v[p] === kbSent[p]) p++;
   if (kbSent.length > p) kbPost('del/' + (kbSent.length - p));
   if (v.length > p) kbPost('type/' + encodeURIComponent(v.slice(p)));
@@ -1335,11 +1406,19 @@ kbt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault
 // The panel's buttons must not take the focus from the field, or the phone's keyboard would close at every tap.
 ['pointerdown', 'mousedown'].forEach(t => kb.addEventListener(t, e => { if (e.target.closest('button')) e.preventDefault(); }));
 const kbKey = name => { kbSync(); kbPost('key/' + encodeURIComponent(name)); kbt.focus(); };   // move around, text sent first
-const kbEnter = () => kbKey('Enter');
+// With a search link the results are already there: Enter would press the key of the app's own keyboard that has the focus.
+const kbEnter = () => kbFind ? (kbSync(), kbt.focus()) : kbKey('Enter');
 // Clear empties the TV's field with the most erases there can be (@TYPE_MAX@), not only as many as this page typed:
 // a TV busy refreshing its results can miss a few, and a second tap must still erase what is left.
-const kbClear = () => { clearTimeout(kbTimer); kbt.value = ''; kbSent = ''; kbPost('del/@TYPE_MAX@'); kbt.focus(); };
-const kbOpen = () => { kbt.value = ''; kbSent = ''; kb.hidden = false; kbt.focus(); };
+const kbClear = () => { clearTimeout(kbTimer); kbt.value = ''; kbSent = ''; kbFind || kbPost('del/@TYPE_MAX@'); kbt.focus(); };
+// On opening, the page asks once whether the app on screen takes the text as its search link.
+const kbOpen = () => {
+  kbt.value = ''; kbSent = ''; kbFind = false; kbn.textContent = KBN; kb.hidden = false; kbt.focus();
+  fetch('/'+T+'/kb').then(r => r.json()).then(j => {
+    kbFind = !!j.find;
+    if (kbFind) kbn.textContent = 'Prime Video: the text opens the Prime search with its results. If Prime asks who is watching, pick the profile first. Letters, numbers and spaces; nothing you type is kept.';
+  }).catch(() => {});
+};
 const kbClose = () => { kbSync(); kbt.value = ''; kbSent = ''; kb.hidden = true; kbt.blur(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && !kb.hidden) kbClose(); });
 
@@ -1549,6 +1628,28 @@ const revoke = el => { press('priv/apps/revoke'); el.textContent = 'Revoking...'
 // Reading takes the TV about 2 seconds, so it is done when the panel scrolls into view, not on every page load.
 new IntersectionObserver(seen => { seen[0].isIntersecting && readPrivacy(); }).observe(document.getElementById('pvt'));
 
+// ---------------------------------------------------------------- Song panel (in the settings)
+// "What's playing?" asks the TV what its media apps say they play: the title, artist and album as the app gives them.
+// Nothing is heard and nothing is kept. Off until the owner switches the song finder on (the switch is on the owner page).
+let songOn = false;
+const showSong = j => {
+  const text = document.getElementById('sng'), b = document.getElementById('sngb'), o = document.getElementById('sngo');
+  songOn = !j.off;
+  b.disabled = !!j.off;
+  if (o) { o.disabled = false; o.textContent = 'Song finder: ' + (j.off ? 'off' : 'ON'); o.classList.toggle('on', !j.off); }
+  if (j.off) { text.textContent = o ? 'Off. Switch the song finder on below to use it.' : 'Off. The owner can switch it on.'; return; }
+  if (!('title' in j)) { noAnswer(text, whatSong); return; }
+  text.textContent = j.title ? (j.playing ? 'Playing' : 'Not playing') + (j.app ? ' in ' + j.app : '') + ':\\n' + j.title
+    : 'No app on the TV says what it is playing.';
+};
+const whatSong = () => {
+  const text = document.getElementById('sng');
+  text.onclick = null; text.textContent = songOn ? 'Asking the TV...' : 'Asking the remote...';
+  return fetch('/'+T+'/song').then(r => r.json()).then(showSong).catch(() => showSong({}));
+};
+const songSwitch = () => { press('song/' + (songOn ? 'off' : 'on')); setTimeout(whatSong, 400); };
+new IntersectionObserver(seen => { seen[0].isIntersecting && whatSong(); }).observe(document.getElementById('sng'));
+
 // ---------------------------------------------------------------- Security panel (in the settings)
 // A read-only check of the TV's settings, one line each: "ok" when nothing is exposed, "CHECK" when something is
 // worth a look. Then the network ports the TV listens on, and two switches. Everything shown comes from the TV.
@@ -1608,7 +1709,9 @@ const HELP = {
   rev: 'Revoke all permissions: takes the microphone and camera permission away from every app on the TV that holds it. Android closes an app when it loses a permission, so an app you are watching may restart. There is no undo button: an app asks again the next time it needs the permission, and you decide then.',
   tunebtn: 'Optimize now: closes the streaming apps of this remote that are not on screen (never the one you are watching), ends the background processes Android marks as safe to end and asks every app to drop its cache files. Then the numbers above show the change. Nothing is uninstalled and no setting changes.',
   rst: 'Clean restart: after you confirm, notes the privacy and security state of the TV, runs the same clean-up as Optimize now, restarts the TV (about a minute; what is playing stops), waits for it, then lists every change that leaves the TV more exposed than before. Keep this page open until it reports.',
-  btb: 'Bluetooth: turns the Bluetooth radio of the TV off, or on again. Off closes the flaws that arrive by radio, but Bluetooth remotes, headphones and speakers stop working: the remote that came with the TV too, if it is a Bluetooth one. The remote sets your choice again after a TV restart.'
+  btb: 'Bluetooth: turns the Bluetooth radio of the TV off, or on again. Off closes the flaws that arrive by radio, but Bluetooth remotes, headphones and speakers stop working: the remote that came with the TV too, if it is a Bluetooth one. The remote keeps your choice: Bluetooth turned on by the TV goes off again within seconds.',
+  sngb: 'What\\'s playing: asks the TV what its apps say they are playing, the title, artist and album that a music or video app gives Android. Nothing is heard: no microphone, no recording. Nothing is kept, and nothing leaves your home. An app that says nothing (many films and ads) shows nothing.',
+  sngo: 'Song finder: off unless you switch it on. On: this page and the paired phones can ask the TV what is playing. Off: the remote never asks.'
 };
 const help = (id, q) => {
   const row = q.closest('section'), p = row.nextElementSibling, same = !p.hidden && p.dataset.id == id;
@@ -2056,7 +2159,10 @@ def page(tok, admin=False, app=""):
         f'flick the other way and back moves {JUMP} steps at once.</figcaption></figure>'
         '<p>The full guide is in the README on GitHub, github.com/sga95/tv-remote, section "A touchpad replaces the arrow '
         'keys". Written out, not linked: the remote\'s page holds no address outside your home.</p></details>'
-        '<h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
+        '<h2>Song</h2><p id=sng>Asking the remote...</p>'
+        '<section class="sw act"><button id=sngb disabled onclick="whatSong()">What\'s playing?</button><button class=q onclick="help(\'sngb\',this)" aria-label="What What\'s playing does">?</button></section><p class=hlp hidden></p>'
+        + ('<section class=seg id=sngs><span class=sw><button id=sngo disabled onclick="songSwitch()">Song finder</button><button class=q onclick="help(\'sngo\',this)" aria-label="What Song finder does">?</button></span></section><p class=hlp hidden></p>' if admin else "")
+        + '<h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
         '<section class=seg id=prv><span class=sw><button id=mic disabled onclick="priv(\'mic\')">Microphone</button><button class=q onclick="help(\'mic\',this)" aria-label="What Microphone does">?</button></span>'
         '<span class=sw><button id=cam disabled onclick="priv(\'cam\')">Camera</button><button class=q onclick="help(\'cam\',this)" aria-label="What Camera does">?</button></span></section>'
         '<p class=hlp hidden></p>'
@@ -2213,6 +2319,10 @@ class H(BaseHTTPRequestHandler):
             self.reply(200, json.dumps(privacy()).encode(), "application/json")
         elif rest == "security":
             self.reply(200, json.dumps(security()).encode(), "application/json")
+        elif rest == "song":
+            self.reply(200, json.dumps(song()).encode(), "application/json")
+        elif rest == "kb":  # the keyboard panel opened: does the app on screen take the text as its search link?
+            self.reply(200, json.dumps({"find": bool(front_find()[1])}).encode(), "application/json")
         elif rest == "health":
             self.reply(200, json.dumps(health()).encode(), "application/json")
         elif rest == "link":  # the owner page also gets the address where the TV may be now, to confirm it
@@ -2244,6 +2354,11 @@ class H(BaseHTTPRequestHandler):
             cmd = "input text " + name.replace(" ", "%s")
         elif kind == "del" and name in DELS:
             cmd = DELS[name]
+        elif kind == "find" and TYPE_OK.fullmatch(name):
+            pkg, link = front_find()
+            if not link:  # that app is no longer on screen: nothing is sent
+                return self.reply(404)
+            cmd = "am start -a android.intent.action.VIEW -d '" + link + name.replace(" ", "+") + "' -p " + pkg
         elif kind == "snd" and name in SND:
             cmd = SND[name]
         elif kind == "priv" and name in PRIV:
@@ -2255,6 +2370,11 @@ class H(BaseHTTPRequestHandler):
         elif kind in ("trust", "untrust") and self.admin and PKG.fullmatch(name) and (name in FLAGGED or name in trusted()):
             set_trust(name, kind == "trust")  # a file next to the script; nothing is sent to the TV
             ev("app trusted by the owner" if kind == "trust" else "app no longer trusted", name)
+            return self.reply(200, b"ok", "text/plain")
+        elif kind == "song" and name in ("on", "off") and self.admin:  # the song finder: only the owner switches it
+            with open(SONG_FILE, "w", encoding="utf-8") as f:
+                f.write(name)
+            ev("song finder switched " + name + " by the owner", "")
             return self.reply(200, b"ok", "text/plain")
         elif kind == "link" and name == "reconnect":
             reconnect()
