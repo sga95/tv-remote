@@ -134,6 +134,22 @@ JUMPS = {d: "input keyevent " + " ".join([KEYS[d]] * JUMP) for d in ("Up", "Down
 TYPE_MAX = 40
 TYPE_OK = re.compile(r"[A-Za-z0-9 ]{1,%d}" % TYPE_MAX)
 DELS = {str(n): "input keyevent " + " ".join(["KEYCODE_DEL"] * n) for n in range(1, TYPE_MAX + 1)}  # erase n letters
+# Apps whose own search ignores typed letters and takes only the arrows and OK: there the page sends the whole text as
+# the app's own search link instead (find/<text>), which opens its search with the results. Prime Video: no search
+# request and no system search on the tested TV, but its web link opens the search (tried on it on 2026-12-13; when
+# Prime asks who is watching, the results come after the profile is picked). The text is the same TYPE_OK text, a space
+# travels as +, and the link is sent only while that app is on screen.
+FINDS = {"com.amazon.amazonvideo.livingroom": "https://app.primevideo.com/search?phrase="}
+FRONT_ASK = "dumpsys activity activities | grep -m1 topResumedActivity"
+
+
+def front_find():
+    """(package, search link) of the app on screen when it is in FINDS, else ("", "")."""
+    try:
+        on = re.search(r" ([\w.]+)/", ask(FRONT_ASK))
+    except (subprocess.TimeoutExpired, OSError):
+        return "", ""
+    return (on[1], FINDS[on[1]]) if on and on[1] in FINDS else ("", "")
 
 # Volume bar safety, so a slip of the finger cannot blast the speakers or wake the house. Change the numbers here.
 # The bar never raises the volume above "day" (or above "night" between night_from and night_to o'clock),
@@ -1363,12 +1379,16 @@ const flash = (el, cls) => { el.classList.add(cls); setTimeout(() => el.classLis
 // Nothing is kept: no storage, and the field is emptied when the panel closes or the page leaves the screen.
 const kb = document.getElementById('kb'), kbt = document.getElementById('kbt'), kbn = document.getElementById('kbn');
 let kbSent = '', kbTimer = 0, kbQ = Promise.resolve();   // kbSent: what this page has typed on the TV so far
+// kbFind: the app on screen ignores typed letters (Prime Video), so the whole text goes as its search link (find/<text>).
+let kbFind = false;
+const KBN = kbn.textContent;
 const kbPost = path => { kbQ = kbQ.then(() => fetch('/'+T+'/'+path, {method: 'POST'})).catch(() => {}); };
 // NFKD also turns ligatures and wide letters into plain ones (the fi ligature becomes fi); the sharp s becomes ss.
 const kbClean = v => v.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/\\u00df/g, 'ss').replace(/[^A-Za-z0-9 ]/g, '').slice(0, @TYPE_MAX@);
 const kbSync = () => {
   clearTimeout(kbTimer);
   const v = kbt.value; let p = 0;
+  if (kbFind) { if (v && v !== kbSent) kbPost('find/' + encodeURIComponent(v)); kbSent = v; return; }
   while (p < v.length && p < kbSent.length && v[p] === kbSent[p]) p++;
   if (kbSent.length > p) kbPost('del/' + (kbSent.length - p));
   if (v.length > p) kbPost('type/' + encodeURIComponent(v.slice(p)));
@@ -1386,11 +1406,19 @@ kbt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault
 // The panel's buttons must not take the focus from the field, or the phone's keyboard would close at every tap.
 ['pointerdown', 'mousedown'].forEach(t => kb.addEventListener(t, e => { if (e.target.closest('button')) e.preventDefault(); }));
 const kbKey = name => { kbSync(); kbPost('key/' + encodeURIComponent(name)); kbt.focus(); };   // move around, text sent first
-const kbEnter = () => kbKey('Enter');
+// With a search link the results are already there: Enter would press the key of the app's own keyboard that has the focus.
+const kbEnter = () => kbFind ? (kbSync(), kbt.focus()) : kbKey('Enter');
 // Clear empties the TV's field with the most erases there can be (@TYPE_MAX@), not only as many as this page typed:
 // a TV busy refreshing its results can miss a few, and a second tap must still erase what is left.
-const kbClear = () => { clearTimeout(kbTimer); kbt.value = ''; kbSent = ''; kbPost('del/@TYPE_MAX@'); kbt.focus(); };
-const kbOpen = () => { kbt.value = ''; kbSent = ''; kb.hidden = false; kbt.focus(); };
+const kbClear = () => { clearTimeout(kbTimer); kbt.value = ''; kbSent = ''; kbFind || kbPost('del/@TYPE_MAX@'); kbt.focus(); };
+// On opening, the page asks once whether the app on screen takes the text as its search link.
+const kbOpen = () => {
+  kbt.value = ''; kbSent = ''; kbFind = false; kbn.textContent = KBN; kb.hidden = false; kbt.focus();
+  fetch('/'+T+'/kb').then(r => r.json()).then(j => {
+    kbFind = !!j.find;
+    if (kbFind) kbn.textContent = 'Prime Video: the text opens the Prime search with its results. If Prime asks who is watching, pick the profile first. Letters, numbers and spaces; nothing you type is kept.';
+  }).catch(() => {});
+};
 const kbClose = () => { kbSync(); kbt.value = ''; kbSent = ''; kb.hidden = true; kbt.blur(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && !kb.hidden) kbClose(); });
 
@@ -2293,6 +2321,8 @@ class H(BaseHTTPRequestHandler):
             self.reply(200, json.dumps(security()).encode(), "application/json")
         elif rest == "song":
             self.reply(200, json.dumps(song()).encode(), "application/json")
+        elif rest == "kb":  # the keyboard panel opened: does the app on screen take the text as its search link?
+            self.reply(200, json.dumps({"find": bool(front_find()[1])}).encode(), "application/json")
         elif rest == "health":
             self.reply(200, json.dumps(health()).encode(), "application/json")
         elif rest == "link":  # the owner page also gets the address where the TV may be now, to confirm it
@@ -2324,6 +2354,11 @@ class H(BaseHTTPRequestHandler):
             cmd = "input text " + name.replace(" ", "%s")
         elif kind == "del" and name in DELS:
             cmd = DELS[name]
+        elif kind == "find" and TYPE_OK.fullmatch(name):
+            pkg, link = front_find()
+            if not link:  # that app is no longer on screen: nothing is sent
+                return self.reply(404)
+            cmd = "am start -a android.intent.action.VIEW -d '" + link + name.replace(" ", "+") + "' -p " + pkg
         elif kind == "snd" and name in SND:
             cmd = SND[name]
         elif kind == "priv" and name in PRIV:

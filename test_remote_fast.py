@@ -117,10 +117,37 @@ assert post("/" + TOKEN + "/type/" + "x" * 40, cookie=dev)[0] == 200 and sent[-1
 assert post("/" + TOKEN + "/type/abc", cookie="")[0] == 404 and post("/" + TOKEN + "/del/1", cookie="")[0] == 404, "typing needs a paired device"
 assert post("/" + TOKEN + "/del/3", cookie=dev)[0] == 200 and sent[-1] == "input keyevent" + " KEYCODE_DEL" * 3, "erase 3 letters in one command"
 assert all(post("/" + TOKEN + "/del/" + n, cookie=dev)[0] == 404 for n in ("0", "41", "-1", "1;reboot", "")), "1 to 40 erases only"
-assert "kbClear = () => { clearTimeout(kbTimer); kbt.value = ''; kbSent = ''; kbPost('del/%d');" % ns["TYPE_MAX"] in ns["page"]("x"), "Clear always sends the most erases, so letters the TV missed go too and a second tap still works"
+assert "kbClear = () => { clearTimeout(kbTimer); kbt.value = ''; kbSent = ''; kbFind || kbPost('del/%d');" % ns["TYPE_MAX"] in ns["page"]("x"), "Clear always sends the most erases, so letters the TV missed go too and a second tap still works"
 assert post("/" + TOKEN + "/key/Enter", cookie=dev)[0] == 200 and sent[-1] == "input keyevent KEYCODE_ENTER", "the keyboard's Search button"
+# An app whose search ignores typed letters (Prime Video): the whole text goes as its search link, only while it is on screen.
+front, asked_front = ["Netflix"], []
+def front_answer(*a, **k):
+    asked_front.append(a[-1])
+    pkg = {"Prime": "com.amazon.amazonvideo.livingroom", "Netflix": "com.netflix.ninja"}[front[0]]
+    return "  topResumedActivity=ActivityRecord{5c2b1a1 u0 %s/com.example.MainActivity t42}\n" % pkg
+adb_before, ns["adb"] = ns["adb"], front_answer
+assert get("/" + TOKEN + "/kb", cookie=dev)[0] == 200 and ns["json"].loads(F.body) == {"find": False}, "Netflix takes typed letters"
+n = len(sent)
+assert post("/" + TOKEN + "/find/the%20matrix", cookie=dev)[0] == 404 and len(sent) == n, "no search link while Prime is not on screen"
+front[0] = "Prime"
+assert get("/" + TOKEN + "/kb", cookie=dev)[0] == 200 and ns["json"].loads(F.body) == {"find": True}, "Prime on screen: the page sends the text as a link"
+assert asked_front[-1] == "dumpsys activity activities | grep -m1 topResumedActivity", "only the line of the app on screen is read"
+assert post("/" + TOKEN + "/find/the%20Matrix%202", cookie=dev)[0] == 200 \
+    and sent[-1] == "am start -a android.intent.action.VIEW -d 'https://app.primevideo.com/search?phrase=the+Matrix+2' -p com.amazon.amazonvideo.livingroom", \
+    "the Prime search link, a space as +, for the Prime app only"
+for bad in ("a%27b", "a%3Bb", "a%26b", "a%3Fb", "a%3Db", "a%2Fb", "x" * 41, ""):
+    n, m = len(sent), len(asked_front)
+    assert post("/" + TOKEN + "/find/" + bad, cookie=dev)[0] == 404 and len(sent) == n and len(asked_front) == m, "refused before the TV is asked: %r" % bad
+assert post("/" + TOKEN + "/find/abc", cookie="")[0] == 404, "a search link needs a paired device"
+page_js = ns["page"]("x")
+assert "if (kbFind) { if (v && v !== kbSent) kbPost('find/' + encodeURIComponent(v)); kbSent = v; return; }" in page_js \
+    and "const kbEnter = () => kbFind ? (kbSync(), kbt.focus()) : kbKey('Enter');" in page_js, "the page sends the whole text, and Enter presses nothing in Prime"
+ns["adb"] = adb_before
 secret_word = "Zq7xWordNobodyTypes"
 ns["EV"].clear(), post("/" + TOKEN + "/type/" + secret_word, cookie=dev)
+ns["adb"] = front_answer
+post("/" + TOKEN + "/find/" + secret_word, cookie=dev)
+ns["adb"] = adb_before
 get("/" + ADMIN + "/stats")
 kept = repr(list(ns["EV"])) + repr(ns["ST"]) + F.body.decode("utf-8", "replace")
 for name in os.listdir(os.path.dirname(path)):
@@ -128,7 +155,8 @@ for name in os.listdir(os.path.dirname(path)):
     if os.path.isfile(full) and name != os.path.basename(path):
         with open(full, "rb") as f:
             kept += f.read().decode("utf-8", "replace")
-assert sent[-1].endswith(secret_word) and secret_word not in kept, "typed text is not in the records, the counters, the owner panel or any file"
+assert sent[-2].endswith(secret_word) and "phrase=" + secret_word + "'" in sent[-1] and secret_word not in kept, \
+    "typed text, and the same text as a search link, is not in the records, the counters, the owner panel or any file"
 pg = ns["page"]("x", False)
 assert "autocomplete=off autocorrect=off autocapitalize=off spellcheck=false" in pg and "<form" not in pg, "the field asks the phone not to remember or correct it"
 kbjs = pg.split("// ---------------------------------------------------------------- Keyboard")[1].split("// ----------------")[0]
