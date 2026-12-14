@@ -12,6 +12,8 @@ The TV restarted by itself during the night. On 13 December 2026 at 08:33 the re
 TV changed by itself: Bluetooth was on again (TV start reason: reboot; turned on by: com.mediatek.tv.factory, application request) after a TV restart
 ```
 
+It is not a one-off. The remote's `tv-changes.log` on the Pi has one line for each of the eight restarts of 6 to 13 December: the TV restarted by itself every night, between 03:30 and 09:00, and every time Bluetooth was on again and was set back. The app was named only from the 13th, when 3.0.2 began asking the TV why.
+
 "Turned on by" is the newest line of the TV's own Bluetooth enable log (`dumpsys bluetooth_manager`, filtered on the TV). `com.mediatek.tv.factory` is the factory app of MediaTek, the maker of the TV's chip; it is found on other MediaTek TVs too, for example in the package list of an Android 9 TV reported to [cleanyourtv-app](https://github.com/udhaykumarbala/cleanyourtv-app/issues/18624).
 
 ## What that app is
