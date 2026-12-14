@@ -206,26 +206,30 @@ def saved_keys():
 SEC["keys/never"] = "settings put global " + KEY_EXPIRY + " 0"
 SEC["keys/week"] = "settings put global " + KEY_EXPIRY + " 604800000"
 # Unused services: system parts a TV does not need, each marked "Recommended" for removal in the Universal Android Debloater NG
-# list (GPL-3.0), except the shop demo app. Off = disabled for the TV's user, nothing is uninstalled; one press brings
-# them all back. A package the TV does not have is skipped by Android with an error that nobody sees.
+# list (GPL-3.0). Off = disabled for the TV's user, nothing is uninstalled; one press brings them all back. A package the
+# TV does not have is skipped by Android with an error that nobody sees.
 UNUSED = (
     "com.android.adservices.api",                    # Privacy Sandbox advertising
     "com.android.ondevicepersonalization.services",  # Privacy Sandbox: personalisation on the device
     "com.android.federatedcompute.services",         # Privacy Sandbox: learning from usage data
     "com.android.nearby.halfsheet",                  # "device nearby" pop-ups
-    "fusion.android.tv.demo",                        # shop demo mode (Philips)
     "com.google.android.tv.remote.service",          # Android TV remote service: phone apps as remote, ports 6466/6467
 )
+# Once in the list as the shop demo of Philips TVs, never turned off since 3.1.1: on the tested TV it is a system app that
+# handles the Input key message (TV_INPUT_BUTTON) and holds the TV input permissions. On still turns it back on, for a
+# TV where an older version turned it off.
+FORMER_UNUSED = ("fusion.android.tv.demo",)
 SEC["unused/off"] = "for p in " + " ".join(UNUSED) + "; do pm disable-user --user 0 $p; done"
-SEC["unused/on"] = "for p in " + " ".join(UNUSED) + "; do pm enable $p; done"
+SEC["unused/on"] = "for p in " + " ".join(UNUSED + FORMER_UNUSED) + "; do pm enable $p; done"
 # Bluetooth radio. Measured on the tested TV: turned off this way it comes back on after the TV restarts by itself.
 SEC["bt/off"], SEC["bt/on"] = "cmd bluetooth_manager disable", "cmd bluetooth_manager enable"
-# Kept choices. A TV can undo some switches by itself: the tested TV turned Bluetooth on again and re-enabled its demo app
-# at a night restart, without telling anyone. The last press of the Unused services and Bluetooth switches is saved in
-# choices.txt; when the remote sees that the TV restarted (its uptime went down) or when the remote starts, it reads
-# the TV, writes down every kept choice the TV undid (owner panel and tv-changes.log next to this script: time, what
-# changed and, for Bluetooth, why the TV says it came back, see BT_WHY_ASK), and sets it again. While Bluetooth is
-# kept off it is also looked at every 5 seconds, so a TV that turns it on is answered within seconds (keep_linked).
+# Kept choices. A TV can undo some switches by itself: the tested TV turned Bluetooth on again and re-enabled
+# fusion.android.tv.demo (see FORMER_UNUSED) at a night restart, without telling anyone. The last press of the Unused
+# services and Bluetooth switches is saved in choices.txt; when the remote sees that the TV restarted (its uptime went
+# down) or when the remote starts, it reads the TV, writes down every kept choice the TV undid (owner panel and
+# tv-changes.log next to this script: time, what changed and, for Bluetooth, why the TV says it came back, see
+# BT_WHY_ASK), and sets it again. While Bluetooth is kept off it is also looked at every 5 seconds, so a TV that turns
+# it on is answered within seconds (keep_linked).
 CHOICES_FILE, CHANGES_FILE = os.path.join(_dir, "choices.txt"), os.path.join(_dir, "tv-changes.log")
 TOLD = {}  # kept choice -> when the owner was last told the TV undid it
 KEEP_ASK = "settings get global bluetooth_on; echo '#next#'; pm list packages; echo '#next#'; pm list packages -d"
@@ -1704,7 +1708,7 @@ const HELP = {
   cam: 'Camera: turns the Android block of the camera on or off (Android 12 and later). While it is on, every app gets a black picture. Greyed out when the TV has no camera.',
   cast: 'Cast: turns the Google Cast receiver of the TV off, or on again. Off: no phone or computer on the Wi-Fi can send video to the TV, and you cannot cast either; its network ports close. Nothing is uninstalled.',
   adl: 'Ad personalisation: sets or removes the Android request "limit ad tracking". Apps that honour it stop personalising ads. It is a request, not a block: whether an app honours it cannot be checked from here.',
-  ext: 'Unused services: turns off six system parts at once, or on again: the three Privacy Sandbox ad services, the "device nearby" pop-ups, the Android TV remote service (the Google TV phone app stops working as a remote) and the shop demo of Philips TVs. Nothing is uninstalled. The remote sets your choice again after a TV restart.',
+  ext: 'Unused services: turns off five system parts at once, or on again: the three Privacy Sandbox ad services, the "device nearby" pop-ups and the Android TV remote service (the Google TV phone app stops working as a remote). Nothing is uninstalled. The remote sets your choice again after a TV restart.',
   kex: 'Key expiry: Android forgets an accepted remote key after 7 days (the factory setting), and then someone must press OK on the TV again. NEVER keeps accepted keys: keep the keys accepted on the TV to the ones you know.',
   rev: 'Revoke all permissions: takes the microphone and camera permission away from every app on the TV that holds it. Android closes an app when it loses a permission, so an app you are watching may restart. There is no undo button: an app asks again the next time it needs the permission, and you decide then.',
   tunebtn: 'Optimize now: closes the streaming apps of this remote that are not on screen (never the one you are watching), ends the background processes Android marks as safe to end and asks every app to drop its cache files. Then the numbers above show the change. Nothing is uninstalled and no setting changes.',
