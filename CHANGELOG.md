@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Docs: **why Bluetooth comes back on.** New `docs/proofs/bluetooth-2026-12-14.md`. On the tested TV the factory app of the chip maker (`com.mediatek.tv.factory`) turns Bluetooth on at every start, as the remote's alert of 2026-12-13 showed; read on the TV, it runs as Android's own system user, is kept running and has fixed Bluetooth permissions, and the TV refuses Android's Bluetooth ban over adb (`pm set-user-restriction --user 0 no_bluetooth 1`: MANAGE_USERS needed; nothing changed). No public explanation was found; the likely reason, not confirmed, is the TV's own remote, whose keys may go over Bluetooth. The page counts, from the official Android Security Bulletins only, the Bluetooth fixes that apply to Android 14 (48 rated Critical or High, 11 of them remote code execution) and names the two the tested TV lacks: CVE-2025-48593 (Critical, no user interaction needed) and CVE-2026-0059. README: "Kept choices" says it, and "Checked claims" has a new row; the page is in the download. Nothing changes in the remote.
+
 ## 3.1.0 (2026-12-13)
 New: What's playing?, a Song panel that asks the TV what its apps say they are playing, with no microphone and off until the owner switches it on; and typing a search now works on Prime Video.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives. To use What's playing?, switch on **Song finder** on the owner page. On Prime Video, if Prime asks who is watching, pick the profile: the results of your search come after.
