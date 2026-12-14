@@ -143,7 +143,7 @@ The phone loads one page from `remote_fast.py`. Each button sends a small reques
 
 ## Five layouts, one page
 
-Pick one with the **Layout** control in the settings below the remote; with Smart, the **Hand** control below it picks the right or the left hand. The choices are kept on the phone (localStorage); the server stores nothing about them.
+Pick one with the **Layout** control in the settings below the remote; with Smart, the **Hand** control below it picks the right or the left hand. The choices are kept on the phone (localStorage); the server stores nothing about them. A double tap anywhere on the page never zooms it (`touch-action: manipulation`), so quick taps stay key presses; zooming with two fingers still works.
 
 | Layout | For | What you get |
 | --- | --- | --- |

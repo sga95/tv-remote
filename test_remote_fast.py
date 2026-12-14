@@ -87,6 +87,8 @@ assert post("/" + TOKEN + "/jump/Down", cookie="dev=" + cookie)[0] == 200 and se
 assert sorted(ns["JUMPS"]) == ["Down", "Left", "Right", "Up"] and post("/" + TOKEN + "/jump/OK", cookie="dev=" + cookie)[0] == 404, "block jumps exist for the four arrows only"
 assert post("/" + TOKEN + "/jump/Down", cookie="")[0] == 404, "a block jump needs a paired device"
 pg = ns["page"]("x", False)
+assert "html{touch-action:manipulation}" in pg and "maximum-scale" not in pg and "user-scalable" not in pg, \
+    "a double tap anywhere on the page never zooms; two fingers still can"
 assert pg.count('onclick="gest(') == 2 and "gest(gestures);" in pg and "localStorage.gest == '1'" in pg, "the gesture has a switch, off unless this phone saved it on"
 # "How can I do it?": the four gesture drawings are in the page, and the same drawings (plus xmlns) are the README's files.
 import xml.etree.ElementTree as ET

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Fixed: a double tap zoomed the page.** Asked by the owner on 2026-12-14: on the phone a double tap on the page, outside a key, zoomed it, and the page then went back to its size. Only the keys had `touch-action: manipulation`; now the whole page has it (`html`), so a double tap anywhere is never a zoom, in the browser and in the iPhone app, which shows the same page. Zooming with two fingers still works, for anyone who needs larger keys; the touchpad and the volume bar keep their own touch handling. Checks: the rule in the page, and no `maximum-scale` or `user-scalable` in it. Not yet tried on the phone.
+
 ## 3.1.1 (2026-12-14)
 Unused services no longer turns off the Philips app that handles the TV's Input key, and a new page says why the tested TV turns Bluetooth on at every start and which Bluetooth fixes make that matter.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives. If you pressed Unused services Off with an older version, press On and then Off once.

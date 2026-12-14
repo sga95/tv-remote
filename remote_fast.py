@@ -1178,6 +1178,7 @@ CSS = """
 /* Colours, one place: background, surface, pressed surface, border, text, muted text, accent. Layouts only change these. */
 :root{--bg:#0a0a0f;--s:#14141c;--s2:#1d1d29;--bd:#242431;--tx:#e9e9ef;--mu:#7d7d8c;--ac:#6ea8ff}
 *{box-sizing:border-box}
+html{touch-action:manipulation}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.2 -apple-system,system-ui,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px max(24px,env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none}
 
 /* First screen = the remote. .scr is as tall as the screen with the browser bars hidden (lvh), so the settings (footer)
