@@ -260,9 +260,15 @@ ns["adb"] = lambda *a, **k: "garbage"
 def sec_answer(installed, disabled, expiry="null", listeners="null", vpn_set="null\nnull", vpn_now="", home=""):
     return "\n#next#\n".join(["null", listeners, "0", "0", "", "", "null", "0\n0", "", installed, "UID NAME\n", disabled, expiry, "1", home,
                               vpn_set, vpn_now])
-ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:fusion.android.tv.demo uid:10002\n",
+ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:com.android.nearby.halfsheet uid:10002\n",
                                        "package:com.android.adservices.api\n")
 assert ns["security"]()["unused"] == "on", "one unused service still enabled"
+# The Philips app that handles the Input key message is no unused service: on, it changes nothing; Off leaves it, On enables it.
+ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:fusion.android.tv.demo uid:10002\n",
+                                       "package:com.android.adservices.api\n")
+assert ns["security"]()["unused"] == "off", "fusion.android.tv.demo on does not count"
+assert "fusion.android.tv.demo" not in ns["SEC"]["unused/off"] and " fusion.android.tv.demo;" in ns["SEC"]["unused/on"], \
+    "never turned off; On turns it back on where an older version turned it off"
 assert ns["security"]()["home_version"] == "", "no Free My TV on the TV: no version, no line"
 # Free My TV turned off on the TV (Google Play Protect can do that to an app it rates as harmful): CHECK, never ok.
 fmt, fmt_user = "package:io.freemytv uid:10140\n", "    versionName=2.0.0\n"
@@ -276,8 +282,8 @@ ns["adb"] = lambda *a, **k: sec_answer("", "package:io.freemytv\n")
 assert (ns["security"]()["home_version"], ns["security"]()["home_off"]) == ("", ""), "not installed: no line at all"
 assert "grep -e versionName= -e ' suspended=true'" in ns["SEC_ASK"], "one dumpsys for the version and the suspended state"
 assert all("TURNED OFF on the TV (' + j.home_off" in ns["page"]("x", o) for o in (True, False)), "the CHECK line on both pages"
-ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:fusion.android.tv.demo uid:10002\n",
-                                       "package:com.android.adservices.api\npackage:fusion.android.tv.demo\n")
+ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:com.android.nearby.halfsheet uid:10002\n",
+                                       "package:com.android.adservices.api\npackage:com.android.nearby.halfsheet\n")
 assert ns["security"]()["unused"] == "off", "all unused services the TV has are disabled"
 assert post("/" + TOKEN + "/sec/unused/off", cookie="dev=" + cookie)[0] == 200 and sent[-1].startswith("for p in com.android.adservices.api ") \
     and sent[-1].endswith("; do pm disable-user --user 0 $p; done"), "unused services switch disables, never uninstalls"
@@ -390,7 +396,7 @@ post("/" + TOKEN + "/sec/unused/off", cookie="dev=" + cookie)
 post("/" + TOKEN + "/sec/bt/on", cookie="dev=" + cookie)
 post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)
 assert ns["saved_choices"]() == ["unused/off", "bt/off"], "one kept choice per switch, the last press wins"
-demo = "package:fusion.android.tv.demo\npackage:com.android.adservices.api\n"
+demo = "package:com.android.nearby.halfsheet\npackage:com.android.adservices.api\n"
 bt_log = ("12-12 04:49:10.123 Disabled due to APPLICATION_REQUEST by com.android.shell\n"
           "12-12 07:55:31.567  Enabled  due to SYSTEM_BOOT by android\n")
 ask_seen = []
