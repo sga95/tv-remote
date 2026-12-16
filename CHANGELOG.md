@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.3 (2026-12-16)
+The remote now watches four usage statistics packages that are turned off on the tested TV and tells you, in the owner panel and by the Pi's Telegram alerts, if the TV turns one on again; it never changes them.
+What changes for you: on the Pi, send `/update remote` and send back the code it gives. Nothing else to do; a message "TV changed by itself: watched service enabled: ..." means the TV re-enabled one.
+
+- **New: watched packages.** Asked by the owner on 2026-12-16, after a read of the TV showed `org.droidtv.candeebug`, `org.droidtv.gel`, `com.google.android.partnersetup` and `android.autoinstalls.config.tpv.device` already off (turned off with the home screen app, not by the remote). The kept-choices look, at a TV restart and when the remote starts, now also reads these four from the same question and, for each one the TV has on, writes a line to `tv-changes.log` ("not changed"), shows it in the owner panel and in the security records that the Pi forwards to Telegram, at most once in 10 minutes. The remote never turns them off or on: that stays the owner's decision. Off or not installed, nothing is said. Checks: on, off and absent packages; told once in 10 minutes; nothing sent to the TV; no switch command names a watched package.
+
 ## 3.1.2 (2026-12-14)
 A double tap on the remote's page no longer zooms it, in the browser and in the iPhone app; zooming with two fingers still works.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives. Then reload the remote's page on the phone.

@@ -432,6 +432,20 @@ before = told()
 ns["keep_choices"]("2 min after the TV started")
 assert told() == before and open(ns["CHANGES_FILE"]).read().count("Bluetooth was on again") == 2 \
     and sent[-1] == "cmd bluetooth_manager disable", "told once, written down and set back each time"
+# Watched packages: told and written down when the TV has one on, never changed; off or absent, nothing is said.
+seen = "package:org.droidtv.gel\npackage:org.droidtv.candeebug\n" + demo
+assert ns["watched_on"]("0\n#next#\n" + seen + "#next#\npackage:org.droidtv.candeebug\n") == ["org.droidtv.gel"]
+assert ns["watched_on"]("0\n#next#\n" + seen + "#next#\n" + seen) == [] and ns["watched_on"]("0\n#next#\n" + demo + "#next#\n") == []
+ns["adb"] = lambda *a, **k: "0\n#next#\n" + seen + "#next#\npackage:org.droidtv.candeebug\n" + demo  # gel on, the kept choices followed
+sent.clear()
+before = told()
+ns["keep_choices"]("after a TV restart")
+assert sent == [] and told() == before + 1 and "watched service enabled: org.droidtv.gel (after a TV restart), not changed" \
+    in open(ns["CHANGES_FILE"]).read() and ns["EV"][0][1] == "TV changed by itself: watched service enabled: org.droidtv.gel", \
+    "a watched package that is on is told and written down, and nothing is sent to the TV"
+ns["keep_choices"]("after a TV restart")
+assert told() == before + 1 and open(ns["CHANGES_FILE"]).read().count("watched service enabled") == 2, "told once in 10 minutes"
+assert not any(p in ns["SEC"]["unused/off"] or p in ns["SEC"]["unused/on"] for p in ns["WATCHED"]), "no switch touches a watched package"
 # The link keeper notices a TV restart by its uptime going down, and then looks at the kept choices; while Bluetooth
 # is kept off it also asks whether Bluetooth is on, every 5 seconds, and sets it off at once, at most once a minute.
 ns["link_state"] = lambda: "device"
