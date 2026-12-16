@@ -219,6 +219,10 @@ UNUSED = (
 # handles the Input key message (TV_INPUT_BUTTON) and holds the TV input permissions. On still turns it back on, for a
 # TV where an older version turned it off.
 FORMER_UNUSED = ("fusion.android.tv.demo",)
+# Watched only, never changed by the remote: TP Vision usage statistics and Google partner pings, turned off on the tested
+# TV by the owner with the home screen app. If the TV turns one on again (at a restart, like fusion.android.tv.demo), the
+# owner is told (owner panel, tv-changes.log, alerts.txt) and decides; found on the TV they are left as they are.
+WATCHED = ("org.droidtv.candeebug", "org.droidtv.gel", "com.google.android.partnersetup", "android.autoinstalls.config.tpv.device")
 SEC["unused/off"] = "for p in " + " ".join(UNUSED) + "; do pm disable-user --user 0 $p; done"
 SEC["unused/on"] = "for p in " + " ".join(UNUSED + FORMER_UNUSED) + "; do pm enable $p; done"
 # Bluetooth radio. Measured on the tested TV: turned off this way it comes back on after the TV restarts by itself.
@@ -284,13 +288,26 @@ def undone(choices, answer):
     return [c for c in choices if state.get(c.split("/")[0]) not in ("", c.split("/")[1])]
 
 
+def watched_on(answer):
+    """The watched packages (WATCHED) the TV has enabled, read from the answer to KEEP_ASK; [] when all are off or absent."""
+    _, installed, off = answer.split("#next#")
+    return [pkg for pkg in WATCHED if "package:" + pkg in installed.split() and "package:" + pkg not in off.split()]
+
+
 def keep_choices(why):
-    """Read the TV, record and set again every kept choice it undid. `why` says what prompted the look."""
+    """Read the TV, record and set again every kept choice it undid, and record every watched package it has on.
+    `why` says what prompted the look."""
     choices = saved_choices()
-    if not choices:
-        return
     try:
-        lost = undone(choices, ask(KEEP_ASK, timeout=12))
+        answer = ask(KEEP_ASK, timeout=12)
+        lost = undone(choices, answer)
+        for pkg in watched_on(answer):
+            what = "watched service enabled: " + pkg
+            if time.time() - TOLD.get(pkg, -1e9) >= 600:
+                TOLD[pkg] = time.time()
+                ev("TV changed by itself: " + what, why)
+            with open(CHANGES_FILE, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + what + " (" + why + "), not changed\n")
     except (subprocess.TimeoutExpired, OSError, ValueError):
         return
     for choice in lost:
