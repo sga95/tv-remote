@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.0 (2026-12-20)
+A new Audio key, next to the Keyboard key, switches to the next audio track of what is playing: on a film or channel with two tracks, the original language, without the TV's menu.
+What changes for you: on the Pi, send `/update remote` and send back the code it gives. Then reload the remote's page and try the key on a film that has the original language.
+
+- **New: Audio key.** Asked by the owner on 2026-12-20 ("la scelta della lingua al volo"). It sends Android's `KEYCODE_MEDIA_AUDIO_TRACK`, the key meant for "the next audio track", in the row with Back, Home, Menu and Keyboard (five columns now; in Smart it sits at the inner end, away from Back). Like every key it is a name in the `KEYS` table, so the page can send nothing else. It works only where the app on screen handles it: the TV's own channels and many players do, some apps ignore it. The Simple layout keeps its two keys and leaves it out. Checks: the key reaches the TV as `KEYCODE_MEDIA_AUDIO_TRACK`; the row seen at phone size in Smart and Touch. Not yet tried on the TV.
+
 ## 3.1.3 (2026-12-16)
 The remote now watches four usage statistics packages that are turned off on the tested TV and tells you, in the owner panel and by the Pi's Telegram alerts, if the TV turns one on again; it never changes them.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives. Nothing else to do; a message "TV changed by itself: watched service enabled: ..." means the TV re-enabled one.
