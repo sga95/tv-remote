@@ -66,6 +66,7 @@ KEYS = {  # button name -> Android key code
     "Vol+": "KEYCODE_VOLUME_UP", "Vol-": "KEYCODE_VOLUME_DOWN", "Mute": "KEYCODE_VOLUME_MUTE",
     "Ch+": "KEYCODE_CHANNEL_UP", "Ch-": "KEYCODE_CHANNEL_DOWN",
     "Play/Pause": "KEYCODE_MEDIA_PLAY_PAUSE", "Input": "KEYCODE_TV_INPUT",
+    "Audio": "KEYCODE_MEDIA_AUDIO_TRACK",  # the next audio track: on a channel or film with two, the original language
     "Pause": "KEYCODE_MEDIA_PAUSE",  # not on the page: for phone automations (pause only, never toggles)
     "Enter": "KEYCODE_ENTER",        # the keyboard's Search button
 }
@@ -1182,6 +1183,7 @@ ICONS = {
     "Home": _i('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'),
     "Back": _i('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
     "Menu": _i('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+    "Audio": _i('<path d="M4 6h16v10H11l-4 3v-3H4z"/><path d="M8 11h3M13 11h3"/>'),
     "Keyboard": _i('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h1M15 10h1M8 14h8"/>'),
     "Vol+": _i(_SPK + '<path d="M18 9v6M15 12h6"/>'),
     "Vol-": _i(_SPK + '<path d="M15 12h6"/>'),
@@ -1241,7 +1243,7 @@ svg{width:24px;height:24px}
 
 /* Rows under the pad: Back/Home/Menu, then three columns: volume pill, Power/Play/Input, channel pill */
 .nav,.dock{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.nav{grid-template-columns:repeat(4,1fr)}
+.nav{grid-template-columns:repeat(5,1fr)}
 #kb{position:fixed;left:0;right:0;top:0;z-index:30;display:grid;gap:8px;max-width:440px;margin:0 auto;background:var(--s);border:1px solid var(--bd);border-top:0;border-radius:0 0 18px 18px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;box-shadow:0 10px 30px #000c}
 #kb[hidden]{display:none}
 #kbt{font:16px/1.2 -apple-system,system-ui,sans-serif;height:44px;padding:0 12px;border-radius:12px;border:1.5px solid var(--ac);background:var(--bg);color:var(--tx);-webkit-user-select:text;user-select:text;outline:0}
@@ -2142,7 +2144,7 @@ def page(tok, admin=False, app=""):
         f'<section class=pad id=pad role=application aria-label="Touchpad: swipe to move, tap to select">{arrows}<i class=ring></i><i class=ghost></i></section>'
         f'<section class=dp>{dpad}</section>'
         f'<section class=nav>{key("Back")}{key("Home")}{key("Menu")}'
-        f'<button onclick="kbOpen()" aria-label="Keyboard">{ICONS["Keyboard"]}</button></section>'
+        f'<button onclick="kbOpen()" aria-label="Keyboard">{ICONS["Keyboard"]}</button>{key("Audio")}</section>'
         '<section class=dock>'
         f'<div class=pill>{key("Vol+", "v")}<div id=vol role=slider aria-label="Volume: drag up or down"><i></i><b>--</b></div>{key("Mute")}{key("Vol-", "v")}</div>'
         f'<div class=mid>{key("Power", "pw")}{key("Play/Pause")}{key("Input")}</div>'
