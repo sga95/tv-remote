@@ -359,8 +359,15 @@ for p in (owner_page, plain_page):
     assert "if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
     assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
         and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
+# Critical buttons ask before they act: in each function the question comes before the request, and no key sends Power by itself.
+for start, sends in (("const power =", "k('Power')"), ("const priv =", "press("), ("const revoke =", "press("), ("const secure =", "press("),
+                     ("const moveTv =", "press("), ("const restart =", "press(")):
+    body = owner_page.split(start, 1)[1]
+    assert 0 <= body.find("confirm(") < body.index(sends), start + " asks for a confirmation first"
+assert owner_page.count("k('Power')") == 1 and 'onclick="power()"' in plain_page, "Power goes through its question only"
+assert "press Power to turn the TV off" not in owner_page, "Power is standby: it is never offered as a way to cut the TV off"
 # Every key with an icon says what it does: a word under the icon, the same word a screen reader speaks.
-words = re.findall(r'<button class="?ic[^>]*aria-label="([^"]+)"><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
+words = re.findall(r'<button class="ic[^>]*aria-label="([^"]+)"><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
 assert all(spoken == shown for spoken, shown in words) and [shown for _, shown in words] == \
     ["Back", "Home", "Menu", "Keyboard", "Language", "Vol+", "Mute", "Vol-", "Power", "Play/Pause", "Input", "Ch+", "Ch-"], "a word under every icon"
 assert owner_page.count("onclick=\"help('sngo',this)\"") == 1 and "id=sngo" not in plain_page, "the song finder switch is on the owner page only"

@@ -1,14 +1,16 @@
 # Changelog
 
 ## 3.2.1 (2026-12-23)
-Every key of the remote now has a word under its icon, and the icons for language, input and keyboard are redrawn so they say what they do.
-What changes for you: on the Pi, send `/update remote` and send back the code it gives. Then reload the remote's page on the phone. The Audio key of 3.2.0 is now called Language; it does the same thing.
+Critical buttons, Power first, now ask for a confirmation before they act; every key has a word under its icon, and the icons for language, input and keyboard are clearer.
+What changes for you: on the Pi, send `/update remote` and send back the code it gives. Then reload the remote's page on the phone. The Audio key of 3.2.0 is now called Language; it does the same thing. Power now asks "Put the TV in standby?": tap OK.
 
+- **New: a second confirmation on critical buttons.** Asked by the owner on 2026-12-23. A button asks when the phone cannot undo it or when it takes a protection away: Power, Revoke all permissions, Bluetooth (both ways), Key expiry to NEVER, unblocking the microphone or the camera, and Use the new address, besides Clean restart, which asked already. Cancel sends nothing. The question is the browser's own dialog, which both phone apps already show. The keys used all the time do not ask.
+- **Fixed: Power is standby, not off.** Noticed by the owner: the TV comes back on the last screen, without a full start. Power sends Android's power key, which puts the TV in standby with Android still in memory. The page and the README now say so, and after a Clean restart that finds the TV more exposed the page says to unplug it, no longer to press Power.
 - **Changed: clearer keys.** Asked by the owner on 2026-12-23. The keys had an icon only, and some could be misread: Audio looked like a speech bubble, Input like "log out". Now each one has its word (Back, Home, Menu, Keyboard, Language, Power, Play/Pause, Input, Mute, Vol+, Vol-, Ch+, Ch-), in all five layouts. Language shows two scripts, Input an arrow going into a TV, Keyboard its rows of keys. The words are in the page's own HTML and the icons are drawn in the file, as before: nothing is loaded from elsewhere.
 - The words keep their size (10.5 px, 14 px in Simple) when the page shrinks the remote to fit a small screen. The 90s layout is the exception: its body gets narrower too, so there the words shrink with it, down to 7 px on the smallest screens.
 - The remote is as tall as before in every layout. In Smart the three columns are now equal; before, the channel keys took a few pixels from the others.
 - README: the opening picture now shows all five layouts (Smart, the default, was missing), and the picture of the whole remote shows Smart.
-- Checks: each icon key has a word, the same as its spoken name; drawn in Chromium in the five layouts at 390 x 844, 390 x 664 and 320 x 568, every word stays inside its key. Not yet seen on an iPhone.
+- Checks: in Chromium, with a stand-in for the TV, each critical button sends nothing on Cancel and one request on OK, and the other keys send at once; each icon key has a word, the same as its spoken name; drawn in Chromium in the five layouts at 390 x 844, 390 x 664 and 320 x 568, every word stays inside its key. Not yet seen on an iPhone.
 
 ## 3.2.0 (2026-12-20)
 A new Audio key, next to the Keyboard key, switches to the next audio track of what is playing: on a film or channel with two tracks, the original language, without the TV's menu.

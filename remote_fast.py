@@ -1394,6 +1394,9 @@ const T = '@TOK@';
 const press = path => { navigator.vibrate && navigator.vibrate(10); fetch('/'+T+'/'+path, {method: 'POST'}); };
 const k = name => press('key/' + encodeURIComponent(name));   // a remote key
 const a = name => press('app/' + encodeURIComponent(name));   // open an app
+// Critical buttons ask a second time (confirm) before they act: what the phone cannot undo, and what takes a protection away.
+// Power is one: it puts the TV in standby (Android's power key, not a shutdown), where a TV usually stops answering over the network.
+const power = () => { if (confirm('Put the TV in standby? The phone usually cannot wake it: you need the TV\\'s own remote or button.')) k('Power'); };
 // A sound preset: send it, then mark its button as the chosen one in its row.
 const s = (name, el) => { press('snd/' + encodeURIComponent(name)); el.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el)); };
 // Light an element up for a moment (feedback for swipes and taps).
@@ -1647,11 +1650,15 @@ const readPrivacy = () => { document.getElementById('pvt').onclick = null; dim([
 // A switch: ask for the opposite of what the TV last reported, then read the TV again.
 const priv = what => {
   if (!privacy || document.getElementById(what).disabled) return;
+  if (privacy[what + '_blocked'] && !confirm('Remove the block? Apps with the permission can use the ' + (what == 'mic' ? 'microphone' : 'camera') + ' again.')) return;
   press('priv/' + what + '/' + (privacy[what + '_blocked'] ? 'allow' : 'block'));
   setTimeout(readPrivacy, 700);
 };
 // Revoke all: take the microphone and camera permission away from every app, then read the TV again (it needs a few seconds).
-const revoke = el => { press('priv/apps/revoke'); el.textContent = 'Revoking...'; setTimeout(readPrivacy, 5000); };
+const revoke = el => {
+  if (!confirm('Take the microphone and camera permission away from every app? There is no undo button, and an app on screen may restart.')) return;
+  press('priv/apps/revoke'); el.textContent = 'Revoking...'; setTimeout(readPrivacy, 5000);
+};
 // Reading takes the TV about 2 seconds, so it is done when the panel scrolls into view, not on every page load.
 new IntersectionObserver(seen => { seen[0].isIntersecting && readPrivacy(); }).observe(document.getElementById('pvt'));
 
@@ -1749,6 +1756,10 @@ const readSecurity = () => { document.getElementById('sct').onclick = null; dim(
 // A switch: ask for the opposite of what the TV last reported, then read the TV again (Cast needs a few seconds to start or stop).
 const secure = what => {
   if (!secState || document.getElementById({cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex', bt: 'btb'}[what]).disabled) return;
+  const ask = what == 'bt' ? (secState.bt == 'on' ? 'Turn the Bluetooth of the TV off? Bluetooth remotes, headphones and speakers stop working, the TV\\'s own remote too if it is a Bluetooth one.'
+      : 'Turn the Bluetooth of the TV on? The flaws that arrive by radio are open again.')
+    : what == 'keys' && secState.keys != 'never' ? 'Never let accepted remote keys expire? A key accepted on the TV then works until someone removes it.' : '';
+  if (ask && !confirm(ask)) return;
   press('sec/' + (what == 'ads' ? 'ads/' + (secState.ads_limited ? 'free' : 'limit') : what == 'keys' ? 'keys/' + (secState.keys == 'never' ? 'week' : 'never') : what + '/' + (secState[what] == 'on' ? 'off' : 'on')));
   setTimeout(readSecurity, what == 'ads' || what == 'keys' ? 800 : 7000);
 };
@@ -1905,7 +1916,7 @@ const restart = async el => {
     const found = worse(was, now);
     note = 'Clean restart done in ' + took + ' s. Memory free before: ' + was.h.ram_free + ' MB.\\n'
       + (found.length ? 'CHECK, more exposed than before the restart:\\n' + found.map(f => '  - ' + f).join('\\n')
-          + '\\nIf you do not expect this, press Power to turn the TV off.\\n'
+          + '\\nIf you do not expect this, unplug the TV: Power only puts it in standby.\\n'
         : 'Nothing is more exposed than before: blocks, permissions, Cast, settings and port owners are as you left them.\\n');
     showPrivacy(now.p); showSecurity(now.s); showHealth(now.h);
   } finally { el.disabled = optimize.disabled = restarting = false; }
@@ -1934,7 +1945,10 @@ const showLink = j => {
     + (j.moved ? ' A device that claims to be your TV answers at ' + j.moved + '. Use it only if your TV is on now.' : ''); }
   if (mv) mv.hidden = !j.moved;
 };
-const moveTv = () => { press('link/move'); setTimeout(readLink, 3000); };
+const moveTv = () => {
+  if (!confirm('Use the new address? Every key then goes to the device that answers there. Say yes only if your TV is on now.')) return;
+  press('link/move'); setTimeout(readLink, 3000);
+};
 const readLink = () => fetch('/'+T+'/link').then(r => r.json()).then(showLink).catch(() => showLink({}));  // the remote itself unreachable: the page is dead anyway, no TV warning
 const reconnectTv = () => { press('link/reconnect'); setTimeout(readLink, 3000); };
 readLink(); setInterval(readLink, 20000);
@@ -2129,8 +2143,9 @@ def page(tok, admin=False, app=""):
     """Build the whole page. `tok` is the secret the page will use for its own requests; `admin` adds the status panel
     and, when `app` is given, the one link of the page: "Open in the app" (see app_link).
     Every name written into the page comes from the tables in this file, never from a visitor."""
-    def key(name, cls="", word=""):  # an icon and the word under it; it acts on touch-down, not on release, to feel instant
-        return f'<button class="ic {cls}" onpointerdown="k(\'{name}\')" aria-label="{word or name}">{ICONS[name]}<small>{word or name}</small></button>'
+    def key(name, cls="", word="", act=""):  # an icon and the word under it; it acts on touch-down, not on release, to feel instant
+        act = f'onclick="{act}"' if act else f'onpointerdown="k(\'{name}\')"'   # with act: on click, for what opens or asks
+        return f'<button class="ic {cls}" {act} aria-label="{word or name}">{ICONS[name]}<small>{word or name}</small></button>'
 
     apps = "".join(f'<button class=app style="--c:{colour}" onpointerdown="a(\'{name}\')">{name}</button>' for name, (_, colour) in APPS.items())
     sound = "".join(f'<button onclick="s(\'{name}\',this)">{name}</button>' for name in SND)  # a setting: on click, like the footer
@@ -2148,10 +2163,10 @@ def page(tok, admin=False, app=""):
         f'<section class=pad id=pad role=application aria-label="Touchpad: swipe to move, tap to select">{arrows}<i class=ring></i><i class=ghost></i></section>'
         f'<section class=dp>{dpad}</section>'
         f'<section class=nav>{key("Back")}{key("Home")}{key("Menu")}'
-        f'<button class=ic onclick="kbOpen()" aria-label="Keyboard">{ICONS["Keyboard"]}<small>Keyboard</small></button>{key("Audio", word="Language")}</section>'
+        f'{key("Keyboard", act="kbOpen()")}{key("Audio", word="Language")}</section>'
         '<section class=dock>'
         f'<div class=pill>{key("Vol+", "v")}<div id=vol role=slider aria-label="Volume: drag up or down"><i></i><b>--</b></div>{key("Mute")}{key("Vol-", "v")}</div>'
-        f'<div class=mid>{key("Power", "pw")}{key("Play/Pause")}{key("Input")}</div>'
+        f'<div class=mid>{key("Power", "pw", act="power()")}{key("Play/Pause")}{key("Input")}</div>'
         f'<div class=pill>{key("Ch+")}{key("Ch-")}</div>'
         '</section>'
         f'<h2 class=snd>Sound</h2><section class="seg snd">{sound}</section>'
