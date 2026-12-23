@@ -1179,12 +1179,12 @@ _SPK = '<path d="M4 9v6h4l5 4V5L8 9z"/>'  # the loudspeaker shared by the three 
 CHEV = _i('<path d="M6 15l6-6 6 6"/>')    # an arrow pointing up; CSS turns it for the other directions
 ICONS = {
     "Power": _i('<path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>'),
-    "Input": _i('<path d="M4 12h11"/><path d="M11 8l4 4-4 4"/><path d="M15 4h5v16h-5"/>'),
+    "Input": _i('<path d="M7 4h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7M9 21h8"/><path d="M2 10.5h11M9.5 7l3.5 3.5L9.5 14"/>'),  # an arrow into a TV
     "Home": _i('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'),
     "Back": _i('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
     "Menu": _i('<path d="M4 7h16M4 12h16M4 17h16"/>'),
-    "Audio": _i('<path d="M4 6h16v10H11l-4 3v-3H4z"/><path d="M8 11h3M13 11h3"/>'),
-    "Keyboard": _i('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h1M15 10h1M8 14h8"/>'),
+    "Audio": _i('<path d="M2.5 5.5h11M8 3v2.5M11 5.5c-.8 4-3.6 7-8 8.5M5 8.5c1.2 2.4 3 4.2 5.2 5.3"/><path d="M12 21l4.5-10.5L21 21M13.6 17.5h5.8"/>'),  # two scripts: languages
+    "Keyboard": _i('<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 15.5h8"/>'),
     "Vol+": _i(_SPK + '<path d="M18 9v6M15 12h6"/>'),
     "Vol-": _i(_SPK + '<path d="M15 12h6"/>'),
     "Mute": _i(_SPK + '<path d="M16 9l5 6M21 9l-5 6"/>'),
@@ -1221,6 +1221,8 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 button:disabled{opacity:.4}  /* nothing to act on (for example: no camera found) */
 [hidden]{display:none!important}  /* what this TV does not have (an app that is not installed, the sound presets) */
 svg{width:24px;height:24px}
+.ic{flex-direction:column;gap:3px;padding:0}  /* a key: the icon and, under it, the word that says what it does */
+.ic small{font-size:calc(10.5px / var(--z,1));line-height:1;white-space:nowrap}  /* --z: see fit(); the word stays readable when the remote shrinks */
 
 /* App row: each button has a short line in the app's own colour (--c) */
 .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -1256,7 +1258,6 @@ svg{width:24px;height:24px}
 .pill button{flex:1;border:0;background:transparent;height:auto;min-height:52px;border-radius:22px}
 .pill button:active{background:var(--s2)}
 .mid button{flex:1;height:auto;min-height:52px}
-.pill em{font-size:11px;font-weight:700;color:var(--mu);text-align:center;letter-spacing:.1em;font-style:normal}
 .pw{color:#ff6b61;border-color:#4a2522;background:#1c1213}
 
 /* Small headings and the "pick one" rows (Sound, Layout). .on = the chosen one */
@@ -1313,6 +1314,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .sm .dp{display:grid;grid-template:repeat(3,92px)/repeat(3,92px)}
 .sm .dp svg{width:34px;height:34px}
 .sm .go{font-size:20px;font-weight:700}
+.sm .ic small{font-size:calc(14px / var(--z,1))}
 
 /* Blocks that only some layouts show: volume bar, button D-pad, number pad */
 #vol,.dp,.num{display:none}
@@ -1345,6 +1347,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .r90 .seg button.on{background:#1f2c45;color:#fff;box-shadow:inset 0 0 0 1.5px var(--ac)}
 .r90 .pw{background:#c22d24;color:#fff}
 .r90 .go{border-radius:50%}
+.r90 .ic small{font-size:10px}  /* this body narrows with the zoom: the words shrink with it, or they would not fit */
 .r90 .pad{display:none}
 .r90 .dp,.r90 .num{display:grid}
 
@@ -1952,6 +1955,7 @@ const fit = () => {
   const height = M.offsetHeight;
   const zoom = Math.max(.7, Math.min(1.6, freeHeight / height, (innerWidth - 28) / M.offsetWidth));
   M.style.zoom = zoom;
+  M.style.setProperty('--z', Math.min(1, zoom));
   // Smart: the whole remote, apps included, goes down by up to 59 px (where the screen has that room), so the centre of
   // the touchpad comes under the thumb. Left = the screen without its top and bottom padding and the strip (36 px).
   if (document.body.classList.contains('oh')) {
@@ -2125,8 +2129,8 @@ def page(tok, admin=False, app=""):
     """Build the whole page. `tok` is the secret the page will use for its own requests; `admin` adds the status panel
     and, when `app` is given, the one link of the page: "Open in the app" (see app_link).
     Every name written into the page comes from the tables in this file, never from a visitor."""
-    def key(name, cls=""):  # a button with an icon; it acts on touch-down, not on release, to feel instant
-        return f'<button class="{cls}" onpointerdown="k(\'{name}\')" aria-label="{name}">{ICONS[name]}</button>'
+    def key(name, cls="", word=""):  # an icon and the word under it; it acts on touch-down, not on release, to feel instant
+        return f'<button class="ic {cls}" onpointerdown="k(\'{name}\')" aria-label="{word or name}">{ICONS[name]}<small>{word or name}</small></button>'
 
     apps = "".join(f'<button class=app style="--c:{colour}" onpointerdown="a(\'{name}\')">{name}</button>' for name, (_, colour) in APPS.items())
     sound = "".join(f'<button onclick="s(\'{name}\',this)">{name}</button>' for name in SND)  # a setting: on click, like the footer
@@ -2144,11 +2148,11 @@ def page(tok, admin=False, app=""):
         f'<section class=pad id=pad role=application aria-label="Touchpad: swipe to move, tap to select">{arrows}<i class=ring></i><i class=ghost></i></section>'
         f'<section class=dp>{dpad}</section>'
         f'<section class=nav>{key("Back")}{key("Home")}{key("Menu")}'
-        f'<button onclick="kbOpen()" aria-label="Keyboard">{ICONS["Keyboard"]}</button>{key("Audio")}</section>'
+        f'<button class=ic onclick="kbOpen()" aria-label="Keyboard">{ICONS["Keyboard"]}<small>Keyboard</small></button>{key("Audio", word="Language")}</section>'
         '<section class=dock>'
         f'<div class=pill>{key("Vol+", "v")}<div id=vol role=slider aria-label="Volume: drag up or down"><i></i><b>--</b></div>{key("Mute")}{key("Vol-", "v")}</div>'
         f'<div class=mid>{key("Power", "pw")}{key("Play/Pause")}{key("Input")}</div>'
-        f'<div class=pill>{key("Ch+")}<em>CH</em>{key("Ch-")}</div>'
+        f'<div class=pill>{key("Ch+")}{key("Ch-")}</div>'
         '</section>'
         f'<h2 class=snd>Sound</h2><section class="seg snd">{sound}</section>'
         '</main>'

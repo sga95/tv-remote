@@ -7,7 +7,7 @@ One small Python file. Nothing leaves your home network.
 
 `no cloud` &nbsp;·&nbsp; `no account` &nbsp;·&nbsp; `no third-party package` &nbsp;·&nbsp; `each claim names its test`
 
-<img src="docs/layouts.jpg" alt="Four of the layouts of the remote: Touch, Future, 90s and Simple" width="820">
+<img src="docs/layouts.jpg" alt="The five layouts of the remote: Smart (the default), Touch, Future, 90s and Simple; every key has a word under its icon" width="820">
 
 </div>
 
@@ -53,9 +53,9 @@ TV brands in detail: [Which TVs](#which-tvs). Each setup is drawn below. Not sur
 
 ## The remote, part by part
 
-One phone page, seven parts to know. Each one comes in three layers: the short version, what happens under the hood, and one thing most people never notice. The pictures are real screens of release 1.3.0, run against a stand-in for the TV, so every figure on them (memory, ports, counters) is an example, not a measurement of a real television.
+One phone page, seven parts to know. Each one comes in three layers: the short version, what happens under the hood, and one thing most people never notice. The first picture is the real page of release 3.2.1 in Smart, the default layout; the others are real screens of release 1.3.0. All were run against a stand-in for the TV, so every figure on them (memory, ports, counters) is an example, not a measurement of a real television.
 
-<p align="center"><img src="docs/parts/remote-whole.png" alt="The whole remote page on a phone: six app buttons, a touchpad, the back, home and menu keys, volume, power, play, input and channel keys, and four sound presets" width="300"></p>
+<p align="center"><img src="docs/parts/remote-whole.png" alt="The whole remote page on a phone in the Smart layout: six app buttons, four sound presets, then keys with a word under each icon: Power, Input, Play/Pause, Ch+, Ch-, Language, Keyboard, Home, Menu, Back, Mute, Vol+, Vol-, and the touchpad low on the right" width="300"></p>
 
 ### Same remote, five faces
 
@@ -155,7 +155,7 @@ Pick one with the **Layout** control in the settings below the remote; with Smar
 
 Every layout also has, unless it hides them on purpose:
 
-- **Keys**: Back, Home, Menu, Power, Play/Pause, Input, Volume (up, mute, down), Channel up and down, and Audio, next to the Keyboard key: the next audio track (`KEYCODE_MEDIA_AUDIO_TRACK`), so a film or channel that carries two can switch to the original language while it plays. It does something only where the app on screen handles the key; the Simple layout leaves it out.
+- **Keys**: Back, Home, Menu, Power, Play/Pause, Input, Volume (up, mute, down), Channel up and down, and Language, next to the Keyboard key: the next audio track (`KEYCODE_MEDIA_AUDIO_TRACK`; its name in the link is `Audio`), so a film or channel that carries two can switch to the original language while it plays. It does something only where the app on screen handles the key; the Simple layout leaves it out. Every key with an icon has its word under it.
 - **App launchers**: Netflix, Prime, YouTube, Spotify, Twitch, the launcher. Opening an app closes the other apps in the list, to free the TV's small RAM. Nothing runs in the background by design.
 - **Sound presets**: Voice, Movie, Night, Normal. They write the TV's own sound settings. Normal writes the values the tested TV had before the first preset (0, 0, 50, 50); your TV's own earlier values are not saved. The preset the TV has now is marked (blue outline), read from the TV when the page opens and when it comes back to the screen; if the four values were changed by hand on the TV and match no preset, none is marked.
 - **Song panel** (in the settings, under Layout), off until the owner switches it on: **What's playing?** asks the TV, read-only, what its apps say they are playing, the title, artist and album that a music or video app gives Android (`dumpsys media_session`, filtered on the TV so only the app, its play state and that text leave it). Nothing is heard: no microphone, no recording. Nothing is kept, and nothing leaves your home. An app that says nothing, as many films and ads do, shows nothing. The **Song finder** switch is on the owner page only; its choice is kept in `songfinder.txt`, and switching it is recorded in the owner panel and the alerts. Android 14 writes the play state as a word and earlier versions as a number: both are read.

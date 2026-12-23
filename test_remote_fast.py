@@ -359,6 +359,10 @@ for p in (owner_page, plain_page):
     assert "if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
     assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
         and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
+# Every key with an icon says what it does: a word under the icon, the same word a screen reader speaks.
+words = re.findall(r'<button class="?ic[^>]*aria-label="([^"]+)"><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
+assert all(spoken == shown for spoken, shown in words) and [shown for _, shown in words] == \
+    ["Back", "Home", "Menu", "Keyboard", "Language", "Vol+", "Mute", "Vol-", "Power", "Play/Pause", "Input", "Ch+", "Ch-"], "a word under every icon"
 assert owner_page.count("onclick=\"help('sngo',this)\"") == 1 and "id=sngo" not in plain_page, "the song finder switch is on the owner page only"
 # Each help text is one whole JavaScript string: an apostrophe left unescaped (What's) would stop the whole page script.
 helps = plain_page.split("const HELP = {\n", 1)[1].split("\n};", 1)[0].splitlines()
