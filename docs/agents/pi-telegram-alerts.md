@@ -159,7 +159,7 @@ L=$(
   elif ip -4 -o addr show scope global | grep -q " $CERT/"; then yes "Address matches the certificate"
   else no "Address changed: the phone cannot connect"; fi
   TV=$(uline "$DIR/tv.txt" | cut -d: -f1 | tr -cd '0-9.')
-  [ -n "$TV" ] && ping -c1 -W3 "$TV" >/dev/null 2>&1 && yes "TV reachable" || no "TV not answering (off or off the network)"
+  [ -n "$TV" ] && ping -c1 -W3 "$TV" >/dev/null 2>&1 && yes "TV on the network" || no "TV not answering (off or off the network)"
 )
 BAD=$(printf "%s\n" "$L" | grep -c "❌")
 V=$(uline "$DIR/version.txt" | tr -cd '0-9A-Za-z.+-'); V=${V:-?}
@@ -584,7 +584,7 @@ pi5 · 10 Dec, 01:20
   ✅ Port 8765 listening
   ✅ Network and router ok
   ✅ Address matches the certificate
-  ✅ TV reachable
+  ✅ TV on the network
   Version 2.1.3 · certificate until 18 Nov 2027
   Pi up 4 d 10 h · 48 °C · 7310 MB free
 ```

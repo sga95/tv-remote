@@ -141,7 +141,7 @@ DELS = {str(n): "input keyevent " + " ".join(["KEYCODE_DEL"] * n) for n in range
 # Prime asks who is watching, the results come after the profile is picked). The text is the same TYPE_OK text, a space
 # travels as +, and the link is sent only while that app is on screen.
 FINDS = {"com.amazon.amazonvideo.livingroom": "https://app.primevideo.com/search?phrase="}
-FRONT_ASK = "dumpsys activity activities | grep -m1 topResumedActivity"
+FRONT_ASK = "dumpsys activity activities | grep -m1 -e topResumedActivity -e mResumedActivity"   # Android 12 has only the second name
 
 
 def front_find():
@@ -176,8 +176,12 @@ PRIV["apps/revoke"] = _HOLDERS + (" | while read a b c; do case $a in Package) p
 # One read-only question for the Privacy panel, answered in four parts separated by the @ marks:
 # the state of the two blocks, how many cameras the TV sees, its audio inputs, and which apps hold the permissions.
 PRIV_ASK = ("dumpsys sensor_privacy; echo @cam; dumpsys media.camera | grep 'Number of camera devices'; "
-            "echo @in; dumpsys media.audio_policy | grep -E '^  [0-9]+\\. Port ID.*AUDIO_DEVICE_IN_'; "
-            "echo @apps; " + _HOLDERS)
+            "echo @in; dumpsys media.audio_policy | grep -E '^  [0-9]+\\. Port ID.*AUDIO_DEVICE_IN_|^  - (tag name|type: AUDIO_DEVICE_IN_)'; "
+            "echo @apps; " + _HOLDERS + "; echo @shared; dumpsys package shared-users "
+            "| grep -E '^  SharedUser \\[|android.permission.(RECORD_AUDIO|CAMERA): granted=true'")
+# System parts that share one identity: Android lists their permissions apart from the apps', and Revoke does not touch them.
+SHARED = {"android.uid.system": "Android itself", "android.uid.systemui": "Android's screen (System UI)", "com.google.uid.shared": "Google Play services",
+          "android.uid.shell": "network debugging (adb)"}
 
 # Security panel. A read-only look at the settings that decide who can watch, listen or get in, plus two switches.
 CAST = "com.google.android.apps.mediashell"  # Google's Cast receiver ("Chromecast built-in"): lets any device on the Wi-Fi send video to the TV
@@ -186,7 +190,8 @@ SEC = {
     "cast/off": "pm disable-user --user 0 " + CAST,
     # On again: enable it and start its service (measured: without the start it only comes back after a TV restart).
     "cast/on": "pm enable " + CAST + "; am startservice -n " + CAST + "/.MediaShellCastReceiverService",
-    # Ask apps not to personalise advertising. A request to well-behaved apps, not a block: it cannot be verified from here.
+    # The setting limit_ad_tracking. Only Amazon documents it, for Fire TV; Google Play services keeps the choice of a TV with
+    # Google in its own menu (Settings, Privacy, Ads), out of adb's reach. So on such a TV this may change nothing.
     "ads/limit": "settings put secure limit_ad_tracking 1", "ads/free": "settings delete secure limit_ad_tracking",
 }
 # Key expiry: Android forgets "always allow" adb keys after this many ms of the first disconnect (factory 7 days), and the remote
@@ -215,6 +220,9 @@ UNUSED = (
     "com.android.federatedcompute.services",         # Privacy Sandbox: learning from usage data
     "com.android.nearby.halfsheet",                  # "device nearby" pop-ups
     "com.google.android.tv.remote.service",          # Android TV remote service: phone apps as remote, ports 6466/6467
+    # The first four again, as Google builds them: the names on a TV with Google (seen on Google's TV systems, Android 13, 14 and 16).
+    "com.google.android.adservices.api", "com.google.android.ondevicepersonalization.services",
+    "com.google.android.federatedcompute", "com.google.android.nearby.halfsheet",
 )
 # Once in the list as the shop demo of Philips TVs, never turned off since 3.1.1: on the tested TV it is a system app that
 # handles the Input key message (TV_INPUT_BUTTON) and holds the TV input permissions. On still turns it back on, for a
@@ -227,7 +235,9 @@ WATCHED = ("org.droidtv.candeebug", "org.droidtv.gel", "com.google.android.partn
 SEC["unused/off"] = "for p in " + " ".join(UNUSED) + "; do pm disable-user --user 0 $p; done"
 SEC["unused/on"] = "for p in " + " ".join(UNUSED + FORMER_UNUSED) + "; do pm enable $p; done"
 # Bluetooth radio. Measured on the tested TV: turned off this way it comes back on after the TV restarts by itself.
-SEC["bt/off"], SEC["bt/on"] = "cmd bluetooth_manager disable", "cmd bluetooth_manager enable"
+# Before Android 13 (level 33) "cmd" has no such word and does nothing, without an error: there "svc" is the way.
+SEC["bt/off"], SEC["bt/on"] = ("cmd bluetooth_manager %s; [ $(getprop ro.build.version.sdk) -ge 33 ] || svc bluetooth %s" % (do, do)
+                               for do in ("disable", "enable"))
 # Kept choices. A TV can undo some switches by itself: the tested TV turned Bluetooth on again and re-enabled
 # fusion.android.tv.demo (see FORMER_UNUSED) at a night restart, without telling anyone. The last press of the Unused
 # services and Bluetooth switches is saved in choices.txt; when the remote sees that the TV restarted (its uptime went
@@ -295,6 +305,21 @@ def watched_on(answer):
     return [pkg for pkg in WATCHED if "package:" + pkg in installed.split() and "package:" + pkg not in off.split()]
 
 
+def followed(choice):
+    """Whether the TV follows a kept choice just set again, read from the TV: three looks, 3 seconds apart, since it
+    needs a moment. None when it does not answer."""
+    left = [choice]
+    for _ in range(3):
+        time.sleep(3)
+        try:
+            left = undone([choice], ask(KEEP_ASK, timeout=12))
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            left = None
+        if left == []:
+            return True
+    return None if left is None else False
+
+
 def keep_choices(why):
     """Read the TV, record and set again every kept choice it undid, and record every watched package it has on.
     `why` says what prompted the look."""
@@ -306,7 +331,7 @@ def keep_choices(why):
             what = "watched service enabled: " + pkg
             if time.time() - TOLD.get(pkg, -1e9) >= 600:
                 TOLD[pkg] = time.time()
-                ev("TV changed by itself: " + what, why)
+                ev("TV changed, not by this remote: " + what, why)
             with open(CHANGES_FILE, "a", encoding="utf-8") as f:
                 f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + what + " (" + why + "), not changed\n")
     except (subprocess.TimeoutExpired, OSError, ValueError):
@@ -319,15 +344,18 @@ def keep_choices(why):
             except (subprocess.TimeoutExpired, OSError, ValueError):
                 found = ""
             what += " (" + found + ")" if found else ""
+        tv(SEC[choice])
+        result = {True: "set back", False: "NOT set back: the TV did not obey", None: "sent back, the TV did not answer"}[followed(choice)]
+        if result != "set back":
+            what += ", " + result
         if time.time() - TOLD.get(choice, -1e9) >= 600:  # the same change is told at most once in 10 minutes; the log keeps all
             TOLD[choice] = time.time()
-            ev("TV changed by itself: " + what, why)
+            ev("TV changed, not by this remote: " + what, why)
         try:
             with open(CHANGES_FILE, "a", encoding="utf-8") as f:
-                f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + what + " (" + why + "), set back\n")
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + what + " (" + why + ")" + (", set back" if result == "set back" else "") + "\n")
         except OSError:
             pass
-        tv(SEC[choice])
 # The read-only question, in seventeen parts separated by "#next#": accessibility services, apps that read notifications,
 # location, voice hotword, apps allowed to install apps, apps allowed to read usage, the advertising request,
 # the Cast receiver (installed? disabled?), the network ports the TV listens on with the user id that owns each,
@@ -379,8 +407,9 @@ PORTS = {5555: "network debugging (adb, what this remote uses)", 8008: "Cast", 8
 # opened), the second freed 146 MB of storage. Caches are rewritten afterwards, so this is not something to press daily.
 # A third step comes first: close the streaming apps of the APPS list that are NOT on screen. Some TVs start an app
 # by themselves after a restart, or an app is opened from the TV's own menu, where this remote cannot close the others.
-# The check runs on the TV: it reads which app is on screen and skips it, so what is being watched is never closed.
-_CLOSE_OTHERS = ("fg=$(dumpsys activity activities | grep -m1 topResumedActivity); for p in "
+# The check runs on the TV: it reads which app is on screen and skips it, so what is on screen is never closed.
+# If the TV does not say what is on screen, nothing is closed: the app being watched could be among them.
+_CLOSE_OTHERS = ('fg=$(dumpsys activity activities | grep -m1 -e topResumedActivity -e mResumedActivity); [ -n "$fg" ] && for p in '
                  + " ".join(pkg for pkg, _ in APPS.values() if pkg != LAUNCHER)
                  + '; do case "$fg" in *"$p/"*) ;; *) am force-stop $p;; esac; done')
 TUNE = {"run": _CLOSE_OTHERS + "; am kill-all; pm trim-caches 999G"}
@@ -388,17 +417,20 @@ TUNE = {"run": _CLOSE_OTHERS + "; am kill-all; pm trim-caches 999G"}
 # 68 seconds, network debugging came back by itself, and every privacy and security setting was as it had been left.
 # The page takes a picture of those settings before and compares after; see "Clean restart" in the page script.
 TUNE["restart"] = TUNE["run"] + "; reboot"
+TUNE["off"] = "reboot -p"  # a real shutdown: Android stops. The Power key (KEYCODE_POWER) is only standby
 # The read-only question for the Optimize panel: memory, storage of the data partition, seconds since the TV started,
 # the Android version and the date of the last security patch the TV received. Last, the three parts of Android that
 # the app store keeps updating even when the TV maker has stopped: the WebView (the web engine inside apps),
 # Google Play services and the "Google Play system update" (system modules Google updates itself). Then whether
-# Bluetooth is on and whether the TV has an NFC reader at all, for the Known flaws panel.
+# Bluetooth is on, whether the TV has an NFC reader at all, whether Wi-Fi is on and whether "Wireless debugging" (a second,
+# separate door of network debugging, which this remote does not use) is on, for the Known flaws panel.
 TUNE_ASK = ("grep -E 'MemTotal|MemAvailable' /proc/meminfo; echo @disk; df /data | tail -1; echo @up; cat /proc/uptime; "
             "echo @os; getprop ro.build.version.release; getprop ro.build.version.security_patch; "
             "echo @layers; dumpsys webviewupdate | grep 'Current WebView package'; "
             "dumpsys package com.google.android.gms | grep -m1 lastUpdateTime; "
             "dumpsys package com.google.android.modulemetadata | grep -m1 versionName; "
-            "echo @bt; settings get global bluetooth_on; echo @nfc; pm has-feature android.hardware.nfc")
+            "echo @bt; settings get global bluetooth_on; echo @nfc; pm has-feature android.hardware.nfc; "
+            "echo @net; settings get global wifi_on; settings get global adb_wifi_enabled")
 
 # ============================================================ 3. Secrets and pairing
 # Two secrets, each one the first part of an address:
@@ -585,8 +617,8 @@ def app_link(address, ticket, android=False):
 
 # ============================================================ 4. Talking to the TV
 # Health counters for the owner panel: memory only, never written to disk, no history of keys.
-ST = {"start": time.time(), "taps": 0, "restarts": 0, "ms_sum": 0.0, "ms_max": 0.0, "bad": 0, "locks": 0, "last_bad": "",
-      "paired": 0, "last_pair": ""}
+ST = {"start": time.time(), "taps": 0, "dropped": 0, "restarts": 0, "ms_sum": 0.0, "ms_max": 0.0, "bad": 0, "locks": 0, "last_bad": "",
+      "paired": 0, "last_pair": "", "alert": False}
 _sh, _lock = None, threading.Lock()  # the one long-lived `adb shell`, and a lock so two taps never write into it at once
 
 
@@ -719,11 +751,13 @@ def tv(cmd, tap=False):
     just one line written into it. If that shell died (TV restarted, Wi-Fi dropped) it is reopened once.
     A tap from the page (tap=True) is sent at once or not at all: while the TV cannot be reached, taps are dropped
     instead of piling up and arriving late, since a late Power is a nasty surprise. A shell that stops reading
-    is ended after 2 seconds, so one stalled link can never hold the remote for good."""
+    is ended after 2 seconds, so one stalled link can never hold the remote for good.
+    Returns True when the line was handed to adb, False when it was dropped. What the TV did with it is not known here."""
     global _sh
-    t0 = time.perf_counter()
+    t0, sent = time.perf_counter(), False
     if not _lock.acquire(timeout=1 if tap else -1):  # another tap is still reaching the TV
-        return
+        ST["dropped"] += 1
+        return False
     try:
         for _ in range(2):  # first try, plus one retry after reopening the shell
             try:
@@ -741,13 +775,18 @@ def tv(cmd, tap=False):
                     _sh.stdin.flush()
                 finally:
                     stall.cancel()
+                sent = True
                 break
             except (OSError, subprocess.TimeoutExpired):
                 _sh = None
-        ms = (time.perf_counter() - t0) * 1000
-        ST["taps"] += 1
-        ST["ms_sum"] += ms
-        ST["ms_max"] = max(ST["ms_max"], ms)
+        if sent:
+            ms = (time.perf_counter() - t0) * 1000
+            ST["taps"] += 1
+            ST["ms_sum"] += ms
+            ST["ms_max"] = max(ST["ms_max"], ms)
+        else:
+            ST["dropped"] += 1
+        return sent
     finally:
         _lock.release()
 
@@ -792,16 +831,20 @@ def profile():
 def privacy():
     """What the Privacy panel shows, read from the TV each time, never assumed and never stored; {} if the TV does not answer.
     Example: {"mic_blocked": False, "cam_blocked": False, "cameras": 0, "mics": ["Built-In Mic"],
-              "mic_apps": ["Netflix", "com.example.app"], "cam_apps": []}"""
+              "mic_apps": ["Netflix", "com.example.app"], "cam_apps": [], "mic_system": ["Android itself"], "cam_system": []}"""
     try:
-        state, cameras, inputs, holders = re.split(r"@cam|@in|@apps", ask(PRIV_ASK, timeout=12))
-    except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its four parts
+        state, cameras, inputs, holders, shared = re.split(r"@cam|@in|@apps|@shared", ask(PRIV_ASK, timeout=12))
+    except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its five parts
         return {}
     # In the system's report sensor 1 is the microphone and 2 the camera; state 1 means the block is on.
-    block = dict(re.findall(r"sensor=(\d)\s+toggles=\{\s+toggle_type=\d+\s+state_type=(\d)", state))
+    # Android 12 writes it another way: "sensor=1 is_enabled=true".
+    block = dict(re.findall(r"sensor=(\d)\s+toggles=\{\s+toggle_type=\d+\s+state_type=(\d)", state)
+                 + [(sensor, "1") for sensor in re.findall(r"sensor=(\d)\s+is_enabled=true", state)])
     count = re.search(r"devices: (\d+)", cameras)
     # Audio inputs that can be a microphone (built in, USB, Bluetooth, headset). HDMI, tuner and line inputs are left out.
-    mics = [name for name, kind in re.findall(r'"([^"]+)"; \{AUDIO_DEVICE_IN_(\w+)', inputs) if re.search("MIC|USB|BLUETOOTH|HEADSET", kind)]
+    # Android 12 uses two lines for each: its name, then its type (only the types of inputs are asked for).
+    mics = [name for name, kind in re.findall(r'"([^"]+)"; \{AUDIO_DEVICE_IN_(\w+)', inputs)
+            + re.findall(r"tag name: ([^\n]+)\n\s*- type: AUDIO_DEVICE_IN_(\w+)", inputs) if re.search("MIC|USB|BLUETOOTH|HEADSET", kind)]
     # Walk the app list: remember the app each "Package [name]" line names, and file it under every permission line that follows.
     label = {pkg: name for name, (pkg, _) in APPS.items()}  # show "Netflix" rather than its package name
     holding, app = {"RECORD_AUDIO": [], "CAMERA": []}, ""
@@ -812,9 +855,15 @@ def privacy():
             app = label.get(named[1], named[1])
         elif granted and app not in holding[granted[1]]:
             holding[granted[1]].append(app)
+    system = {"RECORD_AUDIO": [], "CAMERA": []}
+    for name, lines in re.findall(r"SharedUser \[([\w.]+)\][^\n]*\n((?:(?!  SharedUser)[^\n]*\n?)*)", shared):
+        for what in system:
+            if what + ": granted=true" in lines:
+                system[what].append(SHARED.get(name, name))
     return {"mic_blocked": block.get("1") == "1", "cam_blocked": block.get("2") == "1",
             "cameras": int(count[1]) if count else None, "mics": mics,
-            "mic_apps": holding["RECORD_AUDIO"], "cam_apps": holding["CAMERA"]}
+            "mic_apps": holding["RECORD_AUDIO"], "cam_apps": holding["CAMERA"],
+            "mic_system": system["RECORD_AUDIO"], "cam_system": system["CAMERA"]}
 
 
 # Song finder, off until the owner switches it on. "What's playing?" asks the TV, read-only, what its media apps say they
@@ -916,10 +965,13 @@ def security():
         if not loopback(address):
             doors[int(port)] = owner.get(uid, "unknown program") if uid else "the system"
     return {"accessibility": services(access), "listeners": services(listeners),
-            "location_on": location.strip() not in ("0", "null"), "hotword_on": hotword.strip() == "1",
+            # None = the TV does not say. The setting read for the hotword is Android's; the Google Assistant of a TV
+            # keeps its own, which cannot be read from here, so a missing value must never read as "off".
+            "location_on": {"0": False, "null": None, "": None}.get(location.strip(), True),
+            "hotword_on": {"1": True, "0": False}.get(hotword.strip()),
             "installers": packages(installers), "usage": packages(usage), "ads_limited": ads.strip() == "1",
             "cast": "none" if not installed else "off" if disabled else "on", "unused": unused,
-            "keys": "never" if expiry.strip() == "0" else "week",
+            "keys": {"0": "never", "604800000": "week", "null": "week", "": "week"}.get(expiry.strip(), "other"),  # null = Android's own 7 days
             "bt": "on" if bt.strip() == "1" else "off" if bt.strip() == "0" else "none",
             "home_version": version,  # "" when Free My TV is not installed
             "home_off": home_off,
@@ -953,26 +1005,28 @@ REACH = {"CVE-2026-28639": "nfc", "CVE-2026-49882": "nfc", "CVE-2026-49884": "nf
 
 
 # What the remote and its guide do about each way in, for the Known flaws panel. "closed": that way cannot reach the
-# TV now; "absent": the TV does not have that part at all (no NFC reader); "open": it can; "reduced": narrower
-# thanks to the remote, but not closed; "unknown": nobody can say.
-# "by" says who closed or narrowed it: "app" (this remote did it, the page writes "solved by this app" or "reduced by
-# this app") or "tv" (the TV itself, for example it has no NFC reader). Written plainly on purpose: a way the remote
+# TV now; "absent": the TV does not have that part at all (no NFC reader); "open": it can; "needs": it can too, but only
+# through an app already on the TV; "unknown": nobody can say.
+# "by" says who closed it: "app" (this remote did it, the page writes "solved by this app") or "tv" (anything else). Written plainly on purpose: a way the remote
 # needs (network debugging) is marked open, and Bluetooth counts as solved by this app only when its switch was used.
 WAYS = {
-    "adb": ("open", "network debugging is on, and this remote needs it. Keep the TV on a network only your own devices use "
-                    "(README, \"Home setups, drawn\"); the Security panel lists the TV's open doors"),
+    "adb": ("open", "network debugging is on, and this remote needs it. Its door also takes certificates, which is where this flaw is, "
+                    "even with Wireless debugging off (seen on Android TV 12, 13, 14 and 16). Keep the TV on a network only your own devices use "
+                    "(README, \"When updates stop\"); the Security panel lists the TV's open doors"),
     "wifi": ("open", "a device on the same wireless network. A TV on a cable, or on a network of its own, keeps other "
-                     "devices away (README, \"Home setups, drawn\")"),
+                     "devices away (README, \"When updates stop\")"),
     "content": ("open", "a video, font or protected stream that an app opens. Fewer apps make it smaller"),
     "unknown": ("unknown", "the bulletin does not say enough to tell how it arrives"),
 }
 
 
-def shield(m, bt, nfc, kept=()):
+def shield(m, bt, nfc, kept=(), wifi=None, play="", wireless=None):
     """The flaws of missing() sorted by the way they reach the TV, each with whether that way is closed now and by whom.
-    bt and nfc are what the TV reports (True, False, or None when it does not say); kept is saved_choices().
+    bt, nfc and wifi are what the TV reports (True, False, or None when it does not say); kept is saved_choices(); play is the
+    date of its last Google Play system update, "" when unknown: some fixes also come with one, without the TV's maker.
+    wireless is True when Wireless debugging, a second door that this remote does not use, is on.
     Example: [{"way": "nfc", "state": "absent", "by": "tv", "why": "this TV has no NFC reader", "cves": [...]},
-              ..., {"way": "app", "state": "reduced", "by": "app", "why": "...", "count": 820}]"""
+              ..., {"way": "app", "state": "needs", "by": "tv", "why": "...", "count": 820}]"""
     if not m:
         return []
     ways = dict(WAYS)
@@ -982,21 +1036,40 @@ def shield(m, bt, nfc, kept=()):
     ways["bluetooth"] = {False: ("closed", "Bluetooth is off: turned off with the Bluetooth switch of the Security "
                                            "panel, and this remote keeps it off, also after the TV restarts")
                          if "bt/off" in kept else
-                         ("closed", "Bluetooth is off, turned off on the TV itself. The Bluetooth switch of the Security "
-                                    "panel would also keep it off after the TV restarts"),
+                         ("closed", "Bluetooth is off, but this remote does not keep it off: the TV may turn it on again, for example "
+                                    "when it restarts. Off chosen with the Bluetooth switch of the Security panel is kept"),
                          True: ("open", "Bluetooth is ON: anyone within radio range. Turn it off with the Bluetooth "
                                         "switch of the Security panel")}.get(
                              bt, ("unknown", "the TV does not say whether Bluetooth is on"))
+    if wireless:
+        ways["adb"] = ("open", "Wireless debugging is on too: turn it off in the TV's Developer options, this remote does not use it. N" + ways["adb"][1][1:])
+    if wifi is False:
+        ways["wifi"] = ("closed", "Wi-Fi is off on the TV: it is on a network cable, or on no network. This remote does not keep it off")
     by_app = {"bluetooth": "bt/off" in kept}   # the only way in that a switch of this remote closes
     rows = [{"way": way, "state": ways[way][0], "by": "app" if by_app.get(way) and ways[way][0] == "closed" else "tv",
-             "why": ways[way][1], "cves": m["reach"][way]}
+             "why": ways[way][1] + by_play(m, m["reach"][way], play), "cves": m["reach"][way]}
             for way in ("nfc", "bluetooth", "adb", "wifi", "content", "unknown") if m["reach"].get(way)]
     local = m["critical"] + m["high"] - len(m["remote"])
     if local:  # privilege, information and denial-of-service flaws: they need code already running on the TV
-        rows.append({"way": "app", "state": "reduced", "by": "app", "count": local,
-                     "why": "it needs an app already on the TV. This remote installs no app, and the Security panel "
-                            "flags every app that can install apps, read the screen or read notifications"})
+        rows.append({"way": "app", "state": "needs", "by": "tv", "count": local,
+                     "why": "it needs an app already on the TV. This remote closes none of these: keep few apps, from makers "
+                            "you trust. The Security panel shows which apps can install apps, read the screen or read notifications"})
     return rows
+
+
+def by_play(m, cves, play):
+    """The sentence about the flaws in cves whose fix also comes with a Google Play system update; "" when there is none."""
+    fixes = {cve: m["play"][cve] for cve in cves if cve in m.get("play", {})}
+    if not fixes:
+        return ""
+    late = [cve for cve, month in fixes.items() if month > play[:7]]
+    text = ". Google can also fix %s without the TV's maker, with a Google Play system update of %s or later" % (
+        ", ".join(late or fixes), max(fixes[cve] for cve in late or fixes))
+    if not play:
+        return text + ": the TV does not say the date of its last one"
+    if late:
+        return text + ": this TV's is of " + play + ", so it does not have it"
+    return text + ": this TV's is of " + play + ", so the fix may be in already, but the TV does not say it"
 
 
 def loopback(address):
@@ -1014,6 +1087,7 @@ def missing(android, patch):
     Example: {"critical": 40, "high": 291, "remote": ["CVE-2025-48593", ...], "first": "2025-08", "last": "2026-11", "made": "2026-11-12"}
     "remote" lists the flaws of the kind RCE (usable from a distance, without touching the TV), the ones that matter most.
     "reach" groups them by how they arrive (see REACH): {"nfc": [...], "content": [...], "unknown": [...]}.
+    "play" holds the ones that a Google Play system update also fixes, with the month of the fix: {"CVE-2026-0073": "2026-05"}.
     "ended", only for an Android version out of support: the last month a bulletin listed it. From then on its new flaws
     are neither listed nor fixed, so the counts stop growing although the TV only gets less safe."""
     months = sorted(month for month in CVE.get("bulletins", {}) if month > patch[:7])
@@ -1024,8 +1098,9 @@ def missing(android, patch):
     reach = {}
     for cve in remote:
         reach.setdefault(REACH.get(cve, "unknown"), []).append(cve)
+    play = {cve: month for month in months for cve in CVE.get("play", {}).get(month, []) if cve in remote}
     found = {"critical": sum(fix[3] == "Critical" for fix in fixes), "high": sum(fix[3] == "High" for fix in fixes),
-             "remote": remote, "reach": reach, "first": months[0], "last": months[-1], "made": CVE.get("made", "")}
+             "remote": remote, "reach": reach, "play": play, "first": months[0], "last": months[-1], "made": CVE.get("made", "")}
     every = sorted(CVE["bulletins"])
     listed = [month for month in every if any(android in fix[4].split(",") for fix in CVE["bulletins"][month])]
     if not set(listed) & set(every[-3:]):  # in none of the last three bulletins: no longer supported
@@ -1037,28 +1112,30 @@ def health():
     """What the Optimize panel shows, in MB and hours, read from the TV each time; {} if the TV does not answer.
     Example: {"ram_free": 738, "ram_total": 1686, "disk_free": 5706, "disk_total": 7471, "seconds": 14563, "hours": 4,
               "android": "14", "patch": "2025-07-05", "webview": "157.0.8103.40", "play_services": "2026-11-09",
-              "play_system": "2024-05-01", "bluetooth": False}   (a text is "" and bluetooth None when the TV does not state it)"""
+              "play_system": "2024-05-01", "bluetooth": False, "wifi": True, "wireless_debugging": False}   (a text is "" and the last ones None when the TV does not state it)"""
     def find(pattern, text):  # the first group of the pattern, or "" if it is not there
         found = re.search(pattern, text)
         return found[1] if found else ""
 
     try:
-        mem, disk, up, system, layers, bt, nfc = re.split(r"@disk|@up|@os|@layers|@bt|@nfc", ask(TUNE_ASK, timeout=10))
+        mem, disk, up, system, layers, bt, nfc, net = re.split(r"@disk|@up|@os|@layers|@bt|@nfc|@net", ask(TUNE_ASK, timeout=10))
         kb = {name: int(value) for name, value in re.findall(r"(MemTotal|MemAvailable):\s+(\d+)", mem)}
         size, used, free = (int(n) for n in disk.split()[1:4])  # df prints: device, size, used, free (in kB), percent, mount point
         # Only real version numbers and dates are passed on to the page, never free text from the TV.
         android, patch = find(r"([\d.]+)", system), find(r"(\d{4}-\d{2}-\d{2})", system)
         known = missing(android, patch)
         bt, nfc = {"1": True, "0": False}.get(bt.strip()), {"true": True, "false": False}.get(nfc.strip())  # None: not said
-        return {"missing": known, "shield": shield(known, bt, nfc, saved_choices()),
+        wifi, wireless = (net.split() + ["", ""])[:2]   # wifi_on: 2 is on in flight mode, 3 is off because of flight mode
+        wifi, wireless = {"0": False, "1": True, "2": True, "3": False}.get(wifi), {"0": False, "null": False, "1": True}.get(wireless)
+        play = find(r"versionName=(\d{4}-\d{2}(?:-\d{2})?)", layers)   # some say the month only
+        return {"missing": known, "shield": shield(known, bt, nfc, saved_choices(), wifi, play, wireless),
                 "ram_free": kb["MemAvailable"] // 1024, "ram_total": kb["MemTotal"] // 1024,
                 "disk_free": free // 1024, "disk_total": size // 1024,
                 "seconds": int(float(up.split()[0])), "hours": int(float(up.split()[0]) // 3600),
                 "android": android, "patch": patch,
                 "webview": find(r"WebView package[^\n]*?, ([\d.]+)\)", layers),
                 "play_services": find(r"lastUpdateTime=(\d{4}-\d{2}-\d{2})", layers),
-                "play_system": find(r"versionName=(\d{4}-\d{2}-\d{2})", layers),
-                "bluetooth": bt, "nfc": nfc}
+                "play_system": play, "bluetooth": bt, "nfc": nfc, "wifi": wifi, "wireless_debugging": wireless}
     except (subprocess.TimeoutExpired, OSError, ValueError, KeyError, IndexError):  # no answer, or not the answer expected
         return {}
 
@@ -1083,6 +1160,7 @@ ALERTS_FILE, ALERTS_MAX = os.path.join(_dir, "alerts.txt"), 64 * 1024
 
 def ev(what, who):
     EV.appendleft((time.strftime("%H:%M:%S"), what, who))
+    ST["alert"] |= what.startswith(("OUTBOUND", "INBOUND"))  # kept until the next start: newer records push the line out of the list
     try:
         if os.path.getsize(ALERTS_FILE) > ALERTS_MAX:  # missing file: OSError, nothing written
             open(ALERTS_FILE, "w").close()
@@ -1151,11 +1229,11 @@ def stats():
     if sys.platform != "win32":
         traffic = "not available on this system"
     else:
-        traffic = "ALERT, see below" if any(e[1].startswith(("OUTBOUND", "INBOUND")) for e in list(EV)) else "clean"
-    return {"TV adb port": "reachable" if up else "NOT reachable", "apps running": running, "TV free RAM": ram,
+        traffic = "ALERT since the remote started" if ST["alert"] else "nothing unexpected seen"
+    return {"TV adb port": "reachable" if up else "NOT reachable", "our apps in the TV's memory": running, "TV free RAM": ram,
             "adb shell": "alive" if _sh and _sh.poll() is None else "idle/dead",
-            "uptime": f"{uptime // 3600}h {uptime % 3600 // 60}m", "taps": ST["taps"],
-            "write time avg/max": f"{ST['ms_sum'] / taps:.1f} / {ST['ms_max']:.1f} ms", "shell restarts": ST["restarts"],
+            "remote running for": f"{uptime // 3600}h {uptime % 3600 // 60}m", "commands sent": ST["taps"], "commands dropped": ST["dropped"],
+            "time to hand to adb avg/max": f"{ST['ms_sum'] / taps:.1f} / {ST['ms_max']:.1f} ms", "shell restarts": ST["restarts"],
             "wrong tokens": ST["bad"], "lockouts": ST["locks"], "last wrong token": ST["last_bad"] or "never",
             "app pairings by ticket": ST["paired"], "last app pairing": ST["last_pair"] or "never",
             "locked now": sum(1 for count, until in list(FAILS.values()) if count >= 5 and until > time.time()),
@@ -1179,12 +1257,12 @@ _SPK = '<path d="M4 9v6h4l5 4V5L8 9z"/>'  # the loudspeaker shared by the three 
 CHEV = _i('<path d="M6 15l6-6 6 6"/>')    # an arrow pointing up; CSS turns it for the other directions
 ICONS = {
     "Power": _i('<path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>'),
-    "Input": _i('<path d="M4 12h11"/><path d="M11 8l4 4-4 4"/><path d="M15 4h5v16h-5"/>'),
+    "Input": _i('<path d="M7 4h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7M9 21h8"/><path d="M2 10.5h11M9.5 7l3.5 3.5L9.5 14"/>'),  # an arrow into a TV
     "Home": _i('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'),
     "Back": _i('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
     "Menu": _i('<path d="M4 7h16M4 12h16M4 17h16"/>'),
-    "Audio": _i('<path d="M4 6h16v10H11l-4 3v-3H4z"/><path d="M8 11h3M13 11h3"/>'),
-    "Keyboard": _i('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h1M15 10h1M8 14h8"/>'),
+    "Audio": _i('<path d="M2.5 5.5h11M8 3v2.5M11 5.5c-.8 4-3.6 7-8 8.5M5 8.5c1.2 2.4 3 4.2 5.2 5.3"/><path d="M12 21l4.5-10.5L21 21M13.6 17.5h5.8"/>'),  # two scripts: languages
+    "Keyboard": _i('<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 15.5h8"/>'),
     "Vol+": _i(_SPK + '<path d="M18 9v6M15 12h6"/>'),
     "Vol-": _i(_SPK + '<path d="M15 12h6"/>'),
     "Mute": _i(_SPK + '<path d="M16 9l5 6M21 9l-5 6"/>'),
@@ -1221,6 +1299,8 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 button:disabled{opacity:.4}  /* nothing to act on (for example: no camera found) */
 [hidden]{display:none!important}  /* what this TV does not have (an app that is not installed, the sound presets) */
 svg{width:24px;height:24px}
+.ic{flex-direction:column;gap:3px;padding:0}  /* a key: the icon and, under it, the word that says what it does */
+.ic small{font-size:calc(10.5px / var(--z,1));line-height:1;white-space:nowrap}  /* --z: see fit(); the word stays readable when the remote shrinks */
 
 /* App row: each button has a short line in the app's own colour (--c) */
 .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -1256,7 +1336,6 @@ svg{width:24px;height:24px}
 .pill button{flex:1;border:0;background:transparent;height:auto;min-height:52px;border-radius:22px}
 .pill button:active{background:var(--s2)}
 .mid button{flex:1;height:auto;min-height:52px}
-.pill em{font-size:11px;font-weight:700;color:var(--mu);text-align:center;letter-spacing:.1em;font-style:normal}
 .pw{color:#ff6b61;border-color:#4a2522;background:#1c1213}
 
 /* Small headings and the "pick one" rows (Sound, Layout). .on = the chosen one */
@@ -1313,6 +1392,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .sm .dp{display:grid;grid-template:repeat(3,92px)/repeat(3,92px)}
 .sm .dp svg{width:34px;height:34px}
 .sm .go{font-size:20px;font-weight:700}
+.sm .ic small{font-size:calc(14px / var(--z,1))}
 
 /* Blocks that only some layouts show: volume bar, button D-pad, number pad */
 #vol,.dp,.num{display:none}
@@ -1345,6 +1425,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .r90 .seg button.on{background:#1f2c45;color:#fff;box-shadow:inset 0 0 0 1.5px var(--ac)}
 .r90 .pw{background:#c22d24;color:#fff}
 .r90 .go{border-radius:50%}
+.r90 .ic small{font-size:10px}  /* this body narrows with the zoom: the words shrink with it, or they would not fit */
 .r90 .pad{display:none}
 .r90 .dp,.r90 .num{display:grid}
 
@@ -1391,8 +1472,12 @@ const T = '@TOK@';
 const press = path => { navigator.vibrate && navigator.vibrate(10); fetch('/'+T+'/'+path, {method: 'POST'}); };
 const k = name => press('key/' + encodeURIComponent(name));   // a remote key
 const a = name => press('app/' + encodeURIComponent(name));   // open an app
-// A sound preset: send it, then mark its button as the chosen one in its row.
-const s = (name, el) => { press('snd/' + encodeURIComponent(name)); el.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el)); };
+// Critical buttons ask a second time (confirm) before they act: what the phone cannot undo, and what takes a protection away.
+// Standby is one: Android's power key, not a shutdown, but a TV in standby usually stops answering over the network.
+// The key is a toggle: a TV already in standby that still answers wakes up.
+const standby = () => { if (confirm('Put the TV in standby? The phone usually cannot wake it: you need the TV\\'s own remote or button. A TV already in standby that still answers wakes up instead.')) k('Power'); };
+// A sound preset: send it, mark its button at once, then ask the TV which one it has: the mark follows the answer.
+const s = (name, el) => { press('snd/' + encodeURIComponent(name)); el.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el)); setTimeout(readTv, 1500); };
 // Light an element up for a moment (feedback for swipes and taps).
 const flash = (el, cls) => { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 180); };
 
@@ -1440,7 +1525,7 @@ const kbOpen = () => {
   kbt.value = ''; kbSent = ''; kbFind = false; kbn.textContent = KBN; kb.hidden = false; kbt.focus();
   fetch('/'+T+'/kb').then(r => r.json()).then(j => {
     kbFind = !!j.find;
-    if (kbFind) kbn.textContent = 'Prime Video: the text opens the Prime search with its results. If Prime asks who is watching, pick the profile first. Letters, numbers and spaces; nothing you type is kept.';
+    if (kbFind) kbn.textContent = 'Prime Video: the text opens the Prime search with its results. If Prime asks who is watching, pick the profile first. Letters, numbers and spaces; the remote keeps nothing you type.';
   }).catch(() => {});
 };
 const kbClose = () => { kbSync(); kbt.value = ''; kbSent = ''; kb.hidden = true; kbt.blur(); };
@@ -1636,7 +1721,8 @@ const showPrivacy = j => {
   text.textContent = 'Camera: ' + (j.cameras == null ? 'unknown' : j.cameras ? 'FOUND (' + j.cameras + ')' : 'not found')
     + '\\nMicrophone: ' + (j.mics.length ? 'FOUND (' + j.mics.join(', ') + ')' : 'not found')
     + '\\nApps holding the microphone permission: ' + list(j.mic_apps)
-    + '\\nApps holding the camera permission: ' + list(j.cam_apps);
+    + '\\nApps holding the camera permission: ' + list(j.cam_apps)
+    + '\\nSystem parts that hold one too, not touched by Revoke: microphone ' + list(j.mic_system) + '; camera ' + list(j.cam_system);
 };
 // A panel is always in one of three states: asking, answered, or no answer. A request that fails on the way
 // (phone off the Wi-Fi, the remote's computer asleep) is shown as "no answer", never left on "Asking the TV...".
@@ -1644,11 +1730,15 @@ const readPrivacy = () => { document.getElementById('pvt').onclick = null; dim([
 // A switch: ask for the opposite of what the TV last reported, then read the TV again.
 const priv = what => {
   if (!privacy || document.getElementById(what).disabled) return;
+  if (privacy[what + '_blocked'] && !confirm('Remove the block? Apps with the permission can use the ' + (what == 'mic' ? 'microphone' : 'camera') + ' again.')) return;
   press('priv/' + what + '/' + (privacy[what + '_blocked'] ? 'allow' : 'block'));
   setTimeout(readPrivacy, 700);
 };
 // Revoke all: take the microphone and camera permission away from every app, then read the TV again (it needs a few seconds).
-const revoke = el => { press('priv/apps/revoke'); el.textContent = 'Revoking...'; setTimeout(readPrivacy, 5000); };
+const revoke = el => {
+  if (!confirm('Take the microphone and camera permission away from the apps that hold it? There is no undo button, and an app on screen may restart.')) return;
+  press('priv/apps/revoke'); el.textContent = 'Revoking...'; setTimeout(readPrivacy, 5000);
+};
 // Reading takes the TV about 2 seconds, so it is done when the panel scrolls into view, not on every page load.
 new IntersectionObserver(seen => { seen[0].isIntersecting && readPrivacy(); }).observe(document.getElementById('pvt'));
 
@@ -1696,25 +1786,25 @@ const showSecurity = j => {
     + '\\n' + line(j.usage, 'Apps that see what you use')
     + '\\n' + line(j.vpn, 'VPN (sees all the traffic of the TV)')
     + (j.vpn_always ? ', always on' + (j.vpn_lockdown ? ', no traffic outside it' : '') : '')
-    + '\\n' + (j.location_on ? 'CHECK Location: on' : 'ok    Location: off')
-    + '\\n' + (j.hotword_on ? 'CHECK Voice hotword: listening' : 'ok    Voice hotword: off')
+    + '\\n' + (j.location_on == null ? '?     Location: the TV does not say' : j.location_on ? 'CHECK Location: on' : 'ok    Location: off')
+    + '\\n' + (j.hotword_on == null ? '?     Voice hotword: the TV does not say, look in its Google Assistant settings' : j.hotword_on ? 'CHECK Voice hotword: on' : 'ok    Voice hotword: off')
     + (j.home_version ? (j.home_off ? '\\nCHECK Free My TV (home screen app): version ' + j.home_version + ', TURNED OFF on the TV (' + j.home_off
       + '; Google Play Protect can do this, and the TV may then have no home screen): look in Settings, Apps, Free My TV on the TV'
       : '\\nok    Free My TV (home screen app): version ' + j.home_version) : '')
     + '\\nOpen doors on the home network:'
-    + (j.ports.length ? j.ports.map(p => '\\n  ' + p[0] + '  ' + p[1] + ', held open by ' + p[2]).join('') : ' none');
+    + (j.ports.length ? j.ports.map(p => '\\n  ' + p[0] + '  ' + p[1] + ', held open by ' + p[2]).join('') : ' the TV does not say');   // never "none": this remote comes in through one
   const cast = document.getElementById('cast'), ads = document.getElementById('adl');
   cast.disabled = j.cast == 'none';
   cast.textContent = 'Cast: ' + (j.cast == 'none' ? 'not found' : j.cast == 'on' ? 'on' : 'OFF');
   cast.classList.toggle('on', j.cast == 'off');
-  ads.textContent = 'Ad personalisation: ' + (j.ads_limited ? 'LIMITED' : 'not limited');
+  ads.textContent = 'Ad limit request: ' + (j.ads_limited ? 'SET' : 'not set');
   ads.classList.toggle('on', j.ads_limited);
   const ext = document.getElementById('ext');
   ext.disabled = j.unused == 'none';
   ext.textContent = 'Unused services: ' + (j.unused == 'none' ? 'none found' : j.unused == 'on' ? 'on' : 'OFF');
   ext.classList.toggle('on', j.unused == 'off');
   const kex = document.getElementById('kex');
-  kex.textContent = 'Key expiry: ' + (j.keys == 'never' ? 'NEVER' : '7 days');
+  kex.textContent = 'Key expiry: ' + (j.keys == 'never' ? 'NEVER' : j.keys == 'week' ? '7 days' : 'another value');
   kex.classList.toggle('on', j.keys == 'never');
   const btb = document.getElementById('btb');
   btb.disabled = j.bt == 'none';
@@ -1724,15 +1814,16 @@ const showSecurity = j => {
 };
 // The "?" next to a switch: what the switch does, shown under its row; tapped again, hidden. Written out here, nothing is asked.
 const HELP = {
-  mic: 'Microphone: turns the Android block of the microphone on or off (Android 12 and later). While it is on, every app gets silence, whatever permission it holds, and voice search does not hear you. Nothing is uninstalled.',
+  mic: 'Microphone: turns the Android block of the microphone on or off (Android 12 and later). While it is on, Android gives apps silence, whatever permission they hold. Not proven with a recording, and the microphone inside the remote of the TV may take another way. Nothing is uninstalled.',
   cam: 'Camera: turns the Android block of the camera on or off (Android 12 and later). While it is on, every app gets a black picture. Greyed out when the TV has no camera.',
-  cast: 'Cast: turns the Google Cast receiver of the TV off, or on again. Off: no phone or computer on the Wi-Fi can send video to the TV, and you cannot cast either; its network ports close. Nothing is uninstalled.',
-  adl: 'Ad personalisation: sets or removes the Android request "limit ad tracking". Apps that honour it stop personalising ads. It is a request, not a block: whether an app honours it cannot be checked from here.',
+  cast: 'Cast: turns the Google Cast receiver of the TV off, or on again. Off: nobody on the Wi-Fi can send video to the TV with Google Cast, you neither, and its network ports close. Other ways stay as they are: an app linked to a phone, the screen mirroring of the TV maker. Nothing is uninstalled.',
+  adl: 'Ad limit request: writes or removes the setting limit_ad_tracking. It is documented for Amazon Fire TV only. On a TV with Google the choice that counts is in the TV menu (Settings, Privacy, Ads): make it there, this remote cannot read or change it. Here the setting may change nothing.',
   ext: 'Unused services: turns off five system parts at once, or on again: the three Privacy Sandbox ad services, the "device nearby" pop-ups and the Android TV remote service (the Google TV phone app stops working as a remote). Nothing is uninstalled. The remote sets your choice again after a TV restart.',
-  kex: 'Key expiry: Android forgets an accepted remote key after 7 days (the factory setting), and then someone must press OK on the TV again. NEVER keeps accepted keys: keep the keys accepted on the TV to the ones you know.',
-  rev: 'Revoke all permissions: takes the microphone and camera permission away from every app on the TV that holds it. Android closes an app when it loses a permission, so an app you are watching may restart. There is no undo button: an app asks again the next time it needs the permission, and you decide then.',
-  tunebtn: 'Optimize now: closes the streaming apps of this remote that are not on screen (never the one you are watching), ends the background processes Android marks as safe to end and asks every app to drop its cache files. Then the numbers above show the change. Nothing is uninstalled and no setting changes.',
-  rst: 'Clean restart: after you confirm, notes the privacy and security state of the TV, runs the same clean-up as Optimize now, restarts the TV (about a minute; what is playing stops), waits for it, then lists every change that leaves the TV more exposed than before. Keep this page open until it reports.',
+  kex: 'Key expiry: Android forgets an accepted remote key that has not connected for 7 days (the factory setting), and then someone must press OK on the TV again. NEVER keeps accepted keys: keep the keys accepted on the TV to the ones you know.',
+  rev: 'Revoke all permissions: takes the microphone and camera permission away from the apps on the TV that hold it. Android can refuse for a part of the system: the list above shows who still holds one afterwards. Android closes an app when it loses a permission, so an app you are watching may restart. There is no undo button: an app asks again the next time it needs the permission, and you decide then.',
+  tunebtn: 'Optimize now: closes the streaming apps of this remote that are not on screen (music playing behind another app stops), ends the background processes Android marks as safe to end and asks every app to drop its cache files. Then the numbers above show the change. Nothing is uninstalled and no setting changes.',
+  rst: 'Clean restart: after you confirm, notes the privacy and security state of the TV, runs the same clean-up as Optimize now, restarts the TV (about a minute; what is playing stops), waits for it, then compares the two and lists what is more exposed than before. Keep this page open until it reports.',
+  offb: 'Turn off completely: asks Android to shut down, then looks whether the TV still answers. The Standby key of the remote does not shut down: it leaves Android in memory, so the TV comes back on the last screen. After this one the next start is a full one. Some TVs may start again by themselves, or need the plug to come back.',
   btb: 'Bluetooth: turns the Bluetooth radio of the TV off, or on again. Off closes the flaws that arrive by radio, but Bluetooth remotes, headphones and speakers stop working: the remote that came with the TV too, if it is a Bluetooth one. The remote keeps your choice: Bluetooth turned on by the TV goes off again within seconds.',
   sngb: 'What\\'s playing: asks the TV what its apps say they are playing, the title, artist and album that a music or video app gives Android. Nothing is heard: no microphone, no recording. Nothing is kept, and nothing leaves your home. An app that says nothing (many films and ads) shows nothing.',
   sngo: 'Song finder: off unless you switch it on. On: this page and the paired phones can ask the TV what is playing. Off: the remote never asks.'
@@ -1746,13 +1837,17 @@ const readSecurity = () => { document.getElementById('sct').onclick = null; dim(
 // A switch: ask for the opposite of what the TV last reported, then read the TV again (Cast needs a few seconds to start or stop).
 const secure = what => {
   if (!secState || document.getElementById({cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex', bt: 'btb'}[what]).disabled) return;
+  const ask = what == 'bt' ? (secState.bt == 'on' ? 'Turn the Bluetooth of the TV off? Bluetooth remotes, headphones and speakers stop working, the TV\\'s own remote too if it is a Bluetooth one.'
+      : 'Turn the Bluetooth of the TV on? The flaws that arrive by radio are open again.')
+    : what == 'keys' && secState.keys != 'never' ? 'Never let accepted remote keys expire? A key accepted on the TV then works until someone removes it.' : '';
+  if (ask && !confirm(ask)) return;
   press('sec/' + (what == 'ads' ? 'ads/' + (secState.ads_limited ? 'free' : 'limit') : what == 'keys' ? 'keys/' + (secState.keys == 'never' ? 'week' : 'never') : what + '/' + (secState[what] == 'on' ? 'off' : 'on')));
   setTimeout(readSecurity, what == 'ads' || what == 'keys' ? 800 : 7000);
 };
 new IntersectionObserver(seen => { seen[0].isIntersecting && readSecurity(); }).observe(document.getElementById('sct'));
 
 // ---------------------------------------------------------------- Optimize panel (in the settings)
-// Shows the TV's free memory, free storage and how long it has been on. The button runs the fixed clean-up on the TV,
+// Shows the TV's free memory, free storage and the time since its last full start (standby counts too). The button runs the fixed clean-up on the TV,
 // then the TV is read again and the change is shown next to each number, so the effect is measured, not claimed.
 let before = null;   // the numbers from just before the last clean-up (null = no clean-up yet)
 const gained = (now, was) => was == null || now == was ? '' : ' (' + (now > was ? '+' : '') + (now - was) + ' MB)';
@@ -1768,10 +1863,9 @@ const aged = date => date ? date + ' (' + monthsSince(date) + ' months old)' : '
 // server says is ever read as markup.
 const WAYS = {nfc: 'NFC', bluetooth: 'Bluetooth', adb: 'Network debugging', wifi: 'Wi-Fi', content: 'Content that apps open',
               unknown: 'Way not determined', app: 'An app on the TV'};
-const MARKS = {open: ['OPEN', 'bad'], unknown: ['?', 'unk'], reduced: ['REDUCED', 'mid'], closed: ['CLOSED', 'good'],
+const MARKS = {open: ['OPEN', 'bad'], unknown: ['?', 'unk'], needs: ['NEEDS AN APP', 'mid'], closed: ['CLOSED', 'good'],
                absent: ['NOT PRESENT', 'good']};
-const mark = r => r.by == 'app' && r.state == 'closed' ? ['SOLVED BY THIS APP', 'good']
-  : r.by == 'app' && r.state == 'reduced' ? ['REDUCED BY THIS APP', 'mid'] : MARKS[r.state];
+const mark = r => r.by == 'app' && r.state == 'closed' ? ['SOLVED BY THIS APP', 'good'] : MARKS[r.state];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const fold = (title, cls, n, key, open) => {   // one line with an arrow; its details are added by the caller
   const d = el('details'), s = el('summary');
@@ -1789,7 +1883,7 @@ const showFlaws = (box, j) => {
   else {
     const months = monthsSince(j.patch);
     box.append(el('p', '', 'Android ' + j.android + ', security patch ' + j.patch + ' (' + months + ' months old)'));
-    if (months > 6) box.append(el('p', 'bad', 'WARNING: no security update for ' + months + ' months. Check for a system update in the TV menu;'
+    if (months > 6) box.append(el('p', 'bad', 'WARNING: the last security patch is ' + months + ' months old. Check for a system update in the TV menu;'
       + ' if none comes any more, see "When updates stop" in the README.'));
   }
   const m = j.missing || {}, rows = j.shield || [];
@@ -1798,7 +1892,7 @@ const showFlaws = (box, j) => {
       + (m.ended.startsWith('before') ? m.ended : 'after ' + m.ended) + '. Flaws found since then are not counted here, and no update will fix them.'));
     box.append(el('p', '', 'Known Android fixes this TV does not have: ' + m.critical + ' critical, ' + m.high + ' high.'));
     // The ways from a distance first (open, not determined, closed, not present), then the flaws that need an app on the TV.
-    const order = ['open', 'unknown', 'closed', 'absent', 'reduced'];
+    const order = ['open', 'unknown', 'closed', 'absent', 'needs'];
     if (m.remote.length) {
       box.append(el('p', 'head', 'Usable from a distance (RCE): ' + m.remote.length));
       const tally = el('p', 'tally');   // how many flaws from a distance each mark covers
@@ -1822,9 +1916,10 @@ const showFlaws = (box, j) => {
   }
   // The parts the app store keeps updating after the TV maker has stopped. They do not replace system patches,
   // but while they are fresh a good share of the usual ways in (web content, Google's own services) stays patched.
-  const store = fold('Still updated through the store', ['', ''], '3', 'store', open);
+  const store = fold('Parts the store can still update', ['', ''], '3', 'store', open);
   store.append(el('p', 'why', 'WebView (web engine inside apps): ' + (j.webview || 'the TV does not say')
-    + '\\nGoogle Play services: ' + aged(j.play_services) + '\\nGoogle Play system update: ' + aged(j.play_system)));
+    + '\\nGoogle Play services: ' + aged(j.play_services) + '\\nGoogle Play system update: ' + aged(j.play_system)
+    + '. Google sends it by itself, if it does at all: no page to ask for it was found on the TVs checked'));
   box.append(store);
 };
 const showHealth = j => {
@@ -1837,8 +1932,8 @@ const showHealth = j => {
   const was = before || {};
   text.textContent = note + 'Memory free: ' + j.ram_free + ' of ' + j.ram_total + ' MB' + gained(j.ram_free, was.ram_free)
     + '\\nStorage free: ' + j.disk_free + ' of ' + j.disk_total + ' MB' + gained(j.disk_free, was.disk_free)
-    + '\\nOn for: ' + (j.hours < 48 ? j.hours + ' h' : Math.floor(j.hours / 24) + ' days')
-    + (j.hours >= 168 ? '\\nOn for over a week: a clean restart clears more than Optimize can.' : '');
+    + '\\nSince the last full start: ' + (j.hours < 48 ? j.hours + ' h' : Math.floor(j.hours / 24) + ' days') + ', standby included'
+    + (j.hours >= 168 ? '\\nOver a week without a full start: a clean restart clears more than Optimize can.' : '');
   before = null;
   last = j;
 };
@@ -1852,7 +1947,7 @@ const readHealth = () => { if (restarting) return Promise.resolve();
 
 // Clean restart. 1) Take a picture of what matters: the privacy blocks, who holds the permissions, the security
 // settings, the open ports and who holds them. 2) Clean up and restart the TV. 3) Wait until it answers again with a
-// fresh "on for" time. 4) Take the picture again and list every change that makes the TV more exposed than before.
+// fresh time since its start. 4) Take the picture again and list what is more exposed than before.
 // The picture lives in this page only, for these few minutes: nothing is saved, on the phone or on the server.
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const picture = () => Promise.all(['privacy', 'security', 'health'].map(part => fetch('/'+T+'/'+part).then(r => r.json())))
@@ -1865,7 +1960,10 @@ const worse = (was, now) => {
   added(was.p.mic_apps, now.p.mic_apps).forEach(app => found.push(app + ' holds the microphone permission again'));
   added(was.p.cam_apps, now.p.cam_apps).forEach(app => found.push(app + ' holds the camera permission again'));
   if (was.s.cast == 'off' && now.s.cast == 'on') found.push('Cast is on again');
-  if (was.s.ads_limited && !now.s.ads_limited) found.push('the ad personalisation limit is gone');
+  if (was.s.bt == 'off' && now.s.bt == 'on') found.push('Bluetooth is on again');
+  if (was.s.unused == 'off' && now.s.unused == 'on') found.push('an unused service is on again');
+  added(was.s.vpn, now.s.vpn).forEach(app => found.push(app + ' is a new VPN'));
+  if (was.s.ads_limited && !now.s.ads_limited) found.push('the ad limit request is gone');
   if (!was.s.location_on && now.s.location_on) found.push('location is on');
   if (!was.s.hotword_on && now.s.hotword_on) found.push('the voice hotword is listening');
   added(was.s.accessibility, now.s.accessibility).forEach(app => found.push(app + ' is a new accessibility service'));
@@ -1902,10 +2000,24 @@ const restart = async el => {
     const found = worse(was, now);
     note = 'Clean restart done in ' + took + ' s. Memory free before: ' + was.h.ram_free + ' MB.\\n'
       + (found.length ? 'CHECK, more exposed than before the restart:\\n' + found.map(f => '  - ' + f).join('\\n')
-          + '\\nIf you do not expect this, press Power to turn the TV off.\\n'
-        : 'Nothing is more exposed than before: blocks, permissions, Cast, settings and port owners are as you left them.\\n');
+          + '\\nIf you do not expect this, unplug the TV: Standby leaves Android in memory.\\n'
+        : 'Nothing this remote checks is more exposed than before: blocks, permissions, Cast, Bluetooth, unused services, settings and port owners.\\n');
     showPrivacy(now.p); showSecurity(now.s); showHealth(now.h);
   } finally { el.disabled = optimize.disabled = restarting = false; }
+};
+// Turn off completely: a real shutdown, unlike the Standby key. The TV may not be reachable again from here, so it asks first.
+// Whether the TV obeyed is not assumed: half a minute later it is asked again, and the page says what came back.
+const shutdown = async el => {
+  if (el.disabled || !confirm('Turn the TV off completely? Android shuts down. The phone cannot turn it on again: use the TV\\'s own remote or button, or the plug.')) return;
+  const text = document.getElementById('opt');
+  el.disabled = restarting = true;   // no refresh may write over the answer
+  try {
+    press('tune/off'); text.textContent = 'Asked the TV to turn off. Looking in half a minute whether it did...';
+    await sleep(30000);
+    const h = await fetch('/'+T+'/health').then(r => r.json()).catch(() => ({}));
+    text.textContent = 'seconds' in h ? 'The TV still answers: it did not turn off, or it started again by itself.'
+      : 'The TV no longer answers, as expected from a TV that is off. If it comes back by itself, it restarted instead.';
+  } finally { el.disabled = restarting = false; }
 };
 // Optimize is idle or running. While it runs (5 seconds) the button is off, so a second press cannot start a second
 // clean-up or spoil the "before" numbers; the answer from the TV, or its absence, turns it back on.
@@ -1931,7 +2043,10 @@ const showLink = j => {
     + (j.moved ? ' A device that claims to be your TV answers at ' + j.moved + '. Use it only if your TV is on now.' : ''); }
   if (mv) mv.hidden = !j.moved;
 };
-const moveTv = () => { press('link/move'); setTimeout(readLink, 3000); };
+const moveTv = () => {
+  if (!confirm('Use the new address? Every key then goes to the device that answers there. Say yes only if your TV is on now.')) return;
+  press('link/move'); setTimeout(readLink, 3000);
+};
 const readLink = () => fetch('/'+T+'/link').then(r => r.json()).then(showLink).catch(() => showLink({}));  // the remote itself unreachable: the page is dead anyway, no TV warning
 const reconnectTv = () => { press('link/reconnect'); setTimeout(readLink, 3000); };
 readLink(); setInterval(readLink, 20000);
@@ -1952,6 +2067,7 @@ const fit = () => {
   const height = M.offsetHeight;
   const zoom = Math.max(.7, Math.min(1.6, freeHeight / height, (innerWidth - 28) / M.offsetWidth));
   M.style.zoom = zoom;
+  M.style.setProperty('--z', Math.min(1, zoom));
   // Smart: the whole remote, apps included, goes down by up to 59 px (where the screen has that room), so the centre of
   // the touchpad comes under the thumb. Left = the screen without its top and bottom padding and the strip (36 px).
   if (document.body.classList.contains('oh')) {
@@ -2003,12 +2119,13 @@ const adapt = j => {
   if (privacy) showPrivacy(privacy);   // the panel was drawn before the TV said what it can do: draw it again
   fit();
 };
-fetch('/'+T+'/tv').then(r => r.json()).then(adapt).catch(() => {});
+const readTv = () => fetch('/'+T+'/tv').then(r => r.json()).then(adapt).catch(() => {});
+readTv();
 // Back from another app: the volume may have changed meanwhile, read it again.
 // Back on the screen: ask the TV again, so the chosen sound preset (and the rest) is what the TV has now.
 document.onvisibilitychange = () => {
   if (document.hidden) return;
-  fetch('/'+T+'/tv').then(r => r.json()).then(adapt).catch(() => {});
+  readTv();
   if (document.body.classList.contains('fx')) readVol();
 };
 """
@@ -2125,8 +2242,9 @@ def page(tok, admin=False, app=""):
     """Build the whole page. `tok` is the secret the page will use for its own requests; `admin` adds the status panel
     and, when `app` is given, the one link of the page: "Open in the app" (see app_link).
     Every name written into the page comes from the tables in this file, never from a visitor."""
-    def key(name, cls=""):  # a button with an icon; it acts on touch-down, not on release, to feel instant
-        return f'<button class="{cls}" onpointerdown="k(\'{name}\')" aria-label="{name}">{ICONS[name]}</button>'
+    def key(name, cls="", word="", act=""):  # an icon and the word under it; it acts on touch-down, not on release, to feel instant
+        act = f'onclick="{act}"' if act else f'onpointerdown="k(\'{name}\')"'   # with act: on click, for what opens or asks
+        return f'<button class="ic {cls}" {act} aria-label="{word or name}">{ICONS[name]}<small>{word or name}</small></button>'
 
     apps = "".join(f'<button class=app style="--c:{colour}" onpointerdown="a(\'{name}\')">{name}</button>' for name, (_, colour) in APPS.items())
     sound = "".join(f'<button onclick="s(\'{name}\',this)">{name}</button>' for name in SND)  # a setting: on click, like the footer
@@ -2144,11 +2262,11 @@ def page(tok, admin=False, app=""):
         f'<section class=pad id=pad role=application aria-label="Touchpad: swipe to move, tap to select">{arrows}<i class=ring></i><i class=ghost></i></section>'
         f'<section class=dp>{dpad}</section>'
         f'<section class=nav>{key("Back")}{key("Home")}{key("Menu")}'
-        f'<button onclick="kbOpen()" aria-label="Keyboard">{ICONS["Keyboard"]}</button>{key("Audio")}</section>'
+        f'{key("Keyboard", act="kbOpen()")}{key("Audio", word="Language")}</section>'
         '<section class=dock>'
         f'<div class=pill>{key("Vol+", "v")}<div id=vol role=slider aria-label="Volume: drag up or down"><i></i><b>--</b></div>{key("Mute")}{key("Vol-", "v")}</div>'
-        f'<div class=mid>{key("Power", "pw")}{key("Play/Pause")}{key("Input")}</div>'
-        f'<div class=pill>{key("Ch+")}<em>CH</em>{key("Ch-")}</div>'
+        f'<div class=mid>{key("Power", "pw", word="Standby", act="standby()")}{key("Play/Pause")}{key("Input")}</div>'
+        f'<div class=pill>{key("Ch+")}{key("Ch-")}</div>'
         '</section>'
         f'<h2 class=snd>Sound</h2><section class="seg snd">{sound}</section>'
         '</main>'
@@ -2193,7 +2311,7 @@ def page(tok, admin=False, app=""):
         '<section class="sw act"><button id=rev onclick="revoke(this)">Revoke all permissions</button><button class=q onclick="help(\'rev\',this)" aria-label="What Revoke all permissions does">?</button></section><p class=hlp hidden></p>'
         '<h2>Security</h2><p id=sct>Asking the TV...</p>'
         '<section class=seg id=secb><span class=sw><button id=cast disabled onclick="secure(\'cast\')">Cast</button><button class=q onclick="help(\'cast\',this)" aria-label="What Cast does">?</button></span>'
-        '<span class=sw><button id=adl disabled onclick="secure(\'ads\')">Ad personalisation</button><button class=q onclick="help(\'adl\',this)" aria-label="What Ad personalisation does">?</button></span>'
+        '<span class=sw><button id=adl disabled onclick="secure(\'ads\')">Ad limit request</button><button class=q onclick="help(\'adl\',this)" aria-label="What Ad limit request does">?</button></span>'
         '<span class=sw><button id=ext disabled onclick="secure(\'unused\')">Unused services</button><button class=q onclick="help(\'ext\',this)" aria-label="What Unused services does">?</button></span>'
         '<span class=sw><button id=kex disabled onclick="secure(\'keys\')">Key expiry</button><button class=q onclick="help(\'kex\',this)" aria-label="What Key expiry does">?</button></span>'
         '<span class=sw><button id=btb disabled onclick="secure(\'bt\')">Bluetooth</button><button class=q onclick="help(\'btb\',this)" aria-label="What Bluetooth does">?</button></span></section>'
@@ -2202,6 +2320,7 @@ def page(tok, admin=False, app=""):
         '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
         '<section class="sw act"><button id=tunebtn disabled onclick="tune(this)">Optimize now</button><button class=q onclick="help(\'tunebtn\',this)" aria-label="What Optimize now does">?</button></section><p class=hlp hidden></p>'
         '<section class="sw act"><button id=rst onclick="restart(this)">Clean restart</button><button class=q onclick="help(\'rst\',this)" aria-label="What Clean restart does">?</button></section><p class=hlp hidden></p>'
+        '<section class="sw act"><button id=offb onclick="shutdown(this)">Turn off completely</button><button class=q onclick="help(\'offb\',this)" aria-label="What Turn off completely does">?</button></section><p class=hlp hidden></p>'
         + (f'<a id=app href="{app}">Open in the app</a>' if admin and app else "")
         + ("<pre id=st></pre>" if admin else "")
         + (f'<p id=ver>tv-remote {VERSION} {CHANNEL}</p>' if VERSION else "") + '</footer>')
@@ -2408,7 +2527,8 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, b"ok", "text/plain")
         else:
             return self.reply(404)
-        tv(cmd, tap=True)
+        if tv(cmd, tap=True) is False:  # dropped: never answered "ok", and never kept as a choice the TV would then seem to undo
+            return self.reply(503, b"not sent", "text/plain")
         if name.startswith("keys/"):  # remember the choice: applied again at each start (see KEY_EXPIRY)
             with open(KEYS_FILE, "w", encoding="utf-8") as f:
                 f.write(name[5:])

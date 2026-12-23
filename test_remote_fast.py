@@ -135,7 +135,7 @@ n = len(sent)
 assert post("/" + TOKEN + "/find/the%20matrix", cookie=dev)[0] == 404 and len(sent) == n, "no search link while Prime is not on screen"
 front[0] = "Prime"
 assert get("/" + TOKEN + "/kb", cookie=dev)[0] == 200 and ns["json"].loads(F.body) == {"find": True}, "Prime on screen: the page sends the text as a link"
-assert asked_front[-1] == "dumpsys activity activities | grep -m1 topResumedActivity", "only the line of the app on screen is read"
+assert asked_front[-1] == "dumpsys activity activities | grep -m1 -e topResumedActivity -e mResumedActivity", "only the line of the app on screen is read"
 assert post("/" + TOKEN + "/find/the%20Matrix%202", cookie=dev)[0] == 200 \
     and sent[-1] == "am start -a android.intent.action.VIEW -d 'https://app.primevideo.com/search?phrase=the+Matrix+2' -p com.amazon.amazonvideo.livingroom", \
     "the Prime search link, a space as +, for the Prime app only"
@@ -180,26 +180,37 @@ ns["adb"] = lambda *a, **k: ("sensors=[\n{\nsensor=1\ntoggles={\ntoggle_type=1\n
                              "  2. Port ID: 3; \"HDMI In\"; {AUDIO_DEVICE_IN_HDMI, @:}\n@apps\n  Package [com.netflix.ninja] (1a2b):\n"
                              "        android.permission.RECORD_AUDIO: granted=true, flags=[ USER_SET]\n  Package [com.example.quiet] (3c4d):\n"
                              "  Package [com.example.app] (5e6f):\n        android.permission.RECORD_AUDIO: granted=true\n"
-                             "        android.permission.CAMERA: granted=true\n")
+                             "        android.permission.CAMERA: granted=true\n"
+                             "@shared\n  SharedUser [android.uid.systemui] (7a8b):\n        android.permission.CAMERA: granted=true, flags=[ SYSTEM_FIXED]\n"
+                             "        android.permission.RECORD_AUDIO: granted=true\n  SharedUser [android.uid.nfc] (9c0d):\n"
+                             "  SharedUser [com.example.shared] (1e2f):\n        android.permission.CAMERA: granted=true\n")
 assert ns["privacy"]() == {"mic_blocked": True, "cam_blocked": False, "cameras": 0, "mics": ["Built-In Mic"],
-                           "mic_apps": ["Netflix", "com.example.app"], "cam_apps": ["com.example.app"]}, "privacy report is parsed from the TV's answer"
+                           "mic_apps": ["Netflix", "com.example.app"], "cam_apps": ["com.example.app"],
+                           "mic_system": ["Android's screen (System UI)"], "cam_system": ["Android's screen (System UI)", "com.example.shared"]}, "privacy report is parsed from the TV's answer"
+ns["adb"] = lambda *a, **k: ("users={\nuser_id=0\nis_enabled=false\nindividual_enabled_sensor={\nsensor=1\nis_enabled=true\n}\n}\n@cam\n@in\n  - tag name: Speaker\n  - tag name: Built-In Mic\n  - type: AUDIO_DEVICE_IN_BUILTIN_MIC   \n"
+                             "  - tag name: FM Tuner\n  - type: AUDIO_DEVICE_IN_FM_TUNER\n@apps\n@shared\n")
+assert (ns["privacy"]()["mic_blocked"], ns["privacy"]()["cam_blocked"]) == (True, False), "the block as Android 12 writes it"
+assert ns["privacy"]()["mics"] == ["Built-In Mic"], "and its microphones: inputs only"
 ns["adb"] = lambda *a, **k: "garbage"
 assert ns["privacy"]() == {}, "an unreadable answer shows as no answer, never as a guessed state"
 assert get("/" + TOKEN + "/privacy", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/privacy")[0] == 404, "privacy report needs a paired device"
 assert post("/" + TOKEN + "/tune/run", cookie="dev=" + cookie)[0] == 200 and sent[-1] == ns["TUNE"]["run"] and sent[-1].endswith("; am kill-all; pm trim-caches 999G"), "optimize is one fixed command"
+# Optimize never closes what is on screen; when the TV does not say what that is, it closes nothing.
+assert '; [ -n "$fg" ] && for p in ' in ns["TUNE"]["run"] and 'case "$fg" in *"$p/"*) ;; *) am force-stop $p' in ns["TUNE"]["run"], "no answer: nothing is closed"
 assert 'case "$fg" in *"$p/"*) ;;' in sent[-1] and "io.freemytv" not in sent[-1], "optimize skips the app on screen and never names the launcher"
 assert post("/" + TOKEN + "/tune/restart", cookie="dev=" + cookie)[0] == 200 and sent[-1] == ns["TUNE"]["run"] + "; reboot", "clean restart is one fixed command"
+assert post("/" + TOKEN + "/tune/off", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "reboot -p", "a complete turn off is one fixed command"
 assert post("/" + TOKEN + "/tune/wipe", cookie="dev=" + cookie)[0] == 404
 calls = []
 ns["adb"] = lambda *a, **k: calls.append(a) or ("" if len(calls) < 3 else "answer")
 assert ns["ask"]("question") == "answer" and calls[1][0] == "connect", "a TV that does not answer is connected again and asked once more"
-ns["adb"] = lambda *a, **k: "MemTotal:        1727336 kB\nMemAvailable:     755988 kB\n@disk\n/dev/block/x   7651016 1809612   5693948  25% /data\n@up\n14563.73 46033.10\n@os\n14\n2025-07-05\n@layers\n  Current WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n    lastUpdateTime=2026-11-09 18:26:13\n    versionName=2024-05-01 S+\n@bt\n0\n@nfc\nfalse\n"
+ns["adb"] = lambda *a, **k: "MemTotal:        1727336 kB\nMemAvailable:     755988 kB\n@disk\n/dev/block/x   7651016 1809612   5693948  25% /data\n@up\n14563.73 46033.10\n@os\n14\n2025-07-05\n@layers\n  Current WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n    lastUpdateTime=2026-11-09 18:26:13\n    versionName=2024-05-01 S+\n@bt\n0\n@nfc\nfalse\n@net\n1\nnull\n"
 assert ns["CVE"] == {} and ns["missing"]("14", "2025-07-05") == {}, "without the list file nothing is claimed"
 ns["CVE"] = {"made": "2026-01-02", "bulletins": {
     "2025-07": [["CVE-2025-1", "system", "RCE", "Critical", "13,14"]],                      # the TV already has this month
     "2025-08": [["CVE-2025-2", "system", "RCE", "Critical", "13,14"], ["CVE-2025-3", "framework", "EoP", "High", "15,16"]],
     "2025-09": [["CVE-2025-4", "framework", "EoP", "High", "14"], ["CVE-2025-5", "system", "DoS", "Critical", "14,15"]]}}
-assert ns["missing"]("14", "2025-07-05") == {"critical": 2, "high": 1, "remote": ["CVE-2025-2"], "reach": {"unknown": ["CVE-2025-2"]}, "first": "2025-08", "last": "2025-09",
+assert ns["missing"]("14", "2025-07-05") == {"critical": 2, "high": 1, "remote": ["CVE-2025-2"], "reach": {"unknown": ["CVE-2025-2"]}, "play": {}, "first": "2025-08", "last": "2025-09",
                                              "made": "2026-01-02"}, "only later bulletins and only this Android version are counted"
 ns["CVE"]["bulletins"]["2025-09"].append(["CVE-2026-0059", "system", "RCE", "High", "14"])
 assert ns["missing"]("14", "2025-07-05")["reach"] == {"unknown": ["CVE-2025-2"], "bluetooth": ["CVE-2026-0059"]}, "flaws grouped by how they arrive"
@@ -216,7 +227,7 @@ lb = ns["loopback"]
 assert lb("127.0.0.1") and lb("[::1]") and lb("[::ffff:127.0.0.1]") and lb("[::1%lo]"), "only the TV itself can reach these"
 assert not (lb("*") or lb("[::]") or lb("0.0.0.0") or lb("[2001:db8::1a]") or lb("192.168.1.5")), "these can be reached from the network"
 ns["CVE"] = old
-# Known flaws panel: each way in marked closed, not present, open, reduced or unknown, from what the TV reports now.
+# Known flaws panel: each way in marked closed, not present, open, needing an app or unknown, from what the TV reports now.
 ns["CVE"]["bulletins"]["2025-09"] += [["CVE-2026-28639", "system", "RCE", "Critical", "14"], ["CVE-2026-0073", "system", "RCE", "Critical", "14"]]
 known = ns["missing"]("14", "2025-07-05")
 rows = {r["way"]: r for r in ns["shield"](known, False, False)}
@@ -230,18 +241,33 @@ assert {r["way"]: r["by"] for r in ns["shield"](known, True, False, ["bt/off"])}
 assert all(r["by"] == "tv" for r in ns["shield"](known, False, False, ["bt/off"]) if r["state"] in ("open", "unknown")), "an open way is never credited to this app"
 assert rows["adb"]["state"] == "open" and "needs it" in rows["adb"]["why"], "network debugging, which the remote needs, is never claimed closed"
 assert rows["unknown"]["state"] == "unknown"
-assert rows["app"] == {"way": "app", "state": "reduced", "by": "app", "count": known["critical"] + known["high"] - len(known["remote"]), "why": rows["app"]["why"]}
+assert rows["app"] == {"way": "app", "state": "needs", "by": "tv", "count": known["critical"] + known["high"] - len(known["remote"]), "why": rows["app"]["why"]}
 assert rows["app"]["count"] == 2, "the flaws that need an app on the TV are counted, not listed"
+assert "closes none of these" in rows["app"]["why"] and "REDUCED" not in ns["page"]("x", True), "no credit for flaws the remote does nothing about"
+assert "does not keep it off" in rows["bluetooth"]["why"] and "turned off on the TV itself" not in rows["bluetooth"]["why"], "who turned Bluetooth off is not guessed"
 on = {r["way"]: r["state"] for r in ns["shield"](known, True, True)}
 assert on["nfc"] == on["bluetooth"] == "open", "an NFC reader, Bluetooth on: open"
 unsaid = {r["way"]: r["state"] for r in ns["shield"](known, None, None)}
 assert unsaid["nfc"] == unsaid["bluetooth"] == "unknown", "the TV does not say: never claimed closed"
 assert ns["shield"]({}, False, False) == [], "no list: nothing claimed"
+# Wi-Fi: closed only when the TV says it is off. Fixes that also come with a Google Play system update: named, with what the TV has.
+ns["CVE"]["bulletins"]["2025-09"].append(["CVE-2026-49878", "system", "RCE", "High", "14"])
+ns["CVE"]["play"] = {"2025-09": ["CVE-2026-49878", "CVE-2025-4"]}
+known = ns["missing"]("14", "2025-07-05")
+assert known["play"] == {"CVE-2026-49878": "2025-09"}, "only flaws usable from a distance"
+doors = {w: ns["shield"](known, False, False, wireless=w)[2] for w in (None, False, True)}
+assert all(d["way"] == "adb" and d["state"] == "open" for d in doors.values()) and [w for w in doors if "turn it off" in doors[w]["why"]] == [True], \
+    "Wireless debugging on: said, with what to do"
+wifi = lambda on, play="": [r for r in ns["shield"](known, False, False, (), on, play) if r["way"] == "wifi"][0]
+assert [wifi(on)["state"] for on in (True, None, False)] == ["open", "open", "closed"] and wifi(False)["by"] == "tv", "Wi-Fi off closes it, silence does not"
+assert "so it does not have it" in wifi(True, "2024-05-01")["why"] and "may be in already" in wifi(True, "2025-10-01")["why"] \
+    and wifi(True, "2025-10-01")["state"] == "open" and "does not say the date" in wifi(True)["why"], "a newer update is a maybe, never a CLOSED"
+assert not any("Google Play" in r["why"] for r in ns["shield"](known, False, False) if r["way"] != "wifi"), "only where the bulletin lists it"
 assert sum(len(r.get("cves", [])) for r in ns["shield"](known, False, False)) == len(known["remote"]), "every flaw from a distance is in exactly one way"
 ns["CVE"] = {}
 assert ns["health"]() == {"missing": {}, "ram_free": 738, "ram_total": 1686, "disk_free": 5560, "disk_total": 7471, "seconds": 14563, "hours": 4,
                           "android": "14", "patch": "2025-07-05", "webview": "157.0.8103.40", "play_services": "2026-11-09",
-                          "play_system": "2024-05-01", "bluetooth": False, "nfc": False, "shield": []}, "optimize panel numbers are parsed from the TV's answer"
+                          "play_system": "2024-05-01", "bluetooth": False, "nfc": False, "wifi": True, "wireless_debugging": False, "shield": []}, "optimize panel numbers are parsed from the TV's answer"
 ns["adb"] = lambda *a, **k: "garbage"
 assert ns["health"]() == {}
 assert get("/" + TOKEN + "/health", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/health")[0] == 404, "optimize panel needs a paired device"
@@ -267,6 +293,18 @@ def sec_answer(installed, disabled, expiry="null", listeners="null", vpn_set="nu
 ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:com.android.nearby.halfsheet uid:10002\n",
                                        "package:com.android.adservices.api\n")
 assert ns["security"]()["unused"] == "on", "one unused service still enabled"
+# What the TV does not say is never shown as off, closed or a factory value.
+def sec_said(location, hotword, expiry="null"):
+    part = sec_answer("", "", expiry=expiry).split("\n#next#\n")
+    part[2:4] = [location, hotword]
+    ns["adb"] = lambda *a, **k: "\n#next#\n".join(part)
+    said = ns["security"]()
+    return said["location_on"], said["hotword_on"], said["keys"]
+assert sec_said("null", "null") == (None, None, "week"), "not said: not called off (null is Android's own 7 days for the keys)"
+assert sec_said("0", "0", "0") == (False, False, "never") and sec_said("3", "1", "604800000") == (True, True, "week")
+assert sec_said("0", "0", "86400000")[2] == "other", "one day set by hand is not called 7 days"
+assert "Voice hotword: the TV does not say" in ns["page"]("x") and "Location: the TV does not say" in ns["page"]("x") \
+    and "Open doors" in ns["page"]("x") and "join('') : ' none'" not in ns["page"]("x"), "the page has a line for what the TV does not say"
 # The Philips app that handles the Input key message is no unused service: on, it changes nothing; Off leaves it, On enables it.
 ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:fusion.android.tv.demo uid:10002\n",
                                        "package:com.android.adservices.api\n")
@@ -346,9 +384,9 @@ assert "window.secTrust = " in owner_page and "window.secTrust = " not in plain_
 assert "line(j.vpn, 'VPN (sees all the traffic of the TV)')" in plain_page, "both pages show the VPN line"
 # The "?" next to each switch of the Privacy and Security panels and each action button, with its text, on both pages.
 for p in (owner_page, plain_page):
-    for key in ("mic", "cam", "cast", "adl", "ext", "kex", "btb", "rev", "tunebtn", "rst", "sngb"):
+    for key in ("mic", "cam", "cast", "adl", "ext", "kex", "btb", "rev", "tunebtn", "rst", "offb", "sngb"):
         assert p.count(f"onclick=\"help('{key}',this)\"") == 1 and p.count(f"\n  {key}: '") == 1, key + ": a ? and what it does"
-    assert p.count("<p class=hlp hidden></p>") == (7 if p is owner_page else 6), "one help line under each row of switches and under each action button"
+    assert p.count("<p class=hlp hidden></p>") == (8 if p is owner_page else 7), "one help line under each row of switches and under each action button"
     # Smart, the layout for one hand: first in the Layout control and the default, the touchpad on the side of the hand,
     # mirrored for the left hand (a Hand choice shown with Smart only).
     assert p.index("lay('oh')\">Smart</button>") < p.index("lay('')\">Touch</button>"), "Smart first in the Layout control"
@@ -359,10 +397,21 @@ for p in (owner_page, plain_page):
     assert "if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
     assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
         and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
+# Critical buttons ask before they act: in each function the question comes before the request, and no key sends Power by itself.
+for start, sends in (("const standby =", "k('Power')"), ("const shutdown =", "press("), ("const priv =", "press("), ("const revoke =", "press("), ("const secure =", "press("),
+                     ("const moveTv =", "press("), ("const restart =", "press(")):
+    body = owner_page.split(start, 1)[1]
+    assert 0 <= body.find("confirm(") < body.index(sends), start + " asks for a confirmation first"
+assert owner_page.count("k('Power')") == 1 and 'onclick="standby()"' in plain_page, "Standby goes through its question only"
+assert "press Power to turn the TV off" not in owner_page, "Power is standby: it is never offered as a way to cut the TV off"
+# Every key with an icon says what it does: a word under the icon, the same word a screen reader speaks.
+words = re.findall(r'<button class="ic[^>]*aria-label="([^"]+)"><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
+assert all(spoken == shown for spoken, shown in words) and [shown for _, shown in words] == \
+    ["Back", "Home", "Menu", "Keyboard", "Language", "Vol+", "Mute", "Vol-", "Standby", "Play/Pause", "Input", "Ch+", "Ch-"], "a word under every icon"
 assert owner_page.count("onclick=\"help('sngo',this)\"") == 1 and "id=sngo" not in plain_page, "the song finder switch is on the owner page only"
 # Each help text is one whole JavaScript string: an apostrophe left unescaped (What's) would stop the whole page script.
 helps = plain_page.split("const HELP = {\n", 1)[1].split("\n};", 1)[0].splitlines()
-assert len(helps) == 12 and all(re.fullmatch(r"  \w+: '(?:[^'\\]|\\.)*',?", h) for h in helps), "every help text is a well-formed string"
+assert len(helps) == 13 and all(re.fullmatch(r"  \w+: '(?:[^'\\]|\\.)*',?", h) for h in helps), "every help text is a well-formed string"
 # Song finder: off by default (the TV is not asked), switched by the owner only; on, it reads the TV's media sessions.
 song_seen = []
 ns["adb"] = lambda *a, **k: (song_seen.append(a[-1]), "")[1]
@@ -395,26 +444,57 @@ os.remove(ns["SONG_FILE"])
 # Bluetooth switch and kept choices: the last press is saved; a choice the TV undid by itself is recorded and set again.
 ns["adb"] = lambda *a, **k: sec_answer("", "")
 assert ns["security"]()["bt"] == "on"
-assert post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "cmd bluetooth_manager disable"
+assert post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)[0] == 200 and sent[-1] == ns["SEC"]["bt/off"]
+assert sent[-1].startswith("cmd bluetooth_manager disable; ") and sent[-1].endswith(" -ge 33 ] || svc bluetooth disable"), "Android 12 has another word for it"
+# A press that never reached the TV is not answered "ok", and is not kept: the TV would seem to undo a choice it never got.
+os.remove(ns["CHOICES_FILE"])
+tv_was, ns["tv"] = ns["tv"], lambda *a, **k: False
+assert post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)[0] == 503 and ns["saved_choices"]() == [], "dropped: said so, not kept"
+assert post("/" + TOKEN + "/sec/keys/never", cookie="dev=" + cookie)[0] == 503 and not os.path.exists(ns["KEYS_FILE"]), "nor a key expiry"
+ns["tv"] = tv_was
 post("/" + TOKEN + "/sec/unused/off", cookie="dev=" + cookie)
 post("/" + TOKEN + "/sec/bt/on", cookie="dev=" + cookie)
 post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)
 assert ns["saved_choices"]() == ["unused/off", "bt/off"], "one kept choice per switch, the last press wins"
+assert all(p.replace("com.android.", "com.google.android.").replace("compute.services", "compute") in ns["UNUSED"] for p in ns["UNUSED"][:4]), \
+    "each service under both its names: Android's and Google's"
 demo = "package:com.android.nearby.halfsheet\npackage:com.android.adservices.api\n"
 bt_log = ("12-12 04:49:10.123 Disabled due to APPLICATION_REQUEST by com.android.shell\n"
           "12-12 07:55:31.567  Enabled  due to SYSTEM_BOOT by android\n")
 ask_seen = []
+obeys = True   # whether the TV does what it is sent
 def tv_answers(*a, **k):  # the TV undid both; asked why, it gives its start reason and its Bluetooth enable log
     ask_seen.append(a[-1])
-    return "reboot,ota\n#next#\n" + bt_log if "bluetooth_manager" in a[-1] else "1\n#next#\n" + demo + "#next#\npackage:com.android.adservices.api\n"
+    if "bluetooth_manager" in a[-1]:
+        return "reboot,ota\n#next#\n" + bt_log
+    done = sent if obeys else []
+    return ("0" if ns["SEC"]["bt/off"] in done else "1") + "\n#next#\n" + demo + "#next#\n" \
+        + (demo if ns["SEC"]["unused/off"] in done else "package:com.android.adservices.api\n")
+ns["time"].sleep = lambda s: None
 ns["adb"] = tv_answers
 sent.clear()
 ns["keep_choices"]("after a TV restart")
-assert sent == [ns["SEC"]["unused/off"], "cmd bluetooth_manager disable"], "both undone choices are set again"
+assert sent == [ns["SEC"]["unused/off"], ns["SEC"]["bt/off"]], "both undone choices are set again"
 log = open(ns["CHANGES_FILE"]).read()
 assert "Bluetooth was on again (TV start reason: reboot,ota; turned on by: android, system boot) (after a TV restart), set back" in log \
     and "unused service was enabled again (after a TV restart)" in log, "and written down, Bluetooth with why it came back"
-assert "| grep -E ' (Enabled|Disabled) |requested to \\['" in ask_seen[-1], "the radio's address and name are filtered out on the TV"
+assert [q for q in ask_seen if "bluetooth_manager" in q] == [ns["BT_WHY_ASK"]] and "| grep -E ' (Enabled|Disabled) |requested to \\['" in ns["BT_WHY_ASK"], \
+    "the radio's address and name are filtered out on the TV"
+# "set back" is written only when the TV, asked again, follows the choice.
+obeys = False
+sent.clear(); ns["TOLD"].clear()
+ns["keep_choices"]("the TV refuses")
+log = open(ns["CHANGES_FILE"]).read()
+assert log.count("NOT set back: the TV did not obey (the TV refuses)\n") == 2 and "(the TV refuses), set back" not in log, "refused: written as not set back"
+assert any("Bluetooth was on again" in e[1] and "NOT set back" in e[1] for e in ns["EV"]), "and the owner is told so"
+calls_left = [1]
+ns["adb"] = lambda *a, **k: tv_answers(*a, **k) if calls_left and (calls_left.pop() or True) else ""
+open(ns["CHOICES_FILE"], "w").write("unused/off\n")
+ns["keep_choices"]("the TV went silent")
+assert "sent back, the TV did not answer (the TV went silent)\n" in open(ns["CHANGES_FILE"]).read(), "no answer: neither claimed nor denied"
+open(ns["CHOICES_FILE"], "w").write("unused/off\nbt/off\n"); os.remove(ns["CHANGES_FILE"])
+obeys = True; ns["TOLD"].clear(); sent.clear(); ns["adb"] = tv_answers
+ns["keep_choices"]("after a TV restart")
 # Why Bluetooth came back, as Android 10 to 14 and Android 15 write it; the newest enable is the last line.
 bt_why = ns["bt_why"]
 assert bt_why("cold,powerkey\n#next#\n" + bt_log) == "TV start reason: cold,powerkey; turned on by: android, system boot"
@@ -429,11 +509,12 @@ ns["keep_choices"]("after a TV restart")
 assert sent == [], "nothing undone: nothing sent"
 # The same undone choice is told once in 10 minutes; tv-changes.log keeps every one, and it is set back every time.
 ns["adb"] = tv_answers
-told = lambda: sum("TV changed by itself" in e[1] for e in ns["EV"])
+sent.clear()
+told = lambda: sum("TV changed, not by this remote" in e[1] for e in ns["EV"])
 before = told()
 ns["keep_choices"]("2 min after the TV started")
 assert told() == before and open(ns["CHANGES_FILE"]).read().count("Bluetooth was on again") == 2 \
-    and sent[-1] == "cmd bluetooth_manager disable", "told once, written down and set back each time"
+    and sent[-1] == ns["SEC"]["bt/off"], "told once, written down and set back each time"
 # Watched packages: told and written down when the TV has one on, never changed; off or absent, nothing is said.
 seen = "package:org.droidtv.gel\npackage:org.droidtv.candeebug\n" + demo
 assert ns["watched_on"]("0\n#next#\n" + seen + "#next#\npackage:org.droidtv.candeebug\n") == ["org.droidtv.gel"]
@@ -443,7 +524,7 @@ sent.clear()
 before = told()
 ns["keep_choices"]("after a TV restart")
 assert sent == [] and told() == before + 1 and "watched service enabled: org.droidtv.gel (after a TV restart), not changed" \
-    in open(ns["CHANGES_FILE"]).read() and ns["EV"][0][1] == "TV changed by itself: watched service enabled: org.droidtv.gel", \
+    in open(ns["CHANGES_FILE"]).read() and ns["EV"][0][1] == "TV changed, not by this remote: watched service enabled: org.droidtv.gel", \
     "a watched package that is on is told and written down, and nothing is sent to the TV"
 ns["keep_choices"]("after a TV restart")
 assert told() == before + 1 and open(ns["CHANGES_FILE"]).read().count("watched service enabled") == 2, "told once in 10 minutes"

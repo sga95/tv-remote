@@ -1,0 +1,78 @@
+# Virtual TVs: the remote tried on TVs nobody here owns
+
+The remote was built on one TV (a Philips, Android 14). A virtual TV answers the question "does it also work on that other one?" without buying it. Nothing is made up: a virtual TV is what a real Android TV system answered, saved in a file.
+
+## How it works
+
+1. **A TV that runs.** Google's official Android TV emulator, started by GitHub on one of its free computers, one per Android version (`.github/workflows/virtual-tvs.yml`). It is the real Android TV system, on a computer instead of a TV.
+2. **Every switch pressed for real.** `virtual_tv.py check` uses the real `remote_fast.py`: it presses a switch, waits, reads the page's own answer again and compares it with what the switch promises. Then Standby, Optimize, Revoke, Clean restart and Turn off completely, where what the TV did is asked apart.
+3. **The answers are saved** in `tvs/<name>.json`: what the TV said before, and after each press. Hardware and network addresses are replaced before anything is written.
+4. **They can be replayed.** `virtual_tv.py replay` runs the remote against every saved TV in about a second, with no TV and no network.
+
+## The TVs and what they did (2026-12-23)
+
+| Virtual TV | Security patch | Every switch | Standby, Clean restart, Turn off completely | Block of the microphone after a restart |
+| --- | --- | --- | --- | --- |
+| Android TV 12 | 2022-12 | ok | ok | holds |
+| Android TV 13 | 2022-12 | ok | ok | holds |
+| Android TV 14 | 2024-03 | ok | ok | holds |
+| Google TV 14 | 2024-03 | ok | ok | holds |
+| Android TV 16 | 2026-04 | ok | ok | holds |
+| Google TV 16 | 2026-04 | ok | ok | holds |
+
+"Every switch" is: microphone, camera, Cast, ad limit request (stored, nothing more), key expiry, unused services, Bluetooth, Optimize (the app on screen stays), Revoke all permissions.
+
+It was not so at the first try. Unused services said OFF and left the ones with Google's names on (three on Android 13 and 16, four on Android 14), and on Android 12 the microphone and camera blocks were read as allowed, Bluetooth did not turn off, no microphone was found and Optimize never saw the app on screen. The changelog of 3.2.1 has the list.
+
+What these TVs do by themselves, useful to tell Android from a maker's addition:
+
+- **Bluetooth turned off stays off**, through a standby of a few seconds and through a restart, on all six. On a TV that turns it on again, look first at what its maker or an app added.
+- **Unused services turned off stay off** after a restart, and the home screen comes back without them.
+- **Port 5555 takes certificates too**, with Wireless debugging off, on all six: see "Known flaws" in the README, CVE-2026-0073. Only the door was looked at; the flaw was not tried.
+- **Wi-Fi off stops the program where CVE-2026-49878 is** (`wpa_supplicant`), on Android 12, 13 and 14. On Android 16 Wi-Fi was already off.
+- **No page to ask for a Google Play system update** answers on any of them.
+
+What an emulator cannot tell:
+
+- It has no maker's parts: no Philips, Sony or TCL picture and sound settings, no tuner, no HDMI inputs, no real remote with a microphone.
+- Turn off completely ends the emulator. A real TV may start again by itself, or need the plug.
+- Fire TV has no such system to download. Samsung (Tizen) and LG (webOS) do not use adb, so this remote does not work there.
+- Android TV 9 and 11 can be downloaded, but Google asks to accept a licence of their own first, so they are not in the list.
+
+## Before every release
+
+`release.yml` runs all of this first, on the exact commit to publish. A switch that worked in the saved recording and no longer does stops the release: no tag, no zip, nothing on the Pi. The same checks run on every pull request that changes the remote.
+
+A line marked `NO` that was already `NO` in the recording does not stop it: it is a known limit of that TV. A new `NO` does. When the log says "The TV stopped answering", the emulator is what failed, not a switch: the release stops all the same, and the run has to be started again.
+
+## Do it yourself
+
+**Replay the saved TVs** (any computer with Python):
+
+```
+python virtual_tv.py replay
+```
+
+**You should see** one line per TV that ends with `ok`.
+
+**Record your own TV** (read-only, nothing is changed on it). In the folder of a remote already set up:
+
+```
+python virtual_tv.py record my-tv-model
+```
+
+**You should see** a new file `tvs/my-tv-model.json`. It lists the apps installed on that TV: open it and read it before you share it. Sent in an issue, it lets anyone try the remote's pages on that model.
+
+**Add an Android version.** Add a line to the list in `.github/workflows/virtual-tvs.yml` with a name and a system image. The step "Start the TV" prints the images that exist. The step "The recording, in the log" prints the file, packed; to unpack it:
+
+```
+grep -o 'Z RECORDING .*' log.txt | cut -d' ' -f3 | base64 -d | gunzip > tvs/<name>.json
+```
+
+**Press every switch on an emulator of your own** (Android Studio, Device Manager, a "TV" device):
+
+```
+python virtual_tv.py check my-emulator 127.0.0.1:5555
+```
+
+It restarts that TV and turns it off, so it asks first. Do not point it at a TV somebody is watching.

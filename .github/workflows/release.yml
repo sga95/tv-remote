@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Publish a release. Started by hand only: Actions tab, "Release", "Run workflow", type the version (for example 1.2.0).
-# It runs the tests, builds the zip with make_package.py, creates the tag v<version> on main and the GitHub Release
+# First the remote is tried on the virtual TVs (virtual-tvs.yml): if something that worked no longer does, nothing is published.
+# Then it runs the tests, builds the zip with make_package.py, creates the tag v<version> on main and the GitHub Release
 # with the zip, its size and its SHA-256, and precheck.py on its own (it runs before any download), and marks it as the latest.
 # The notes come from docs/release-notes.md and CHANGELOG.md (make_notes.py). A version that ends in -beta (1.4.0-beta, 1.4.0-beta.2)
 # is published as a pre-release instead and is never the latest. It uses no third-party action.
@@ -15,7 +16,13 @@ on:
 permissions:
   contents: write
 jobs:
+  regression:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/virtual-tvs.yml
   release:
+    needs: regression   # skipped when any job of the line above fails, so nothing is published
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:

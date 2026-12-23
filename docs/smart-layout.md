@@ -45,7 +45,7 @@ Each key has two scores, from 1 to 5.
 
 | S | Keys | What a wrong press does |
 | --- | --- | --- |
-| 5 | Power | The TV goes off. The remote cannot reach it again until it is on: someone has to find the TV's own remote or button. |
+| 5 | Power | The TV goes to standby. The remote cannot reach it again until it is on: someone has to find the TV's own remote or button. From 3.2.1 the key reads Standby and asks for a confirmation; the scores here are for the press itself. |
 | 3 | Input, Home, the six apps | What is on screen goes away (another source, the home screen, another app); getting back takes several presses. |
 | 2 | Back, Ch+, Ch-, Mute, the four Sound presets, a tap on the touchpad | A step away, undone with one or two presses. |
 | 1 | Play/Pause, Vol+, Vol-, Menu, Keyboard | Undone with the same or the opposite key; Keyboard only opens a panel on the phone. |
