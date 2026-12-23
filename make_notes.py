@@ -87,7 +87,7 @@ def notes(version, zip_sha, zip_size, pre_sha, pre_size):
     changelog, template = read("CHANGELOG.md"), read("docs", "release-notes.md")
     tag, blob, raw, download, to_tag = urls(version)
     news, hero, alt = picture(section(changelog, version), raw, raw + "docs/layouts.jpg",
-                              "Four of the layouts of the remote: Touch, Future, 90s and Simple")
+                              "The five layouts of the remote: Smart, Touch, Future, 90s and Simple")
     news = to_tag(news) or "See CHANGELOG.md."
     recent = recent_rows(changelog, version, to_tag)
 

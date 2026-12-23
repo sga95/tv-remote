@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.2 (2026-12-23)
+Two texts corrected; the remote itself is the same as 3.2.1.
+
+- **Turn off completely works on a real TV.** The owner tried it on the Philips on 2026-12-23, after the update to 3.2.1. The README no longer says "not tried".
+- The description of the picture in the release notes named four layouts; the picture shows five since 3.2.1.
+
 ## 3.2.1 (2026-12-23)
 The red key now says Standby, which is what it does, and a new button turns the TV off completely; critical buttons ask for a confirmation, every key has a word under its icon, and the texts that said more than the remote knows are corrected.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives. Then reload the remote's page on the phone, and send `/update bot` for one corrected line of `/status`. On a TV with Google, make the advertising choice in the TV's own menu (Settings, Privacy, Ads): the remote's switch probably never changed it. The Audio key of 3.2.0 is now called Language; it does the same thing. The Power key is now called Standby and asks "Put the TV in standby?": tap OK.
