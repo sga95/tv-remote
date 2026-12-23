@@ -388,6 +388,7 @@ TUNE = {"run": _CLOSE_OTHERS + "; am kill-all; pm trim-caches 999G"}
 # 68 seconds, network debugging came back by itself, and every privacy and security setting was as it had been left.
 # The page takes a picture of those settings before and compares after; see "Clean restart" in the page script.
 TUNE["restart"] = TUNE["run"] + "; reboot"
+TUNE["off"] = "reboot -p"  # a real shutdown: Android stops. The Power key (KEYCODE_POWER) is only standby
 # The read-only question for the Optimize panel: memory, storage of the data partition, seconds since the TV started,
 # the Android version and the date of the last security patch the TV received. Last, the three parts of Android that
 # the app store keeps updating even when the TV maker has stopped: the WebView (the web engine inside apps),
@@ -1395,8 +1396,8 @@ const press = path => { navigator.vibrate && navigator.vibrate(10); fetch('/'+T+
 const k = name => press('key/' + encodeURIComponent(name));   // a remote key
 const a = name => press('app/' + encodeURIComponent(name));   // open an app
 // Critical buttons ask a second time (confirm) before they act: what the phone cannot undo, and what takes a protection away.
-// Power is one: it puts the TV in standby (Android's power key, not a shutdown), where a TV usually stops answering over the network.
-const power = () => { if (confirm('Put the TV in standby? The phone usually cannot wake it: you need the TV\\'s own remote or button.')) k('Power'); };
+// Standby is one: Android's power key, not a shutdown, but a TV in standby usually stops answering over the network.
+const standby = () => { if (confirm('Put the TV in standby? The phone usually cannot wake it: you need the TV\\'s own remote or button.')) k('Power'); };
 // A sound preset: send it, then mark its button as the chosen one in its row.
 const s = (name, el) => { press('snd/' + encodeURIComponent(name)); el.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el)); };
 // Light an element up for a moment (feedback for swipes and taps).
@@ -1743,6 +1744,7 @@ const HELP = {
   rev: 'Revoke all permissions: takes the microphone and camera permission away from every app on the TV that holds it. Android closes an app when it loses a permission, so an app you are watching may restart. There is no undo button: an app asks again the next time it needs the permission, and you decide then.',
   tunebtn: 'Optimize now: closes the streaming apps of this remote that are not on screen (never the one you are watching), ends the background processes Android marks as safe to end and asks every app to drop its cache files. Then the numbers above show the change. Nothing is uninstalled and no setting changes.',
   rst: 'Clean restart: after you confirm, notes the privacy and security state of the TV, runs the same clean-up as Optimize now, restarts the TV (about a minute; what is playing stops), waits for it, then lists every change that leaves the TV more exposed than before. Keep this page open until it reports.',
+  offb: 'Turn off completely: shuts Android down. The Standby key of the remote does not: it leaves Android in memory, so the TV comes back on the last screen. After this one the next start is a full one. Some TVs may start again by themselves, or need the plug to come back.',
   btb: 'Bluetooth: turns the Bluetooth radio of the TV off, or on again. Off closes the flaws that arrive by radio, but Bluetooth remotes, headphones and speakers stop working: the remote that came with the TV too, if it is a Bluetooth one. The remote keeps your choice: Bluetooth turned on by the TV goes off again within seconds.',
   sngb: 'What\\'s playing: asks the TV what its apps say they are playing, the title, artist and album that a music or video app gives Android. Nothing is heard: no microphone, no recording. Nothing is kept, and nothing leaves your home. An app that says nothing (many films and ads) shows nothing.',
   sngo: 'Song finder: off unless you switch it on. On: this page and the paired phones can ask the TV what is playing. Off: the remote never asks.'
@@ -1916,10 +1918,15 @@ const restart = async el => {
     const found = worse(was, now);
     note = 'Clean restart done in ' + took + ' s. Memory free before: ' + was.h.ram_free + ' MB.\\n'
       + (found.length ? 'CHECK, more exposed than before the restart:\\n' + found.map(f => '  - ' + f).join('\\n')
-          + '\\nIf you do not expect this, unplug the TV: Power only puts it in standby.\\n'
+          + '\\nIf you do not expect this, unplug the TV: Standby leaves Android in memory.\\n'
         : 'Nothing is more exposed than before: blocks, permissions, Cast, settings and port owners are as you left them.\\n');
     showPrivacy(now.p); showSecurity(now.s); showHealth(now.h);
   } finally { el.disabled = optimize.disabled = restarting = false; }
+};
+// Turn off completely: a real shutdown, unlike the Standby key. The TV may not be reachable again from here, so it asks first.
+const shutdown = () => {
+  if (!confirm('Turn the TV off completely? Android shuts down. The phone cannot turn it on again: use the TV\\'s own remote or button, or the plug.')) return;
+  press('tune/off'); document.getElementById('opt').textContent = 'Turning the TV off. The next start is a full one, from the TV\\'s own remote or button.';
 };
 // Optimize is idle or running. While it runs (5 seconds) the button is off, so a second press cannot start a second
 // clean-up or spoil the "before" numbers; the answer from the TV, or its absence, turns it back on.
@@ -2166,7 +2173,7 @@ def page(tok, admin=False, app=""):
         f'{key("Keyboard", act="kbOpen()")}{key("Audio", word="Language")}</section>'
         '<section class=dock>'
         f'<div class=pill>{key("Vol+", "v")}<div id=vol role=slider aria-label="Volume: drag up or down"><i></i><b>--</b></div>{key("Mute")}{key("Vol-", "v")}</div>'
-        f'<div class=mid>{key("Power", "pw", act="power()")}{key("Play/Pause")}{key("Input")}</div>'
+        f'<div class=mid>{key("Power", "pw", word="Standby", act="standby()")}{key("Play/Pause")}{key("Input")}</div>'
         f'<div class=pill>{key("Ch+")}{key("Ch-")}</div>'
         '</section>'
         f'<h2 class=snd>Sound</h2><section class="seg snd">{sound}</section>'
@@ -2221,6 +2228,7 @@ def page(tok, admin=False, app=""):
         '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
         '<section class="sw act"><button id=tunebtn disabled onclick="tune(this)">Optimize now</button><button class=q onclick="help(\'tunebtn\',this)" aria-label="What Optimize now does">?</button></section><p class=hlp hidden></p>'
         '<section class="sw act"><button id=rst onclick="restart(this)">Clean restart</button><button class=q onclick="help(\'rst\',this)" aria-label="What Clean restart does">?</button></section><p class=hlp hidden></p>'
+        '<section class="sw act"><button id=offb onclick="shutdown()">Turn off completely</button><button class=q onclick="help(\'offb\',this)" aria-label="What Turn off completely does">?</button></section><p class=hlp hidden></p>'
         + (f'<a id=app href="{app}">Open in the app</a>' if admin and app else "")
         + ("<pre id=st></pre>" if admin else "")
         + (f'<p id=ver>tv-remote {VERSION} {CHANNEL}</p>' if VERSION else "") + '</footer>')

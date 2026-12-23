@@ -189,6 +189,7 @@ assert get("/" + TOKEN + "/privacy", cookie="dev=" + cookie)[0] == 200 and get("
 assert post("/" + TOKEN + "/tune/run", cookie="dev=" + cookie)[0] == 200 and sent[-1] == ns["TUNE"]["run"] and sent[-1].endswith("; am kill-all; pm trim-caches 999G"), "optimize is one fixed command"
 assert 'case "$fg" in *"$p/"*) ;;' in sent[-1] and "io.freemytv" not in sent[-1], "optimize skips the app on screen and never names the launcher"
 assert post("/" + TOKEN + "/tune/restart", cookie="dev=" + cookie)[0] == 200 and sent[-1] == ns["TUNE"]["run"] + "; reboot", "clean restart is one fixed command"
+assert post("/" + TOKEN + "/tune/off", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "reboot -p", "a complete turn off is one fixed command"
 assert post("/" + TOKEN + "/tune/wipe", cookie="dev=" + cookie)[0] == 404
 calls = []
 ns["adb"] = lambda *a, **k: calls.append(a) or ("" if len(calls) < 3 else "answer")
@@ -346,9 +347,9 @@ assert "window.secTrust = " in owner_page and "window.secTrust = " not in plain_
 assert "line(j.vpn, 'VPN (sees all the traffic of the TV)')" in plain_page, "both pages show the VPN line"
 # The "?" next to each switch of the Privacy and Security panels and each action button, with its text, on both pages.
 for p in (owner_page, plain_page):
-    for key in ("mic", "cam", "cast", "adl", "ext", "kex", "btb", "rev", "tunebtn", "rst", "sngb"):
+    for key in ("mic", "cam", "cast", "adl", "ext", "kex", "btb", "rev", "tunebtn", "rst", "offb", "sngb"):
         assert p.count(f"onclick=\"help('{key}',this)\"") == 1 and p.count(f"\n  {key}: '") == 1, key + ": a ? and what it does"
-    assert p.count("<p class=hlp hidden></p>") == (7 if p is owner_page else 6), "one help line under each row of switches and under each action button"
+    assert p.count("<p class=hlp hidden></p>") == (8 if p is owner_page else 7), "one help line under each row of switches and under each action button"
     # Smart, the layout for one hand: first in the Layout control and the default, the touchpad on the side of the hand,
     # mirrored for the left hand (a Hand choice shown with Smart only).
     assert p.index("lay('oh')\">Smart</button>") < p.index("lay('')\">Touch</button>"), "Smart first in the Layout control"
@@ -360,20 +361,20 @@ for p in (owner_page, plain_page):
     assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
         and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
 # Critical buttons ask before they act: in each function the question comes before the request, and no key sends Power by itself.
-for start, sends in (("const power =", "k('Power')"), ("const priv =", "press("), ("const revoke =", "press("), ("const secure =", "press("),
+for start, sends in (("const standby =", "k('Power')"), ("const shutdown =", "press("), ("const priv =", "press("), ("const revoke =", "press("), ("const secure =", "press("),
                      ("const moveTv =", "press("), ("const restart =", "press(")):
     body = owner_page.split(start, 1)[1]
     assert 0 <= body.find("confirm(") < body.index(sends), start + " asks for a confirmation first"
-assert owner_page.count("k('Power')") == 1 and 'onclick="power()"' in plain_page, "Power goes through its question only"
+assert owner_page.count("k('Power')") == 1 and 'onclick="standby()"' in plain_page, "Standby goes through its question only"
 assert "press Power to turn the TV off" not in owner_page, "Power is standby: it is never offered as a way to cut the TV off"
 # Every key with an icon says what it does: a word under the icon, the same word a screen reader speaks.
 words = re.findall(r'<button class="ic[^>]*aria-label="([^"]+)"><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
 assert all(spoken == shown for spoken, shown in words) and [shown for _, shown in words] == \
-    ["Back", "Home", "Menu", "Keyboard", "Language", "Vol+", "Mute", "Vol-", "Power", "Play/Pause", "Input", "Ch+", "Ch-"], "a word under every icon"
+    ["Back", "Home", "Menu", "Keyboard", "Language", "Vol+", "Mute", "Vol-", "Standby", "Play/Pause", "Input", "Ch+", "Ch-"], "a word under every icon"
 assert owner_page.count("onclick=\"help('sngo',this)\"") == 1 and "id=sngo" not in plain_page, "the song finder switch is on the owner page only"
 # Each help text is one whole JavaScript string: an apostrophe left unescaped (What's) would stop the whole page script.
 helps = plain_page.split("const HELP = {\n", 1)[1].split("\n};", 1)[0].splitlines()
-assert len(helps) == 12 and all(re.fullmatch(r"  \w+: '(?:[^'\\]|\\.)*',?", h) for h in helps), "every help text is a well-formed string"
+assert len(helps) == 13 and all(re.fullmatch(r"  \w+: '(?:[^'\\]|\\.)*',?", h) for h in helps), "every help text is a well-formed string"
 # Song finder: off by default (the TV is not asked), switched by the owner only; on, it reads the TV's media sessions.
 song_seen = []
 ns["adb"] = lambda *a, **k: (song_seen.append(a[-1]), "")[1]
