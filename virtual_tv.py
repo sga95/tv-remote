@@ -175,10 +175,26 @@ def check(name, address, adb):
         except (subprocess.TimeoutExpired, OSError):
             return ""
 
+    def there():
+        """Wait until the TV answers. On the Pi the remote connects again by itself every 5 seconds; here nothing does, and
+        a press sent while the link is down would be written down as a switch that does not work."""
+        for _ in range(30):
+            if read(ns["ask"], "echo here", timeout=8).strip():
+                return
+            time.sleep(2)
+        sys.exit("The TV stopped answering for a minute. This says nothing about the switches: run it again.")
+
+    def press(command):
+        there()
+        ns["tv"](command)
+
     truth = lambda key: clean(read(ns["ask"], TRUTH[key], timeout=30)).strip().replace("\n", ", ")
     def adb_door(port):   # through adb itself, so that it is the TV's own door also inside an emulator
         ns["adb"]("-s", address, "forward", "tcp:45555", "tcp:" + port)
-        return door("127.0.0.1", 45555)
+        said = door("127.0.0.1", 45555)
+        time.sleep(5)   # seen once: the link dropped a moment after this, for less than 3 seconds
+        there()
+        return said
 
     said = adb_door("5555")
     if "," not in said:   # an emulator's adb may come in another way only: open the usual door, as "adb tcpip 5555" does
@@ -193,7 +209,7 @@ def check(name, address, adb):
         if page[panel].get(field) == "none" or (table == "PRIV" and not page["profile"]["blocks"]):
             row(entry, "not on this TV", None)
             continue
-        ns["tv"](ns[table][entry])
+        press(ns[table][entry])
         time.sleep(wait)
         question = ns[ASK_OF[panel]]
         data["after"][table + " " + entry] = {question: clean(read(ns["ask"], question, timeout=60))}
@@ -210,11 +226,11 @@ def check(name, address, adb):
     # Presses with no field to read back: what the TV did is asked apart.
     app = lambda: (re.search(r" u\d+ ([\w./$]+)", read(ns["ask"], ns["FRONT_ASK"])) or [None, ""])[1]
     front = app()
-    ns["tv"](ns["TUNE"]["run"])
+    press(ns["TUNE"]["run"])
     time.sleep(10)
     row("Optimize leaves the app on screen", "%s, then %s" % (front, app()), bool(front) and app() == front)
     held = ns["privacy"]()
-    ns["tv"](ns["PRIV"]["apps/revoke"])
+    press(ns["PRIV"]["apps/revoke"])
     time.sleep(10)
     left = ns["privacy"]()
     row("Revoke all permissions", "microphone held by %s, then %s; camera by %s, then %s" % (
@@ -224,14 +240,14 @@ def check(name, address, adb):
     # nothing sets them back: this is what the TV does by itself.
     for entry in ("bt/off", "unused/off"):
         if page["security"].get(entry.split("/")[0]) != "none":
-            ns["tv"](ns["SEC"][entry])
+            press(ns["SEC"][entry])
     time.sleep(12)
-    for press, want in (("Standby", ("Asleep", "Dozing", "Dreaming")), ("Standby pressed again", ("Awake",))):
-        ns["tv"]("input keyevent " + ns["KEYS"]["Power"])
+    for state, want in (("Standby", ("Asleep", "Dozing", "Dreaming")), ("Standby pressed again", ("Awake",))):
+        press("input keyevent " + ns["KEYS"]["Power"])
         time.sleep(8)
         got = truth("awake").rpartition("=")[2]
-        row(press, got, got in want)
-        row("Bluetooth, turned off before: after " + press, "bt = %s; radio: %s" % (ns["security"]().get("bt"), truth("bluetooth radio")), None)
+        row(state, got, got in want)
+        row("Bluetooth, turned off before: after " + state, "bt = %s; radio: %s" % (ns["security"]().get("bt"), truth("bluetooth radio")), None)
     # The certificates' door: Wireless debugging, turned on for this check only.
     read(ns["ask"], "settings put global adb_wifi_enabled 1; sleep 4; echo done", timeout=20)
     tls = read(ns["ask"], "getprop service.adb.tls.port").strip()
@@ -239,10 +255,10 @@ def check(name, address, adb):
     read(ns["ask"], "settings put global adb_wifi_enabled 0; echo done")
     # Restart: does the microphone block hold, and does the clock the page shows start over?
     if page["profile"]["blocks"]:
-        ns["tv"](ns["PRIV"]["mic/block"])
+        press(ns["PRIV"]["mic/block"])
         time.sleep(3)
     up, t0, h = ns["health"]().get("seconds", 0), time.time(), {}
-    ns["tv"](ns["TUNE"]["restart"])
+    press(ns["TUNE"]["restart"])
     while time.time() - t0 < 400 and not ("seconds" in h and h["seconds"] < up):
         time.sleep(5)
         h = read(ns["health"]) or {}
@@ -255,7 +271,7 @@ def check(name, address, adb):
     row("Bluetooth, turned off before: after the restart", "bt = %s; %s" % (left.get("bt"), clean(read(ns["ask"], ns["BT_WHY_ASK"])).strip()[-160:]), None)
     row("Unused services, turned off before: after the restart", left.get("unused"), None)
     row("the home screen after the restart", app(), bool(app()))
-    ns["tv"](ns["TUNE"]["off"])
+    press(ns["TUNE"]["off"])
     time.sleep(60)
     gone = not (read(ns["ask"], "echo here", timeout=8) or "").strip()
     row("Turn off completely", "no answer a minute later" if gone else "still answers", gone)

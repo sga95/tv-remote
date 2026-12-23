@@ -43,7 +43,7 @@ What an emulator cannot tell:
 
 `release.yml` runs all of this first, on the exact commit to publish. A switch that worked in the saved recording and no longer does stops the release: no tag, no zip, nothing on the Pi. The same checks run on every pull request that changes the remote.
 
-A line marked `NO` that was already `NO` in the recording does not stop it: it is a known limit of that TV. A new `NO` does.
+A line marked `NO` that was already `NO` in the recording does not stop it: it is a known limit of that TV. A new `NO` does. When the log says "The TV stopped answering", the emulator is what failed, not a switch: the release stops all the same, and the run has to be started again.
 
 ## Do it yourself
 
