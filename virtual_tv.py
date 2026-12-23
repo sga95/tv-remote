@@ -8,10 +8,11 @@ questions, before and after each switch was pressed. The recordings are the file
   python virtual_tv.py record NAME       read-only: ask your own TV the remote's questions and save tvs/NAME.json
   python virtual_tv.py check NAME ADDR   press every switch on the TV at ADDR, restart it, turn it off, and save what it
                                          did. Only for an emulator or a TV you can afford to disturb: it asks first.
+                                         It fails when something that worked in the saved recording no longer does.
 
 It loads remote_fast.py in a folder of its own, so your settings, secrets and kept choices are not touched.
 """
-import json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time
+import json, os, re, shutil, socket, ssl, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TVS = os.path.join(HERE, "tvs")
@@ -25,6 +26,8 @@ TRUTH = {
     "advertising id present": "settings get secure advertising_id | grep -c -e -",
     "wireless debugging": "settings get global adb_wifi_enabled; getprop service.adb.tls.port; getprop ro.adb.secure",
     "network": "settings get global wifi_on; ls /sys/class/net; cat /sys/class/net/eth0/operstate",
+    "wifi program": "getprop | grep -e svc.wpa_supplicant -e svc.vendor.wpa_supplicant -e svc.wificond",
+    "update screens": "for a in MODULE_UPDATE_SETTINGS SYSTEM_UPDATE_SETTINGS; do cmd package resolve-activity --brief -a android.settings.$a | tail -1; done",
     "modules": "pm list packages --apex-only --show-versioncode",
     "shared permissions": "dumpsys package shared-users | grep -e SharedUser -e RECORD_AUDIO:.granted=true -e CAMERA:.granted=true | grep -B1 granted=true",
     "service names": "pm list packages | grep -e adservices -e ondevicepersonalization -e federatedcompute -e nearby.halfsheet -e tv.remote.service",
@@ -63,16 +66,29 @@ def clean(text):
     return re.sub(r"\b(?:fe80|f[cd][0-9a-f]{2}|2[0-9a-f]{3})(?::[0-9a-f]{0,4}){2,7}", "2001:db8::1", text)
 
 
-def handshake(host, port):
-    """How this adb door identifies a computer: "AUTH" (the key question of network debugging), "STLS" (the certificates of
-    Wireless debugging, where CVE-2026-0073 is) or "CNXN" (no question at all, as some emulators). It sends the first
-    packet any adb sends and reads the first word of the answer; nothing is accepted, opened or asked on the screen."""
-    text = b"host::features=shell_v2,cmd\0"
-    head = struct.pack("<6I", 0x4E584E43, 0x01000001, 1 << 20, len(text), sum(text), 0x4E584E43 ^ 0xFFFFFFFF)
+def door(host, port):
+    """How a door of network debugging identifies a computer, and whether it takes the certificates of Wireless debugging,
+    where CVE-2026-0073 is. First the packet any adb sends: "AUTH" is the key question of network debugging, "STLS" asks
+    for the certificates, "CNXN" is no question at all. Then the certificates are asked for from this side.
+    No key and no certificate of ours is offered, so nothing is accepted, opened or asked on the screen."""
+    packet = lambda word, a, b, data=b"": struct.pack("<6I", word, a, b, len(data), sum(data), word ^ 0xFFFFFFFF) + data
     try:
         with socket.create_connection((host, port), 5) as s:
-            s.sendall(head + text)
-            return s.recv(24)[:4].decode("ascii", "replace") or "closed at once"
+            s.sendall(packet(0x4E584E43, 0x01000001, 1 << 20, b"host::features=shell_v2,cmd\0"))
+            answer = s.makefile("rb", buffering=0)
+            head = answer.read(24) or b""
+            if len(head) < 24:
+                return "closed at once"
+            answer.read(struct.unpack("<I", head[12:16])[0])
+            s.sendall(packet(0x534C5453, 0x01000000, 0))
+            wrap = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            wrap.check_hostname, wrap.verify_mode = False, ssl.CERT_NONE
+            try:
+                with wrap.wrap_socket(s) as tls:
+                    said = "takes certificates (%s)" % tls.version()
+            except (ssl.SSLError, OSError) as e:
+                said = "no certificates (%s)" % type(e).__name__
+            return head[:4].decode("ascii", "replace") + ", " + said
     except OSError as e:
         return "no answer (%s)" % type(e).__name__
 
@@ -138,7 +154,10 @@ def check(name, address, adb):
     """Every switch pressed for real, what the page then says next to what the TV did."""
     ns = load_remote(address, adb)
     ns["adb"]("connect", address, timeout=20)
-    host, port = address.rsplit(":", 1)
+    old = {}
+    if os.path.exists(os.path.join(TVS, name + ".json")):
+        with open(os.path.join(TVS, name + ".json"), encoding="utf-8") as f:
+            old = {what: ok for what, _, ok in json.load(f).get("rows", [])}
     data = record(name, ns, "check: every switch pressed on a running system")
     rows, page = [], data["page"]
     data["rows"], data["after"] = rows, {}
@@ -155,8 +174,18 @@ def check(name, address, adb):
             return ""
 
     truth = lambda key: clean(read(ns["ask"], TRUTH[key], timeout=30)).strip().replace("\n", ", ")
-    row("adb door " + port, handshake(host, int(port)), None)
-    for key in ("wireless debugging", "network", "location", "advertising id present", "service names"):
+    def adb_door(port):   # through adb itself, so that it is the TV's own door also inside an emulator
+        ns["adb"]("-s", address, "forward", "tcp:45555", "tcp:" + port)
+        return door("127.0.0.1", 45555)
+
+    said = adb_door("5555")
+    if "," not in said:   # an emulator's adb may come in another way only: open the usual door, as "adb tcpip 5555" does
+        ns["adb"]("-s", address, "tcpip", "5555")
+        time.sleep(8)
+        ns["adb"]("connect", address, timeout=20)
+        said = adb_door("5555")
+    row("network debugging door", said, None)
+    for key in ("wireless debugging", "network", "wifi program", "update screens", "location", "advertising id present", "service names"):
         row(key, truth(key), None)
     for table, entry, wait, panel, field, want in PRESSES:
         if page[panel].get(field) == "none" or (table == "PRIV" and not page["profile"]["blocks"]):
@@ -167,7 +196,15 @@ def check(name, address, adb):
         question = ns[ASK_OF[panel]]
         data["after"][table + " " + entry] = {question: clean(read(ns["ask"], question, timeout=60))}
         got = ns[panel]().get(field)
+        if got != want:   # a slow TV: one more look, and that answer is the one kept
+            time.sleep(15)
+            data["after"][table + " " + entry] = {question: clean(read(ns["ask"], question, timeout=60))}
+            got = ns[panel]().get(field)
         row(entry, "%s = %s%s" % (field, got, "; radio: " + truth("bluetooth radio") if field == "bt" else ""), got == want)
+    read(ns["ask"], "svc wifi disable; sleep 6; echo done", timeout=20)   # the remote has no such switch: is "Wi-Fi off" true when it says so?
+    got = ns["health"]().get("wifi")
+    row("Wi-Fi turned off on the TV", "wifi = %s; %s" % (got, truth("wifi program")), got is False)
+    read(ns["ask"], "svc wifi enable; echo done")
     # Presses with no field to read back: what the TV did is asked apart.
     app = lambda: (re.search(r" u\d+ (\S+)", read(ns["ask"], ns["FRONT_ASK"])) or [None, ""])[1]
     front = app()
@@ -189,12 +226,7 @@ def check(name, address, adb):
     # The certificates' door: Wireless debugging, turned on for this check only.
     read(ns["ask"], "settings put global adb_wifi_enabled 1; sleep 4; echo done", timeout=20)
     tls = read(ns["ask"], "getprop service.adb.tls.port").strip()
-    if tls.isdecimal() and int(tls) > 0:
-        ns["adb"]("-s", address, "forward", "tcp:45555", "tcp:" + tls)
-        row("Wireless debugging door", handshake("127.0.0.1", 45555), None)
-    else:
-        row("Wireless debugging door", "did not open here", None)
-    row("adb door %s with Wireless debugging on" % port, handshake(host, int(port)), None)
+    row("Wireless debugging door", adb_door(tls) if tls.isdecimal() and int(tls) > 0 else "did not open here", None)
     read(ns["ask"], "settings put global adb_wifi_enabled 0; echo done")
     # Restart: does the microphone block hold, and does the clock the page shows start over?
     if page["profile"]["blocks"]:
@@ -214,6 +246,9 @@ def check(name, address, adb):
     time.sleep(60)
     gone = not (read(ns["ask"], "echo here", timeout=8) or "").strip()
     row("Turn off completely", "no answer a minute later" if gone else "still answers", gone)
+    worse = [what for what, _, ok in rows if old.get(what) and not ok] + [what for what, ok in old.items() if ok and what not in [r[0] for r in rows]]
+    print("WORSE THAN THE SAVED RECORDING: " + ", ".join(worse) if worse else "nothing worse than the saved recording" if old else "no earlier recording to compare")
+    return not worse
 
 
 def replay():
@@ -255,4 +290,4 @@ if __name__ == "__main__":
         print("Reading only: nothing is changed on the TV. The file lists the apps installed on it: read it before you share it.")
         record(rest[0], load_remote(where, adb_program), "record: read-only, a real TV")
     elif not sys.stdin.isatty() or input("This presses every switch of the remote on that TV, restarts it and turns it off. Type YES: ") == "YES":
-        check(rest[0], where, adb_program)
+        sys.exit(0 if check(rest[0], where, adb_program) else 1)

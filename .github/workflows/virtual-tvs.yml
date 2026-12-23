@@ -2,18 +2,34 @@
 # The remote on Android TVs nobody has to own: Google's official Android TV emulator, one job per Android version.
 # Each job starts the TV, runs virtual_tv.py check (every switch pressed, the TV restarted and turned off) and prints
 # what the TV answered, packed, in the log; the files kept in tvs/ come from there. See docs/virtual-tvs.md.
-# It runs on a pull request that changes the remote, or by hand. No third-party action, no secret, nothing published.
+# A switch that worked in the saved recording and no longer does makes the job fail.
+# It runs on a pull request that changes the remote, by hand, and before every release: release.yml calls it and
+# publishes nothing unless every job here passes. No third-party action, no secret, nothing published from here.
 name: Virtual TVs
 on:
   pull_request:
-    paths: [remote_fast.py, virtual_tv.py, .github/workflows/virtual-tvs.yml]
+    paths: [remote_fast.py, test_remote_fast.py, virtual_tv.py, "tvs/**", .github/workflows/virtual-tvs.yml]
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
   group: virtual-tvs-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  recorded:   # seconds: the self-check, and the remote run against every saved recording
+    name: Tests and recordings
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test
+        env:
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src && git checkout --quiet "$REF"
+          python3 test_remote_fast.py
+          python3 virtual_tv.py replay
   tv:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -21,13 +37,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Android 9 and 11 exist too, but their images ask to accept a licence of their own: not accepted here.
         include:
-          - { name: android-9-tv, image: "system-images;android-28;android-tv;x86" }
-          - { name: android-11-tv, image: "system-images;android-30;android-tv;x86" }
           - { name: android-12-tv, image: "system-images;android-31;android-tv;x86" }
           - { name: android-13-tv, image: "system-images;android-33;android-tv;x86" }
           - { name: android-14-tv, image: "system-images;android-34;android-tv;x86" }
           - { name: android-14-google-tv, image: "system-images;android-34;google-tv;x86" }
+          - { name: android-16-tv, image: "system-images;android-36;android-tv;x86" }
+          - { name: android-16-google-tv, image: "system-images;android-36;google-tv;x86" }
     steps:
       - name: Get the code
         env:
@@ -41,16 +58,23 @@ jobs:
         run: |
           set -eu
           sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$PWD/avd"; mkdir -p "$ANDROID_AVD_HOME"   # one folder for both tools: their defaults differ
+          ADB="$ANDROID_HOME/platform-tools/adb"
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$SDK/sdkmanager" --list 2>/dev/null | grep -E 'android-tv|google-tv' | awk '{print $1}' | sort -u
-          "$SDK/sdkmanager" --install "platform-tools" "emulator" "$IMAGE" < /dev/null | tail -3
+          "$SDK/sdkmanager" --install "platform-tools" "emulator" "$IMAGE" < /dev/null > sdk.log || { tail -c 600 sdk.log; exit 1; }
+          "$ADB" start-server   # makes this computer's key before the TV starts, so the TV knows it
           echo no | "$SDK/avdmanager" --silent create avd --name tv --package "$IMAGE" --device tv_1080p
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
-          ADB="$ANDROID_HOME/platform-tools/adb"
-          timeout 600 "$ADB" wait-for-device || { tail -30 emulator.log; exit 1; }
-          for i in $(seq 120); do [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
-          "$ADB" shell getprop ro.build.fingerprint
+          TV=$!
+          for i in $(seq 120); do
+            [ "$(timeout 10 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+            kill -0 $TV || { tail -30 emulator.log; exit 1; }
+            sleep 5
+          done
+          "$ADB" devices
+          "$ADB" shell getprop ro.build.fingerprint || { tail -30 emulator.log; exit 1; }
           sleep 60   # the first start goes on working for a while after it says it is ready
       - name: Press everything
         env:
