@@ -22,7 +22,7 @@ The remote was built on one TV (a Philips, Android 14). A virtual TV answers the
 
 "Every switch" is: microphone, camera, Cast, ad limit request (stored, nothing more), key expiry, unused services, Bluetooth, Optimize (the app on screen stays), Revoke all permissions.
 
-It was not so at the first try. Unused services left four of five on (all but Android 12), and on Android 12 the microphone and camera blocks were read as allowed, Bluetooth did not turn off, no microphone was found and Optimize never saw the app on screen. The changelog of 3.2.1 has the list.
+It was not so at the first try. Unused services said OFF and left the ones with Google's names on (three on Android 13 and 16, four on Android 14), and on Android 12 the microphone and camera blocks were read as allowed, Bluetooth did not turn off, no microphone was found and Optimize never saw the app on screen. The changelog of 3.2.1 has the list.
 
 What these TVs do by themselves, useful to tell Android from a maker's addition:
 
