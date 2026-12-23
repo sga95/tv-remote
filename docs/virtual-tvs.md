@@ -36,7 +36,7 @@ python virtual_tv.py record my-tv-model
 **Add an Android version.** Add a line to the list in `.github/workflows/virtual-tvs.yml` with a name and a system image. The step "Start the TV" prints the images that exist. The step "The recording, in the log" prints the file, packed; to unpack it:
 
 ```
-grep -o 'RECORDING .*' log.txt | cut -d' ' -f2 | base64 -d | gunzip > tvs/<name>.json
+grep -o 'Z RECORDING .*' log.txt | cut -d' ' -f3 | base64 -d | gunzip > tvs/<name>.json
 ```
 
 **Press every switch on an emulator of your own** (Android Studio, Device Manager, a "TV" device):

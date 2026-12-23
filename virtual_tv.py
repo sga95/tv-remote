@@ -28,6 +28,8 @@ TRUTH = {
     "network": "settings get global wifi_on; ls /sys/class/net; cat /sys/class/net/eth0/operstate",
     "wifi program": "getprop | grep -e svc.wpa_supplicant -e svc.vendor.wpa_supplicant -e svc.wificond",
     "update screens": "for a in MODULE_UPDATE_SETTINGS SYSTEM_UPDATE_SETTINGS; do cmd package resolve-activity --brief -a android.settings.$a | tail -1; done",
+    "app on screen": "dumpsys activity activities | grep -i resumedactivity; dumpsys window displays | grep -m2 -e mCurrentFocus -e mFocusedApp",
+    "audio inputs": "dumpsys media.audio_policy | grep -m8 -B3 AUDIO_DEVICE_IN_",
     "modules": "pm list packages --apex-only --show-versioncode",
     "shared permissions": "dumpsys package shared-users | grep -e SharedUser -e RECORD_AUDIO:.granted=true -e CAMERA:.granted=true | grep -B1 granted=true",
     "service names": "pm list packages | grep -e adservices -e ondevicepersonalization -e federatedcompute -e nearby.halfsheet -e tv.remote.service",
@@ -185,7 +187,7 @@ def check(name, address, adb):
         ns["adb"]("connect", address, timeout=20)
         said = adb_door("5555")
     row("network debugging door", said, None)
-    for key in ("wireless debugging", "network", "wifi program", "update screens", "location", "advertising id present", "service names"):
+    for key in ("wireless debugging", "network", "wifi program", "update screens", "app on screen", "audio inputs", "location", "advertising id present", "service names"):
         row(key, truth(key), None)
     for table, entry, wait, panel, field, want in PRESSES:
         if page[panel].get(field) == "none" or (table == "PRIV" and not page["profile"]["blocks"]):
@@ -206,7 +208,7 @@ def check(name, address, adb):
     row("Wi-Fi turned off on the TV", "wifi = %s; %s" % (got, truth("wifi program")), got is False)
     read(ns["ask"], "svc wifi enable; echo done")
     # Presses with no field to read back: what the TV did is asked apart.
-    app = lambda: (re.search(r" u\d+ (\S+)", read(ns["ask"], ns["FRONT_ASK"])) or [None, ""])[1]
+    app = lambda: (re.search(r" u\d+ ([\w./$]+)", read(ns["ask"], ns["FRONT_ASK"])) or [None, ""])[1]
     front = app()
     ns["tv"](ns["TUNE"]["run"])
     time.sleep(10)
@@ -218,11 +220,18 @@ def check(name, address, adb):
     row("Revoke all permissions", "microphone held by %s, then %s; camera by %s, then %s" % (
         held.get("mic_apps"), left.get("mic_apps"), held.get("cam_apps"), left.get("cam_apps")), left.get("mic_apps") == left.get("cam_apps") == [])
     row("system parts that hold one and are not in that list", truth("shared permissions") or "none", None)
+    # Off before standby and before the restart, where some TVs turn things on again. The remote is not running here, so
+    # nothing sets them back: this is what the TV does by itself.
+    for entry in ("bt/off", "unused/off"):
+        if page["security"].get(entry.split("/")[0]) != "none":
+            ns["tv"](ns["SEC"][entry])
+    time.sleep(12)
     for press, want in (("Standby", ("Asleep", "Dozing", "Dreaming")), ("Standby pressed again", ("Awake",))):
         ns["tv"]("input keyevent " + ns["KEYS"]["Power"])
         time.sleep(8)
         got = truth("awake").rpartition("=")[2]
         row(press, got, got in want)
+        row("Bluetooth, turned off before: after " + press, "bt = %s; radio: %s" % (ns["security"]().get("bt"), truth("bluetooth radio")), None)
     # The certificates' door: Wireless debugging, turned on for this check only.
     read(ns["ask"], "settings put global adb_wifi_enabled 1; sleep 4; echo done", timeout=20)
     tls = read(ns["ask"], "getprop service.adb.tls.port").strip()
@@ -242,6 +251,10 @@ def check(name, address, adb):
     if page["profile"]["blocks"]:
         blocked = ns["privacy"]().get("mic_blocked")
         row("the microphone block after a restart", blocked, blocked is True)
+    left = ns["security"]()
+    row("Bluetooth, turned off before: after the restart", "bt = %s; %s" % (left.get("bt"), clean(read(ns["ask"], ns["BT_WHY_ASK"])).strip()[-160:]), None)
+    row("Unused services, turned off before: after the restart", left.get("unused"), None)
+    row("the home screen after the restart", app(), bool(app()))
     ns["tv"](ns["TUNE"]["off"])
     time.sleep(60)
     gone = not (read(ns["ask"], "echo here", timeout=8) or "").strip()

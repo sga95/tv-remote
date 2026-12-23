@@ -141,7 +141,7 @@ DELS = {str(n): "input keyevent " + " ".join(["KEYCODE_DEL"] * n) for n in range
 # Prime asks who is watching, the results come after the profile is picked). The text is the same TYPE_OK text, a space
 # travels as +, and the link is sent only while that app is on screen.
 FINDS = {"com.amazon.amazonvideo.livingroom": "https://app.primevideo.com/search?phrase="}
-FRONT_ASK = "dumpsys activity activities | grep -m1 topResumedActivity"
+FRONT_ASK = "dumpsys activity activities | grep -m1 -e topResumedActivity -e mResumedActivity"   # Android 12 has only the second name
 
 
 def front_find():
@@ -177,7 +177,10 @@ PRIV["apps/revoke"] = _HOLDERS + (" | while read a b c; do case $a in Package) p
 # the state of the two blocks, how many cameras the TV sees, its audio inputs, and which apps hold the permissions.
 PRIV_ASK = ("dumpsys sensor_privacy; echo @cam; dumpsys media.camera | grep 'Number of camera devices'; "
             "echo @in; dumpsys media.audio_policy | grep -E '^  [0-9]+\\. Port ID.*AUDIO_DEVICE_IN_'; "
-            "echo @apps; " + _HOLDERS)
+            "echo @apps; " + _HOLDERS + "; echo @shared; dumpsys package shared-users "
+            "| grep -E '^  SharedUser \\[|android.permission.(RECORD_AUDIO|CAMERA): granted=true'")
+# System parts that share one identity: Android lists their permissions apart from the apps', and Revoke does not touch them.
+SHARED = {"android.uid.system": "Android itself", "android.uid.systemui": "Android's screen (System UI)", "com.google.uid.shared": "Google Play services"}
 
 # Security panel. A read-only look at the settings that decide who can watch, listen or get in, plus two switches.
 CAST = "com.google.android.apps.mediashell"  # Google's Cast receiver ("Chromecast built-in"): lets any device on the Wi-Fi send video to the TV
@@ -216,6 +219,9 @@ UNUSED = (
     "com.android.federatedcompute.services",         # Privacy Sandbox: learning from usage data
     "com.android.nearby.halfsheet",                  # "device nearby" pop-ups
     "com.google.android.tv.remote.service",          # Android TV remote service: phone apps as remote, ports 6466/6467
+    # The first four again, as Google builds them: the names on a TV with Google (seen on Google's TV systems, Android 13, 14 and 16).
+    "com.google.android.adservices.api", "com.google.android.ondevicepersonalization.services",
+    "com.google.android.federatedcompute", "com.google.android.nearby.halfsheet",
 )
 # Once in the list as the shop demo of Philips TVs, never turned off since 3.1.1: on the tested TV it is a system app that
 # handles the Input key message (TV_INPUT_BUTTON) and holds the TV input permissions. On still turns it back on, for a
@@ -228,7 +234,9 @@ WATCHED = ("org.droidtv.candeebug", "org.droidtv.gel", "com.google.android.partn
 SEC["unused/off"] = "for p in " + " ".join(UNUSED) + "; do pm disable-user --user 0 $p; done"
 SEC["unused/on"] = "for p in " + " ".join(UNUSED + FORMER_UNUSED) + "; do pm enable $p; done"
 # Bluetooth radio. Measured on the tested TV: turned off this way it comes back on after the TV restarts by itself.
-SEC["bt/off"], SEC["bt/on"] = "cmd bluetooth_manager disable", "cmd bluetooth_manager enable"
+# Before Android 13 (level 33) "cmd" has no such word and does nothing, without an error: there "svc" is the way.
+SEC["bt/off"], SEC["bt/on"] = ("cmd bluetooth_manager %s; [ $(getprop ro.build.version.sdk) -ge 33 ] || svc bluetooth %s" % (do, do)
+                               for do in ("disable", "enable"))
 # Kept choices. A TV can undo some switches by itself: the tested TV turned Bluetooth on again and re-enabled
 # fusion.android.tv.demo (see FORMER_UNUSED) at a night restart, without telling anyone. The last press of the Unused
 # services and Bluetooth switches is saved in choices.txt; when the remote sees that the TV restarted (its uptime went
@@ -400,7 +408,7 @@ PORTS = {5555: "network debugging (adb, what this remote uses)", 8008: "Cast", 8
 # by themselves after a restart, or an app is opened from the TV's own menu, where this remote cannot close the others.
 # The check runs on the TV: it reads which app is on screen and skips it, so what is on screen is never closed.
 # If the TV does not say what is on screen, nothing is closed: the app being watched could be among them.
-_CLOSE_OTHERS = ('fg=$(dumpsys activity activities | grep -m1 topResumedActivity); [ -n "$fg" ] && for p in '
+_CLOSE_OTHERS = ('fg=$(dumpsys activity activities | grep -m1 -e topResumedActivity -e mResumedActivity); [ -n "$fg" ] && for p in '
                  + " ".join(pkg for pkg, _ in APPS.values() if pkg != LAUNCHER)
                  + '; do case "$fg" in *"$p/"*) ;; *) am force-stop $p;; esac; done')
 TUNE = {"run": _CLOSE_OTHERS + "; am kill-all; pm trim-caches 999G"}
@@ -822,13 +830,15 @@ def profile():
 def privacy():
     """What the Privacy panel shows, read from the TV each time, never assumed and never stored; {} if the TV does not answer.
     Example: {"mic_blocked": False, "cam_blocked": False, "cameras": 0, "mics": ["Built-In Mic"],
-              "mic_apps": ["Netflix", "com.example.app"], "cam_apps": []}"""
+              "mic_apps": ["Netflix", "com.example.app"], "cam_apps": [], "mic_system": ["Android itself"], "cam_system": []}"""
     try:
-        state, cameras, inputs, holders = re.split(r"@cam|@in|@apps", ask(PRIV_ASK, timeout=12))
-    except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its four parts
+        state, cameras, inputs, holders, shared = re.split(r"@cam|@in|@apps|@shared", ask(PRIV_ASK, timeout=12))
+    except (subprocess.TimeoutExpired, OSError, ValueError):  # ValueError: the answer did not have its five parts
         return {}
     # In the system's report sensor 1 is the microphone and 2 the camera; state 1 means the block is on.
-    block = dict(re.findall(r"sensor=(\d)\s+toggles=\{\s+toggle_type=\d+\s+state_type=(\d)", state))
+    # Android 12 writes it another way: "sensor=1 is_enabled=true".
+    block = dict(re.findall(r"sensor=(\d)\s+toggles=\{\s+toggle_type=\d+\s+state_type=(\d)", state)
+                 + [(sensor, "1") for sensor in re.findall(r"sensor=(\d)\s+is_enabled=true", state)])
     count = re.search(r"devices: (\d+)", cameras)
     # Audio inputs that can be a microphone (built in, USB, Bluetooth, headset). HDMI, tuner and line inputs are left out.
     mics = [name for name, kind in re.findall(r'"([^"]+)"; \{AUDIO_DEVICE_IN_(\w+)', inputs) if re.search("MIC|USB|BLUETOOTH|HEADSET", kind)]
@@ -842,9 +852,15 @@ def privacy():
             app = label.get(named[1], named[1])
         elif granted and app not in holding[granted[1]]:
             holding[granted[1]].append(app)
+    system = {"RECORD_AUDIO": [], "CAMERA": []}
+    for name, lines in re.findall(r"SharedUser \[([\w.]+)\][^\n]*\n((?:(?!  SharedUser)[^\n]*\n?)*)", shared):
+        for what in system:
+            if what + ": granted=true" in lines:
+                system[what].append(SHARED.get(name, name))
     return {"mic_blocked": block.get("1") == "1", "cam_blocked": block.get("2") == "1",
             "cameras": int(count[1]) if count else None, "mics": mics,
-            "mic_apps": holding["RECORD_AUDIO"], "cam_apps": holding["CAMERA"]}
+            "mic_apps": holding["RECORD_AUDIO"], "cam_apps": holding["CAMERA"],
+            "mic_system": system["RECORD_AUDIO"], "cam_system": system["CAMERA"]}
 
 
 # Song finder, off until the owner switches it on. "What's playing?" asks the TV, read-only, what its media apps say they
@@ -991,7 +1007,8 @@ REACH = {"CVE-2026-28639": "nfc", "CVE-2026-49882": "nfc", "CVE-2026-49884": "nf
 # "by" says who closed it: "app" (this remote did it, the page writes "solved by this app") or "tv" (anything else). Written plainly on purpose: a way the remote
 # needs (network debugging) is marked open, and Bluetooth counts as solved by this app only when its switch was used.
 WAYS = {
-    "adb": ("open", "network debugging is on, and this remote needs it. Keep the TV on a network only your own devices use "
+    "adb": ("open", "network debugging is on, and this remote needs it. Its door also takes certificates, which is where this flaw is, "
+                    "even with Wireless debugging off (seen on Android TV 12, 13, 14 and 16). Keep the TV on a network only your own devices use "
                     "(README, \"Home setups, drawn\"); the Security panel lists the TV's open doors"),
     "wifi": ("open", "a device on the same wireless network. A TV on a cable, or on a network of its own, keeps other "
                      "devices away (README, \"Home setups, drawn\")"),
@@ -1000,10 +1017,11 @@ WAYS = {
 }
 
 
-def shield(m, bt, nfc, kept=(), wifi=None, play=""):
+def shield(m, bt, nfc, kept=(), wifi=None, play="", wireless=None):
     """The flaws of missing() sorted by the way they reach the TV, each with whether that way is closed now and by whom.
     bt, nfc and wifi are what the TV reports (True, False, or None when it does not say); kept is saved_choices(); play is the
     date of its last Google Play system update, "" when unknown: some fixes also come with one, without the TV's maker.
+    wireless is True when Wireless debugging, a second door that this remote does not use, is on.
     Example: [{"way": "nfc", "state": "absent", "by": "tv", "why": "this TV has no NFC reader", "cves": [...]},
               ..., {"way": "app", "state": "needs", "by": "tv", "why": "...", "count": 820}]"""
     if not m:
@@ -1020,6 +1038,8 @@ def shield(m, bt, nfc, kept=(), wifi=None, play=""):
                          True: ("open", "Bluetooth is ON: anyone within radio range. Turn it off with the Bluetooth "
                                         "switch of the Security panel")}.get(
                              bt, ("unknown", "the TV does not say whether Bluetooth is on"))
+    if wireless:
+        ways["adb"] = ("open", "Wireless debugging is on too: turn it off in the TV's Developer options, this remote does not use it. " + ways["adb"][1])
     if wifi is False:
         ways["wifi"] = ("closed", "Wi-Fi is off on the TV: it is on a network cable, or on no network. This remote does not keep it off")
     by_app = {"bluetooth": "bt/off" in kept}   # the only way in that a switch of this remote closes
@@ -1045,7 +1065,7 @@ def by_play(m, cves, play):
     if not play:
         return text + ": the TV does not say the date of its last one"
     if late:
-        return text + ": this TV's is of " + play + ", so it does not have it. Look for one in the TV's settings"
+        return text + ": this TV's is of " + play + ", so it does not have it. Google sends it by itself, if it does at all: the TVs checked have no page to ask for it"
     return text + ": this TV's is of " + play + ", so the fix may be in already, but the TV does not say it"
 
 
@@ -1104,8 +1124,8 @@ def health():
         bt, nfc = {"1": True, "0": False}.get(bt.strip()), {"true": True, "false": False}.get(nfc.strip())  # None: not said
         wifi, wireless = (net.split() + ["", ""])[:2]   # wifi_on: 2 is on in flight mode, 3 is off because of flight mode
         wifi, wireless = {"0": False, "1": True, "2": True, "3": False}.get(wifi), {"0": False, "null": False, "1": True}.get(wireless)
-        play = find(r"versionName=(\d{4}-\d{2}-\d{2})", layers)
-        return {"missing": known, "shield": shield(known, bt, nfc, saved_choices(), wifi, play),
+        play = find(r"versionName=(\d{4}-\d{2}(?:-\d{2})?)", layers)   # some say the month only
+        return {"missing": known, "shield": shield(known, bt, nfc, saved_choices(), wifi, play, wireless),
                 "ram_free": kb["MemAvailable"] // 1024, "ram_total": kb["MemTotal"] // 1024,
                 "disk_free": free // 1024, "disk_total": size // 1024,
                 "seconds": int(float(up.split()[0])), "hours": int(float(up.split()[0]) // 3600),
@@ -1698,7 +1718,8 @@ const showPrivacy = j => {
   text.textContent = 'Camera: ' + (j.cameras == null ? 'unknown' : j.cameras ? 'FOUND (' + j.cameras + ')' : 'not found')
     + '\\nMicrophone: ' + (j.mics.length ? 'FOUND (' + j.mics.join(', ') + ')' : 'not found')
     + '\\nApps holding the microphone permission: ' + list(j.mic_apps)
-    + '\\nApps holding the camera permission: ' + list(j.cam_apps);
+    + '\\nApps holding the camera permission: ' + list(j.cam_apps)
+    + '\\nSystem parts that hold one too, not touched by Revoke: microphone ' + list(j.mic_system) + '; camera ' + list(j.cam_system);
 };
 // A panel is always in one of three states: asking, answered, or no answer. A request that fails on the way
 // (phone off the Wi-Fi, the remote's computer asleep) is shown as "no answer", never left on "Asking the TV...".
