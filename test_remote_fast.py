@@ -187,6 +187,8 @@ ns["adb"] = lambda *a, **k: "garbage"
 assert ns["privacy"]() == {}, "an unreadable answer shows as no answer, never as a guessed state"
 assert get("/" + TOKEN + "/privacy", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/privacy")[0] == 404, "privacy report needs a paired device"
 assert post("/" + TOKEN + "/tune/run", cookie="dev=" + cookie)[0] == 200 and sent[-1] == ns["TUNE"]["run"] and sent[-1].endswith("; am kill-all; pm trim-caches 999G"), "optimize is one fixed command"
+# Optimize never closes what is on screen; when the TV does not say what that is, it closes nothing.
+assert '; [ -n "$fg" ] && for p in ' in ns["TUNE"]["run"] and 'case "$fg" in *"$p/"*) ;; *) am force-stop $p' in ns["TUNE"]["run"], "no answer: nothing is closed"
 assert 'case "$fg" in *"$p/"*) ;;' in sent[-1] and "io.freemytv" not in sent[-1], "optimize skips the app on screen and never names the launcher"
 assert post("/" + TOKEN + "/tune/restart", cookie="dev=" + cookie)[0] == 200 and sent[-1] == ns["TUNE"]["run"] + "; reboot", "clean restart is one fixed command"
 assert post("/" + TOKEN + "/tune/off", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "reboot -p", "a complete turn off is one fixed command"
@@ -217,7 +219,7 @@ lb = ns["loopback"]
 assert lb("127.0.0.1") and lb("[::1]") and lb("[::ffff:127.0.0.1]") and lb("[::1%lo]"), "only the TV itself can reach these"
 assert not (lb("*") or lb("[::]") or lb("0.0.0.0") or lb("[2001:db8::1a]") or lb("192.168.1.5")), "these can be reached from the network"
 ns["CVE"] = old
-# Known flaws panel: each way in marked closed, not present, open, reduced or unknown, from what the TV reports now.
+# Known flaws panel: each way in marked closed, not present, open, needing an app or unknown, from what the TV reports now.
 ns["CVE"]["bulletins"]["2025-09"] += [["CVE-2026-28639", "system", "RCE", "Critical", "14"], ["CVE-2026-0073", "system", "RCE", "Critical", "14"]]
 known = ns["missing"]("14", "2025-07-05")
 rows = {r["way"]: r for r in ns["shield"](known, False, False)}
@@ -231,8 +233,10 @@ assert {r["way"]: r["by"] for r in ns["shield"](known, True, False, ["bt/off"])}
 assert all(r["by"] == "tv" for r in ns["shield"](known, False, False, ["bt/off"]) if r["state"] in ("open", "unknown")), "an open way is never credited to this app"
 assert rows["adb"]["state"] == "open" and "needs it" in rows["adb"]["why"], "network debugging, which the remote needs, is never claimed closed"
 assert rows["unknown"]["state"] == "unknown"
-assert rows["app"] == {"way": "app", "state": "reduced", "by": "app", "count": known["critical"] + known["high"] - len(known["remote"]), "why": rows["app"]["why"]}
+assert rows["app"] == {"way": "app", "state": "needs", "by": "tv", "count": known["critical"] + known["high"] - len(known["remote"]), "why": rows["app"]["why"]}
 assert rows["app"]["count"] == 2, "the flaws that need an app on the TV are counted, not listed"
+assert "closes none of these" in rows["app"]["why"] and "REDUCED" not in ns["page"]("x", True), "no credit for flaws the remote does nothing about"
+assert "does not keep it off" in rows["bluetooth"]["why"] and "turned off on the TV itself" not in rows["bluetooth"]["why"], "who turned Bluetooth off is not guessed"
 on = {r["way"]: r["state"] for r in ns["shield"](known, True, True)}
 assert on["nfc"] == on["bluetooth"] == "open", "an NFC reader, Bluetooth on: open"
 unsaid = {r["way"]: r["state"] for r in ns["shield"](known, None, None)}
@@ -268,6 +272,18 @@ def sec_answer(installed, disabled, expiry="null", listeners="null", vpn_set="nu
 ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:com.android.nearby.halfsheet uid:10002\n",
                                        "package:com.android.adservices.api\n")
 assert ns["security"]()["unused"] == "on", "one unused service still enabled"
+# What the TV does not say is never shown as off, closed or a factory value.
+def sec_said(location, hotword, expiry="null"):
+    part = sec_answer("", "", expiry=expiry).split("\n#next#\n")
+    part[2:4] = [location, hotword]
+    ns["adb"] = lambda *a, **k: "\n#next#\n".join(part)
+    said = ns["security"]()
+    return said["location_on"], said["hotword_on"], said["keys"]
+assert sec_said("null", "null") == (None, None, "week"), "not said: not called off (null is Android's own 7 days for the keys)"
+assert sec_said("0", "0", "0") == (False, False, "never") and sec_said("3", "1", "604800000") == (True, True, "week")
+assert sec_said("0", "0", "86400000")[2] == "other", "one day set by hand is not called 7 days"
+assert "Voice hotword: the TV does not say" in ns["page"]("x") and "Location: the TV does not say" in ns["page"]("x") \
+    and "Open doors" in ns["page"]("x") and "join('') : ' none'" not in ns["page"]("x"), "the page has a line for what the TV does not say"
 # The Philips app that handles the Input key message is no unused service: on, it changes nothing; Off leaves it, On enables it.
 ns["adb"] = lambda *a, **k: sec_answer("package:com.android.adservices.api uid:10001\npackage:fusion.android.tv.demo uid:10002\n",
                                        "package:com.android.adservices.api\n")
@@ -408,6 +424,12 @@ os.remove(ns["SONG_FILE"])
 ns["adb"] = lambda *a, **k: sec_answer("", "")
 assert ns["security"]()["bt"] == "on"
 assert post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "cmd bluetooth_manager disable"
+# A press that never reached the TV is not answered "ok", and is not kept: the TV would seem to undo a choice it never got.
+os.remove(ns["CHOICES_FILE"])
+tv_was, ns["tv"] = ns["tv"], lambda *a, **k: False
+assert post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)[0] == 503 and ns["saved_choices"]() == [], "dropped: said so, not kept"
+assert post("/" + TOKEN + "/sec/keys/never", cookie="dev=" + cookie)[0] == 503 and not os.path.exists(ns["KEYS_FILE"]), "nor a key expiry"
+ns["tv"] = tv_was
 post("/" + TOKEN + "/sec/unused/off", cookie="dev=" + cookie)
 post("/" + TOKEN + "/sec/bt/on", cookie="dev=" + cookie)
 post("/" + TOKEN + "/sec/bt/off", cookie="dev=" + cookie)
@@ -416,9 +438,15 @@ demo = "package:com.android.nearby.halfsheet\npackage:com.android.adservices.api
 bt_log = ("12-12 04:49:10.123 Disabled due to APPLICATION_REQUEST by com.android.shell\n"
           "12-12 07:55:31.567  Enabled  due to SYSTEM_BOOT by android\n")
 ask_seen = []
+obeys = True   # whether the TV does what it is sent
 def tv_answers(*a, **k):  # the TV undid both; asked why, it gives its start reason and its Bluetooth enable log
     ask_seen.append(a[-1])
-    return "reboot,ota\n#next#\n" + bt_log if "bluetooth_manager" in a[-1] else "1\n#next#\n" + demo + "#next#\npackage:com.android.adservices.api\n"
+    if "bluetooth_manager" in a[-1]:
+        return "reboot,ota\n#next#\n" + bt_log
+    done = sent if obeys else []
+    return ("0" if "cmd bluetooth_manager disable" in done else "1") + "\n#next#\n" + demo + "#next#\n" \
+        + (demo if ns["SEC"]["unused/off"] in done else "package:com.android.adservices.api\n")
+ns["time"].sleep = lambda s: None
 ns["adb"] = tv_answers
 sent.clear()
 ns["keep_choices"]("after a TV restart")
@@ -426,7 +454,23 @@ assert sent == [ns["SEC"]["unused/off"], "cmd bluetooth_manager disable"], "both
 log = open(ns["CHANGES_FILE"]).read()
 assert "Bluetooth was on again (TV start reason: reboot,ota; turned on by: android, system boot) (after a TV restart), set back" in log \
     and "unused service was enabled again (after a TV restart)" in log, "and written down, Bluetooth with why it came back"
-assert "| grep -E ' (Enabled|Disabled) |requested to \\['" in ask_seen[-1], "the radio's address and name are filtered out on the TV"
+assert [q for q in ask_seen if "bluetooth_manager" in q] == [ns["BT_WHY_ASK"]] and "| grep -E ' (Enabled|Disabled) |requested to \\['" in ns["BT_WHY_ASK"], \
+    "the radio's address and name are filtered out on the TV"
+# "set back" is written only when the TV, asked again, follows the choice.
+obeys = False
+sent.clear(); ns["TOLD"].clear()
+ns["keep_choices"]("the TV refuses")
+log = open(ns["CHANGES_FILE"]).read()
+assert log.count("NOT set back: the TV did not obey (the TV refuses)\n") == 2 and "(the TV refuses), set back" not in log, "refused: written as not set back"
+assert any("Bluetooth was on again" in e[1] and "NOT set back" in e[1] for e in ns["EV"]), "and the owner is told so"
+calls_left = [1]
+ns["adb"] = lambda *a, **k: tv_answers(*a, **k) if calls_left and (calls_left.pop() or True) else ""
+open(ns["CHOICES_FILE"], "w").write("unused/off\n")
+ns["keep_choices"]("the TV went silent")
+assert "sent back, the TV did not answer (the TV went silent)\n" in open(ns["CHANGES_FILE"]).read(), "no answer: neither claimed nor denied"
+open(ns["CHOICES_FILE"], "w").write("unused/off\nbt/off\n"); os.remove(ns["CHANGES_FILE"])
+obeys = True; ns["TOLD"].clear(); sent.clear(); ns["adb"] = tv_answers
+ns["keep_choices"]("after a TV restart")
 # Why Bluetooth came back, as Android 10 to 14 and Android 15 write it; the newest enable is the last line.
 bt_why = ns["bt_why"]
 assert bt_why("cold,powerkey\n#next#\n" + bt_log) == "TV start reason: cold,powerkey; turned on by: android, system boot"
@@ -441,7 +485,8 @@ ns["keep_choices"]("after a TV restart")
 assert sent == [], "nothing undone: nothing sent"
 # The same undone choice is told once in 10 minutes; tv-changes.log keeps every one, and it is set back every time.
 ns["adb"] = tv_answers
-told = lambda: sum("TV changed by itself" in e[1] for e in ns["EV"])
+sent.clear()
+told = lambda: sum("TV changed, not by this remote" in e[1] for e in ns["EV"])
 before = told()
 ns["keep_choices"]("2 min after the TV started")
 assert told() == before and open(ns["CHANGES_FILE"]).read().count("Bluetooth was on again") == 2 \
@@ -455,7 +500,7 @@ sent.clear()
 before = told()
 ns["keep_choices"]("after a TV restart")
 assert sent == [] and told() == before + 1 and "watched service enabled: org.droidtv.gel (after a TV restart), not changed" \
-    in open(ns["CHANGES_FILE"]).read() and ns["EV"][0][1] == "TV changed by itself: watched service enabled: org.droidtv.gel", \
+    in open(ns["CHANGES_FILE"]).read() and ns["EV"][0][1] == "TV changed, not by this remote: watched service enabled: org.droidtv.gel", \
     "a watched package that is on is told and written down, and nothing is sent to the TV"
 ns["keep_choices"]("after a TV restart")
 assert told() == before + 1 and open(ns["CHANGES_FILE"]).read().count("watched service enabled") == 2, "told once in 10 minutes"
