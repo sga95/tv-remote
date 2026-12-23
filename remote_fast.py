@@ -413,13 +413,15 @@ TUNE["off"] = "reboot -p"  # a real shutdown: Android stops. The Power key (KEYC
 # the Android version and the date of the last security patch the TV received. Last, the three parts of Android that
 # the app store keeps updating even when the TV maker has stopped: the WebView (the web engine inside apps),
 # Google Play services and the "Google Play system update" (system modules Google updates itself). Then whether
-# Bluetooth is on and whether the TV has an NFC reader at all, for the Known flaws panel.
+# Bluetooth is on, whether the TV has an NFC reader at all, whether Wi-Fi is on and whether "Wireless debugging" (a second,
+# separate door of network debugging, which this remote does not use) is on, for the Known flaws panel.
 TUNE_ASK = ("grep -E 'MemTotal|MemAvailable' /proc/meminfo; echo @disk; df /data | tail -1; echo @up; cat /proc/uptime; "
             "echo @os; getprop ro.build.version.release; getprop ro.build.version.security_patch; "
             "echo @layers; dumpsys webviewupdate | grep 'Current WebView package'; "
             "dumpsys package com.google.android.gms | grep -m1 lastUpdateTime; "
             "dumpsys package com.google.android.modulemetadata | grep -m1 versionName; "
-            "echo @bt; settings get global bluetooth_on; echo @nfc; pm has-feature android.hardware.nfc")
+            "echo @bt; settings get global bluetooth_on; echo @nfc; pm has-feature android.hardware.nfc; "
+            "echo @net; settings get global wifi_on; settings get global adb_wifi_enabled")
 
 # ============================================================ 3. Secrets and pairing
 # Two secrets, each one the first part of an address:
@@ -998,9 +1000,10 @@ WAYS = {
 }
 
 
-def shield(m, bt, nfc, kept=()):
+def shield(m, bt, nfc, kept=(), wifi=None, play=""):
     """The flaws of missing() sorted by the way they reach the TV, each with whether that way is closed now and by whom.
-    bt and nfc are what the TV reports (True, False, or None when it does not say); kept is saved_choices().
+    bt, nfc and wifi are what the TV reports (True, False, or None when it does not say); kept is saved_choices(); play is the
+    date of its last Google Play system update, "" when unknown: some fixes also come with one, without the TV's maker.
     Example: [{"way": "nfc", "state": "absent", "by": "tv", "why": "this TV has no NFC reader", "cves": [...]},
               ..., {"way": "app", "state": "needs", "by": "tv", "why": "...", "count": 820}]"""
     if not m:
@@ -1017,9 +1020,11 @@ def shield(m, bt, nfc, kept=()):
                          True: ("open", "Bluetooth is ON: anyone within radio range. Turn it off with the Bluetooth "
                                         "switch of the Security panel")}.get(
                              bt, ("unknown", "the TV does not say whether Bluetooth is on"))
+    if wifi is False:
+        ways["wifi"] = ("closed", "Wi-Fi is off on the TV: it is on a network cable, or on no network. This remote does not keep it off")
     by_app = {"bluetooth": "bt/off" in kept}   # the only way in that a switch of this remote closes
     rows = [{"way": way, "state": ways[way][0], "by": "app" if by_app.get(way) and ways[way][0] == "closed" else "tv",
-             "why": ways[way][1], "cves": m["reach"][way]}
+             "why": ways[way][1] + by_play(m, m["reach"][way], play), "cves": m["reach"][way]}
             for way in ("nfc", "bluetooth", "adb", "wifi", "content", "unknown") if m["reach"].get(way)]
     local = m["critical"] + m["high"] - len(m["remote"])
     if local:  # privilege, information and denial-of-service flaws: they need code already running on the TV
@@ -1027,6 +1032,21 @@ def shield(m, bt, nfc, kept=()):
                      "why": "it needs an app already on the TV. This remote closes none of these: keep few apps, from makers "
                             "you trust. The Security panel shows which apps can install apps, read the screen or read notifications"})
     return rows
+
+
+def by_play(m, cves, play):
+    """The sentence about the flaws in cves whose fix also comes with a Google Play system update; "" when there is none."""
+    fixes = {cve: m["play"][cve] for cve in cves if cve in m.get("play", {})}
+    if not fixes:
+        return ""
+    late = [cve for cve, month in fixes.items() if month > play[:7]]
+    text = ". Google can also fix %s without the TV's maker, with a Google Play system update of %s or later" % (
+        ", ".join(late or fixes), max(fixes[cve] for cve in late or fixes))
+    if not play:
+        return text + ": the TV does not say the date of its last one"
+    if late:
+        return text + ": this TV's is of " + play + ", so it does not have it. Look for one in the TV's settings"
+    return text + ": this TV's is of " + play + ", so the fix may be in already, but the TV does not say it"
 
 
 def loopback(address):
@@ -1044,6 +1064,7 @@ def missing(android, patch):
     Example: {"critical": 40, "high": 291, "remote": ["CVE-2025-48593", ...], "first": "2025-08", "last": "2026-11", "made": "2026-11-12"}
     "remote" lists the flaws of the kind RCE (usable from a distance, without touching the TV), the ones that matter most.
     "reach" groups them by how they arrive (see REACH): {"nfc": [...], "content": [...], "unknown": [...]}.
+    "play" holds the ones that a Google Play system update also fixes, with the month of the fix: {"CVE-2026-0073": "2026-05"}.
     "ended", only for an Android version out of support: the last month a bulletin listed it. From then on its new flaws
     are neither listed nor fixed, so the counts stop growing although the TV only gets less safe."""
     months = sorted(month for month in CVE.get("bulletins", {}) if month > patch[:7])
@@ -1054,8 +1075,9 @@ def missing(android, patch):
     reach = {}
     for cve in remote:
         reach.setdefault(REACH.get(cve, "unknown"), []).append(cve)
+    play = {cve: month for month in months for cve in CVE.get("play", {}).get(month, []) if cve in remote}
     found = {"critical": sum(fix[3] == "Critical" for fix in fixes), "high": sum(fix[3] == "High" for fix in fixes),
-             "remote": remote, "reach": reach, "first": months[0], "last": months[-1], "made": CVE.get("made", "")}
+             "remote": remote, "reach": reach, "play": play, "first": months[0], "last": months[-1], "made": CVE.get("made", "")}
     every = sorted(CVE["bulletins"])
     listed = [month for month in every if any(android in fix[4].split(",") for fix in CVE["bulletins"][month])]
     if not set(listed) & set(every[-3:]):  # in none of the last three bulletins: no longer supported
@@ -1067,28 +1089,30 @@ def health():
     """What the Optimize panel shows, in MB and hours, read from the TV each time; {} if the TV does not answer.
     Example: {"ram_free": 738, "ram_total": 1686, "disk_free": 5706, "disk_total": 7471, "seconds": 14563, "hours": 4,
               "android": "14", "patch": "2025-07-05", "webview": "157.0.8103.40", "play_services": "2026-11-09",
-              "play_system": "2024-05-01", "bluetooth": False}   (a text is "" and bluetooth None when the TV does not state it)"""
+              "play_system": "2024-05-01", "bluetooth": False, "wifi": True, "wireless_debugging": False}   (a text is "" and the last ones None when the TV does not state it)"""
     def find(pattern, text):  # the first group of the pattern, or "" if it is not there
         found = re.search(pattern, text)
         return found[1] if found else ""
 
     try:
-        mem, disk, up, system, layers, bt, nfc = re.split(r"@disk|@up|@os|@layers|@bt|@nfc", ask(TUNE_ASK, timeout=10))
+        mem, disk, up, system, layers, bt, nfc, net = re.split(r"@disk|@up|@os|@layers|@bt|@nfc|@net", ask(TUNE_ASK, timeout=10))
         kb = {name: int(value) for name, value in re.findall(r"(MemTotal|MemAvailable):\s+(\d+)", mem)}
         size, used, free = (int(n) for n in disk.split()[1:4])  # df prints: device, size, used, free (in kB), percent, mount point
         # Only real version numbers and dates are passed on to the page, never free text from the TV.
         android, patch = find(r"([\d.]+)", system), find(r"(\d{4}-\d{2}-\d{2})", system)
         known = missing(android, patch)
         bt, nfc = {"1": True, "0": False}.get(bt.strip()), {"true": True, "false": False}.get(nfc.strip())  # None: not said
-        return {"missing": known, "shield": shield(known, bt, nfc, saved_choices()),
+        wifi, wireless = (net.split() + ["", ""])[:2]   # wifi_on: 2 is on in flight mode, 3 is off because of flight mode
+        wifi, wireless = {"0": False, "1": True, "2": True, "3": False}.get(wifi), {"0": False, "null": False, "1": True}.get(wireless)
+        play = find(r"versionName=(\d{4}-\d{2}-\d{2})", layers)
+        return {"missing": known, "shield": shield(known, bt, nfc, saved_choices(), wifi, play),
                 "ram_free": kb["MemAvailable"] // 1024, "ram_total": kb["MemTotal"] // 1024,
                 "disk_free": free // 1024, "disk_total": size // 1024,
                 "seconds": int(float(up.split()[0])), "hours": int(float(up.split()[0]) // 3600),
                 "android": android, "patch": patch,
                 "webview": find(r"WebView package[^\n]*?, ([\d.]+)\)", layers),
                 "play_services": find(r"lastUpdateTime=(\d{4}-\d{2}-\d{2})", layers),
-                "play_system": find(r"versionName=(\d{4}-\d{2}-\d{2})", layers),
-                "bluetooth": bt, "nfc": nfc}
+                "play_system": play, "bluetooth": bt, "nfc": nfc, "wifi": wifi, "wireless_debugging": wireless}
     except (subprocess.TimeoutExpired, OSError, ValueError, KeyError, IndexError):  # no answer, or not the answer expected
         return {}
 

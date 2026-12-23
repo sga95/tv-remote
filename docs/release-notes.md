@@ -33,7 +33,7 @@ Every change, with how it was checked: [CHANGELOG.md]({{blob}}CHANGELOG.md).
 1. Open **Settings**, then **About** (on some TVs: **System**, then **About**; or **Device Preferences**, then **About**).
 2. Go down to **Build** (or "Android TV OS build", or "Build number"). Press **OK** on it **7 times**, until the TV says you are now a developer.
 3. Press **Back** once. Open **Developer options**.
-4. Switch **USB debugging** to **ON**. If you also see **Network debugging** (or "ADB debugging", "Wireless debugging"), switch it **ON** too.
+4. Switch **USB debugging** to **ON**. If you also see **Network debugging** (or "ADB debugging"), switch it **ON** too. Leave **Wireless debugging** OFF: this remote does not use it, and it is one more door on your network.
 5. Leave the TV **switched on**.
 
 </details>

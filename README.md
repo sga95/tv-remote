@@ -251,10 +251,12 @@ Every layout also has, unless it hides them on purpose:
   | NFC (a reader a few centimetres away) | NOT PRESENT when the TV reports no NFC reader, OPEN when it has one | read on the TV (`pm has-feature android.hardware.nfc`) |
   | Bluetooth (radio range) | SOLVED BY THIS APP while off after the Bluetooth switch of the Security panel turned it off; CLOSED while off for another reason; OPEN while on | the switch turns it off and the remote keeps it off after the TV restarts |
   | Network debugging | OPEN, always | this remote needs it on. Only your own network keeps strangers away: see "Home setups, drawn" |
-  | Wi-Fi (a device on the same wireless network) | OPEN | the remote cannot close it. A TV on a cable or on a network of its own keeps other devices away |
+  | Wi-Fi (a device on the same wireless network) | CLOSED while Wi-Fi is off on the TV, OPEN otherwise, also when the TV does not say | read on the TV (`wifi_on`). The remote cannot close it: a TV on a network cable can have Wi-Fi switched off in its own menu; on Wi-Fi, a network of its own keeps other devices away |
   | Content that apps open (videos, fonts, protected streams) | OPEN | fewer apps make it smaller; the remote cannot close it |
   | Way not determined | ? | the bulletin does not say enough |
   | An app on the TV (privilege, data and crash flaws, counted, not listed) | NEEDS AN APP | they need an app already running on the TV. The remote closes none of them: few apps, from makers you trust, is what helps. The Security panel shows which apps can install apps, read the screen or read notifications |
+
+  Some of these fixes also come with a Google Play system update, which does not need the TV's maker. The bulletins list which ones, and the panel names them with the date of the TV's own update: older than the fix, "so it does not have it"; newer, "may be in already", because Android does not say which parts it changed. That never turns a mark into CLOSED. Of the seven open flaws of the tested TV, three have one: CVE-2026-0073 (2026-05), CVE-2026-28609 (2026-09) and CVE-2026-49878 (2026-10). The other four (CVE-2026-49919, CVE-2026-58822, CVE-2026-58857, CVE-2026-58868) need new firmware from the maker.
 
   "By this app" is written only where a switch of this remote did it (Bluetooth). Until 3.2.0 the flaws that need an app were marked "reduced by this app": the remote only shows a list, which reduces nothing, so that credit is gone. NFC on a TV without a reader is marked NOT PRESENT: there is nothing to close, and nothing is credited to this app. A way is marked closed only on what the TV reports: when it does not say (no answer about Bluetooth or NFC) the mark is "?", never CLOSED. Network debugging is marked open on purpose: whether a given flaw needs an accepted key is not stated in the bulletins, so the panel does not claim it.
 - **How they arrive**: the bulletins have no column for it. A short table in `remote_fast.py` (`REACH`) holds the ones read by hand from the component each bulletin names, and any flaw not in it is counted as not determined. Checked on the tested TV (Android 14, patch 2025-07): of 15 such flaws, 3 NFC, 2 Bluetooth, 1 network debugging, 1 Wi-Fi, 5 content, 3 not determined, so turning Bluetooth off and keeping few apps closes or shrinks most of them.
@@ -300,7 +302,7 @@ For a Windows computer that stays on at home: no Raspberry Pi needed. **You need
 1. Open **Settings**, then **About** (on some TVs: **System**, then **About**; or **Device Preferences**, then **About**).
 2. Go down to **Build** (or "Android TV OS build", or "Build number"). Press **OK** on it **7 times**, until the TV says you are now a developer.
 3. Press **Back** once. Open **Developer options**.
-4. Switch **USB debugging** to **ON**. If you also see **Network debugging** (or "ADB debugging", "Wireless debugging"), switch it **ON** too.
+4. Switch **USB debugging** to **ON**. If you also see **Network debugging** (or "ADB debugging"), switch it **ON** too. Leave **Wireless debugging** OFF: this remote does not use it, and it is one more door on your network.
 5. Leave the TV **switched on**.
 
 **B. On the computer.**
@@ -343,7 +345,7 @@ The same work as `install.cmd`, one step at a time, on Windows, a Mac or Linux. 
 
 ### Step 1. Switch on debugging on the TV
 
-**Do:** On the TV open Settings, then About (sometimes System, then About). Find **Build** (it can be called "Android TV OS build" or "Build number"). Press OK on it **7 times**. A message says you are now a developer. Go back one level, open **Developer options** and switch on **USB debugging** and, if you see a separate switch, **Network debugging** (also called "ADB debugging" or "Wireless debugging"). Then find the TV's address: Settings, Network, your Wi-Fi, **IP address**. It looks like `192.168.1.50`. Write it down.
+**Do:** On the TV open Settings, then About (sometimes System, then About). Find **Build** (it can be called "Android TV OS build" or "Build number"). Press OK on it **7 times**. A message says you are now a developer. Go back one level, open **Developer options** and switch on **USB debugging** and, if you see a separate switch, **Network debugging** (also called "ADB debugging"). Leave **Wireless debugging** off: this remote does not use it. Then find the TV's address: Settings, Network, your Wi-Fi, **IP address**. It looks like `192.168.1.50`. Write it down.
 
 **You should see:** the debugging switch is ON, and you have a number like `192.168.1.50`.
 
@@ -924,6 +926,7 @@ Covers closed-by-default, pairing, forged cookie, allowlisted keys only, number 
 | `make_package.py` | Builds the one-file download with its SHA-256 (for maintainers). |
 | `make_notes.py`, `docs/release-notes.md`, `docs/release-notes-old.md`, `.github/workflows/old-notes.yml` | The text of each release: the templates (the latest release, and the older ones) and the script that fills them with the version's lines from `CHANGELOG.md` and the size and SHA-256 of its files (for maintainers; the release workflows run it; not in the download). |
 | `cve_data.json` | Known Android security fixes (Critical and High) from the official bulletins, with source and date. Read by the Known flaws panel. |
+| `virtual_tv.py`, `tvs/*.json`, `docs/virtual-tvs.md`, `.github/workflows/virtual-tvs.yml` | Virtual TVs: every switch pressed on Google's Android TV emulators, the answers saved, and how to do it with another TV (not in the download). |
 | `make_cve_data.py` | Rebuilds `cve_data.json` from the official bulletins (for maintainers; the only Python script that goes online; not in the download). |
 | `LICENSE` | GNU Affero General Public License v3. |
 | `SECURITY.md` | How to report a security problem. |

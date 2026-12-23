@@ -196,13 +196,13 @@ assert post("/" + TOKEN + "/tune/wipe", cookie="dev=" + cookie)[0] == 404
 calls = []
 ns["adb"] = lambda *a, **k: calls.append(a) or ("" if len(calls) < 3 else "answer")
 assert ns["ask"]("question") == "answer" and calls[1][0] == "connect", "a TV that does not answer is connected again and asked once more"
-ns["adb"] = lambda *a, **k: "MemTotal:        1727336 kB\nMemAvailable:     755988 kB\n@disk\n/dev/block/x   7651016 1809612   5693948  25% /data\n@up\n14563.73 46033.10\n@os\n14\n2025-07-05\n@layers\n  Current WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n    lastUpdateTime=2026-11-09 18:26:13\n    versionName=2024-05-01 S+\n@bt\n0\n@nfc\nfalse\n"
+ns["adb"] = lambda *a, **k: "MemTotal:        1727336 kB\nMemAvailable:     755988 kB\n@disk\n/dev/block/x   7651016 1809612   5693948  25% /data\n@up\n14563.73 46033.10\n@os\n14\n2025-07-05\n@layers\n  Current WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n    lastUpdateTime=2026-11-09 18:26:13\n    versionName=2024-05-01 S+\n@bt\n0\n@nfc\nfalse\n@net\n1\nnull\n"
 assert ns["CVE"] == {} and ns["missing"]("14", "2025-07-05") == {}, "without the list file nothing is claimed"
 ns["CVE"] = {"made": "2026-01-02", "bulletins": {
     "2025-07": [["CVE-2025-1", "system", "RCE", "Critical", "13,14"]],                      # the TV already has this month
     "2025-08": [["CVE-2025-2", "system", "RCE", "Critical", "13,14"], ["CVE-2025-3", "framework", "EoP", "High", "15,16"]],
     "2025-09": [["CVE-2025-4", "framework", "EoP", "High", "14"], ["CVE-2025-5", "system", "DoS", "Critical", "14,15"]]}}
-assert ns["missing"]("14", "2025-07-05") == {"critical": 2, "high": 1, "remote": ["CVE-2025-2"], "reach": {"unknown": ["CVE-2025-2"]}, "first": "2025-08", "last": "2025-09",
+assert ns["missing"]("14", "2025-07-05") == {"critical": 2, "high": 1, "remote": ["CVE-2025-2"], "reach": {"unknown": ["CVE-2025-2"]}, "play": {}, "first": "2025-08", "last": "2025-09",
                                              "made": "2026-01-02"}, "only later bulletins and only this Android version are counted"
 ns["CVE"]["bulletins"]["2025-09"].append(["CVE-2026-0059", "system", "RCE", "High", "14"])
 assert ns["missing"]("14", "2025-07-05")["reach"] == {"unknown": ["CVE-2025-2"], "bluetooth": ["CVE-2026-0059"]}, "flaws grouped by how they arrive"
@@ -242,11 +242,21 @@ assert on["nfc"] == on["bluetooth"] == "open", "an NFC reader, Bluetooth on: ope
 unsaid = {r["way"]: r["state"] for r in ns["shield"](known, None, None)}
 assert unsaid["nfc"] == unsaid["bluetooth"] == "unknown", "the TV does not say: never claimed closed"
 assert ns["shield"]({}, False, False) == [], "no list: nothing claimed"
+# Wi-Fi: closed only when the TV says it is off. Fixes that also come with a Google Play system update: named, with what the TV has.
+ns["CVE"]["bulletins"]["2025-09"].append(["CVE-2026-49878", "system", "RCE", "High", "14"])
+ns["CVE"]["play"] = {"2025-09": ["CVE-2026-49878", "CVE-2025-4"]}
+known = ns["missing"]("14", "2025-07-05")
+assert known["play"] == {"CVE-2026-49878": "2025-09"}, "only flaws usable from a distance"
+wifi = lambda on, play="": [r for r in ns["shield"](known, False, False, (), on, play) if r["way"] == "wifi"][0]
+assert [wifi(on)["state"] for on in (True, None, False)] == ["open", "open", "closed"] and wifi(False)["by"] == "tv", "Wi-Fi off closes it, silence does not"
+assert "so it does not have it" in wifi(True, "2024-05-01")["why"] and "may be in already" in wifi(True, "2025-10-01")["why"] \
+    and wifi(True, "2025-10-01")["state"] == "open" and "does not say the date" in wifi(True)["why"], "a newer update is a maybe, never a CLOSED"
+assert not any("Google Play" in r["why"] for r in ns["shield"](known, False, False) if r["way"] != "wifi"), "only where the bulletin lists it"
 assert sum(len(r.get("cves", [])) for r in ns["shield"](known, False, False)) == len(known["remote"]), "every flaw from a distance is in exactly one way"
 ns["CVE"] = {}
 assert ns["health"]() == {"missing": {}, "ram_free": 738, "ram_total": 1686, "disk_free": 5560, "disk_total": 7471, "seconds": 14563, "hours": 4,
                           "android": "14", "patch": "2025-07-05", "webview": "157.0.8103.40", "play_services": "2026-11-09",
-                          "play_system": "2024-05-01", "bluetooth": False, "nfc": False, "shield": []}, "optimize panel numbers are parsed from the TV's answer"
+                          "play_system": "2024-05-01", "bluetooth": False, "nfc": False, "wifi": True, "wireless_debugging": False, "shield": []}, "optimize panel numbers are parsed from the TV's answer"
 ns["adb"] = lambda *a, **k: "garbage"
 assert ns["health"]() == {}
 assert get("/" + TOKEN + "/health", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/health")[0] == 404, "optimize panel needs a paired device"
