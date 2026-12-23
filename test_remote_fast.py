@@ -187,8 +187,10 @@ ns["adb"] = lambda *a, **k: ("sensors=[\n{\nsensor=1\ntoggles={\ntoggle_type=1\n
 assert ns["privacy"]() == {"mic_blocked": True, "cam_blocked": False, "cameras": 0, "mics": ["Built-In Mic"],
                            "mic_apps": ["Netflix", "com.example.app"], "cam_apps": ["com.example.app"],
                            "mic_system": ["Android's screen (System UI)"], "cam_system": ["Android's screen (System UI)", "com.example.shared"]}, "privacy report is parsed from the TV's answer"
-ns["adb"] = lambda *a, **k: ("users={\nuser_id=0\nis_enabled=false\nindividual_enabled_sensor={\nsensor=1\nis_enabled=true\n}\n}\n@cam\n@in\n@apps\n@shared\n")
+ns["adb"] = lambda *a, **k: ("users={\nuser_id=0\nis_enabled=false\nindividual_enabled_sensor={\nsensor=1\nis_enabled=true\n}\n}\n@cam\n@in\n  - tag name: Speaker\n  - tag name: Built-In Mic\n  - type: AUDIO_DEVICE_IN_BUILTIN_MIC   \n"
+                             "  - tag name: FM Tuner\n  - type: AUDIO_DEVICE_IN_FM_TUNER\n@apps\n@shared\n")
 assert (ns["privacy"]()["mic_blocked"], ns["privacy"]()["cam_blocked"]) == (True, False), "the block as Android 12 writes it"
+assert ns["privacy"]()["mics"] == ["Built-In Mic"], "and its microphones: inputs only"
 ns["adb"] = lambda *a, **k: "garbage"
 assert ns["privacy"]() == {}, "an unreadable answer shows as no answer, never as a guessed state"
 assert get("/" + TOKEN + "/privacy", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/privacy")[0] == 404, "privacy report needs a paired device"

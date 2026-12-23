@@ -176,11 +176,12 @@ PRIV["apps/revoke"] = _HOLDERS + (" | while read a b c; do case $a in Package) p
 # One read-only question for the Privacy panel, answered in four parts separated by the @ marks:
 # the state of the two blocks, how many cameras the TV sees, its audio inputs, and which apps hold the permissions.
 PRIV_ASK = ("dumpsys sensor_privacy; echo @cam; dumpsys media.camera | grep 'Number of camera devices'; "
-            "echo @in; dumpsys media.audio_policy | grep -E '^  [0-9]+\\. Port ID.*AUDIO_DEVICE_IN_'; "
+            "echo @in; dumpsys media.audio_policy | grep -E '^  [0-9]+\\. Port ID.*AUDIO_DEVICE_IN_|^  - (tag name|type: AUDIO_DEVICE_IN_)'; "
             "echo @apps; " + _HOLDERS + "; echo @shared; dumpsys package shared-users "
             "| grep -E '^  SharedUser \\[|android.permission.(RECORD_AUDIO|CAMERA): granted=true'")
 # System parts that share one identity: Android lists their permissions apart from the apps', and Revoke does not touch them.
-SHARED = {"android.uid.system": "Android itself", "android.uid.systemui": "Android's screen (System UI)", "com.google.uid.shared": "Google Play services"}
+SHARED = {"android.uid.system": "Android itself", "android.uid.systemui": "Android's screen (System UI)", "com.google.uid.shared": "Google Play services",
+          "android.uid.shell": "network debugging (adb)"}
 
 # Security panel. A read-only look at the settings that decide who can watch, listen or get in, plus two switches.
 CAST = "com.google.android.apps.mediashell"  # Google's Cast receiver ("Chromecast built-in"): lets any device on the Wi-Fi send video to the TV
@@ -841,7 +842,9 @@ def privacy():
                  + [(sensor, "1") for sensor in re.findall(r"sensor=(\d)\s+is_enabled=true", state)])
     count = re.search(r"devices: (\d+)", cameras)
     # Audio inputs that can be a microphone (built in, USB, Bluetooth, headset). HDMI, tuner and line inputs are left out.
-    mics = [name for name, kind in re.findall(r'"([^"]+)"; \{AUDIO_DEVICE_IN_(\w+)', inputs) if re.search("MIC|USB|BLUETOOTH|HEADSET", kind)]
+    # Android 12 uses two lines for each: its name, then its type (only the types of inputs are asked for).
+    mics = [name for name, kind in re.findall(r'"([^"]+)"; \{AUDIO_DEVICE_IN_(\w+)', inputs)
+            + re.findall(r"tag name: ([^\n]+)\n\s*- type: AUDIO_DEVICE_IN_(\w+)", inputs) if re.search("MIC|USB|BLUETOOTH|HEADSET", kind)]
     # Walk the app list: remember the app each "Package [name]" line names, and file it under every permission line that follows.
     label = {pkg: name for name, (pkg, _) in APPS.items()}  # show "Netflix" rather than its package name
     holding, app = {"RECORD_AUDIO": [], "CAMERA": []}, ""
@@ -1009,9 +1012,9 @@ REACH = {"CVE-2026-28639": "nfc", "CVE-2026-49882": "nfc", "CVE-2026-49884": "nf
 WAYS = {
     "adb": ("open", "network debugging is on, and this remote needs it. Its door also takes certificates, which is where this flaw is, "
                     "even with Wireless debugging off (seen on Android TV 12, 13, 14 and 16). Keep the TV on a network only your own devices use "
-                    "(README, \"Home setups, drawn\"); the Security panel lists the TV's open doors"),
+                    "(README, \"When updates stop\"); the Security panel lists the TV's open doors"),
     "wifi": ("open", "a device on the same wireless network. A TV on a cable, or on a network of its own, keeps other "
-                     "devices away (README, \"Home setups, drawn\")"),
+                     "devices away (README, \"When updates stop\")"),
     "content": ("open", "a video, font or protected stream that an app opens. Fewer apps make it smaller"),
     "unknown": ("unknown", "the bulletin does not say enough to tell how it arrives"),
 }
@@ -1039,7 +1042,7 @@ def shield(m, bt, nfc, kept=(), wifi=None, play="", wireless=None):
                                         "switch of the Security panel")}.get(
                              bt, ("unknown", "the TV does not say whether Bluetooth is on"))
     if wireless:
-        ways["adb"] = ("open", "Wireless debugging is on too: turn it off in the TV's Developer options, this remote does not use it. " + ways["adb"][1])
+        ways["adb"] = ("open", "Wireless debugging is on too: turn it off in the TV's Developer options, this remote does not use it. N" + ways["adb"][1][1:])
     if wifi is False:
         ways["wifi"] = ("closed", "Wi-Fi is off on the TV: it is on a network cable, or on no network. This remote does not keep it off")
     by_app = {"bluetooth": "bt/off" in kept}   # the only way in that a switch of this remote closes
@@ -1065,7 +1068,7 @@ def by_play(m, cves, play):
     if not play:
         return text + ": the TV does not say the date of its last one"
     if late:
-        return text + ": this TV's is of " + play + ", so it does not have it. Google sends it by itself, if it does at all: the TVs checked have no page to ask for it"
+        return text + ": this TV's is of " + play + ", so it does not have it"
     return text + ": this TV's is of " + play + ", so the fix may be in already, but the TV does not say it"
 
 
@@ -1915,7 +1918,8 @@ const showFlaws = (box, j) => {
   // but while they are fresh a good share of the usual ways in (web content, Google's own services) stays patched.
   const store = fold('Parts the store can still update', ['', ''], '3', 'store', open);
   store.append(el('p', 'why', 'WebView (web engine inside apps): ' + (j.webview || 'the TV does not say')
-    + '\\nGoogle Play services: ' + aged(j.play_services) + '\\nGoogle Play system update: ' + aged(j.play_system)));
+    + '\\nGoogle Play services: ' + aged(j.play_services) + '\\nGoogle Play system update: ' + aged(j.play_system)
+    + '. Google sends it by itself, if it does at all: no page to ask for it was found on the TVs checked'));
   box.append(store);
 };
 const showHealth = j => {
