@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+An experiment, on its own branch and in no release: the first connection to an LG webOS TV.
+
+- Asked by the owner on 2026-12-24, for an LG set of 2016 (webOS 3). LG TVs have no adb, so the way in is the TV's own second screen service (SSAP), a WebSocket on port 3001 (TLS) or 3000 (plain). New `webos.py`, standard library only: `python webos.py <TV address>` connects, the TV shows "Allow?", and the client key the TV gives is kept in `webos_key.txt` (owner-only, never committed). The next run sends the key and the TV asks nothing; `--again` asks again. To show the link works it reads the TV's model and software version and puts a short note on the TV's screen. It changes nothing on the TV and prints neither the address nor the key.
+- Only the first connection: `remote_fast.py`, `setup.py` and the phone page are untouched, and no button works on an LG yet.
+- Limits, said plainly: the TV's certificate is signed by LG itself and cannot be checked, and on port 3000 there is no TLS at all, so on that port the key crosses the home network in clear. The pairing manifest is the public one every open-source webOS remote sends (copied from aiowebostv, Apache-2.0).
+- Checks: new `test_webos.py` runs it against a fake TV on the loopback address (first time with the prompt, second time with the saved key, `--again`, a refusal on the TV, no TV at all) and is run with the other tests on every pull request. Not yet tried on a real TV.
+
 ## 3.2.2 (2026-12-23)
 Two texts corrected; the remote itself is the same as 3.2.1.
 
