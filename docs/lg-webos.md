@@ -1,8 +1,8 @@
-# LG webOS TV: first connection (experiment)
+# LG webOS TV: first connection and the remote's keys (experiment)
 
 A guide for someone who knows computers and networks but has never seen this project. It explains what the thing is, how it talks to the TV, every command and what each one does, what it leaves on the computer, and how to undo it.
 
-An experiment on a branch, in no release. **The first connection works, and a test page with ten buttons on the computer itself. The real remote (the phone page, `remote_fast.py`) does not drive an LG yet.** Tried on one real set on 2026-12-24, an LG of 2016 with webOS 3.4.3: it connected on port 3001 with TLS and accepted the small request, with one permission. The same day the test page pressed buttons on that set: the TV gave the pointer and key permissions to the unsigned request too, so LG's signed one was never sent.
+An experiment on a branch, in no release. **The first connection works, and a test page with ten buttons on the computer itself. Since the same day the real remote (the phone page, `remote_fast.py`) presses the keys of an LG too, with everything that needs adb switched off (section 4.5); that last part passed its checks against a stand-in TV and is not tried on a real set yet.** Tried on one real set on 2026-12-24, an LG of 2016 with webOS 3.4.3: it connected on port 3001 with TLS and accepted the small request, with one permission. The same day the test page pressed buttons on that set: the TV gave the pointer and key permissions to the unsigned request too, so LG's signed one was never sent.
 
 ## 1. What this is
 
@@ -108,6 +108,44 @@ The page answers this computer only: it listens on 127.0.0.1, not on the network
 
 If the TV keeps the buttons from the small request it says `The TV does not give the buttons to the small request ...` and asks again with LG's standard signed one, which carries wide permissions (section 10).
 
+### 4.5 The real remote, on the phone (keys only)
+
+After 4.4 worked once (the TV gave the key for the buttons), the remote itself can use that key. In the same folder, with no `tv.txt` in it:
+
+```bash
+cd ~/tv-remote-lg && git pull && .venv/Scripts/python setup.py --lg && .venv/Scripts/python -u remote_fast.py
+```
+
+and, in a second terminal, to pair the phone with a QR code:
+
+```bash
+cd ~/tv-remote-lg && .venv/Scripts/python setup.py --pair
+```
+
+| Part | What it does |
+|---|---|
+| `setup.py --lg` | Makes what the remote needs and an LG setup lacks: the TLS certificate for this computer's address (needs `openssl`; Git for Windows brings it) and the two secrets. Asks nothing of the TV. Safe to run again. |
+| `remote_fast.py` | The remote. Finding no `tv.txt` and a `tv_webos.txt`, it runs for the LG: it opens the link with the saved key and serves the phone page on port 8765 of the home network. Leave the window open. Windows may ask once to let Python through the firewall: allow it on private networks. |
+| `setup.py --pair` | A QR code for the phone, valid once, for 10 minutes. The phone's browser warns about the certificate, as explained on the screen. |
+
+The computer must stay on while the remote is used. A Raspberry Pi in its place is a later step.
+
+**What works on an LG, and what is off.** The remote was written for Android TV, through adb. An LG gives it one thing: the keys of a remote.
+
+| On the page | On an LG |
+|---|---|
+| Touchpad and arrows, OK, Back, Home, Menu | Work. |
+| Vol+, Vol-, Mute, Ch+, Ch-, the number pad, Input | Work (Input opens the TV's list of inputs). |
+| Standby | Works: it is the TV's power key. A TV switched off this way does not answer the network: it is switched on with its own remote. |
+| Flick to jump 5 | Works: the same arrow five times. |
+| Play/Pause, Language | Greyed out. The TV has separate Play and Pause keys and does not say which is due; in most apps OK does it. |
+| Keyboard, the volume bar | Greyed out: typing text and reading the volume level need permissions this remote does not ask for. |
+| App buttons, Sound | Hidden. |
+| Song, Privacy, Security, Optimize TV, Clean restart, Turn off completely | Hidden: they read or change Android through adb. |
+| Known flaws | Shows the LG's own: model, webOS version and firmware as the TV states them, how the remote is let in, and the known flaws of the service it uses (section 10), each marked "confirmed on this generation" or "not tried on this version". Nothing is tried on the TV. |
+
+The server refuses the same things the page hides: a request for an app, text or a setting gets 404 and nothing is sent to the TV. The remote never makes the TV show its "Allow?" question: without a saved key for the buttons the page says to run `webos.py --remote` once, in front of the TV.
+
 ## 5. What it does, step by step
 
 1. **Prints the Python version.** Its `ssl` and `json` are what reads the TV's answers.
@@ -197,6 +235,9 @@ Nothing else: no service, no startup entry, no firewall change, no package.
 | `enter` | Connect and be let in: what `pair` and the buttons share. |
 | `Keys`, `BUTTONS`, `ask` | The pointer socket and the ten buttons it may press. |
 | `serve`, `PAGE`, `remote` | The test page on 127.0.0.1. |
+| `FLAWS`, `flaws`, `report` | The known flaws of the TV's service and how they are compared with the version the TV states. |
+| in `remote_fast.py`: `WEBOS`, `LG_KEYS`, `lg`, `lg_presses`, `lg_profile`, `lg_health` | The real remote on an LG: when it is used, the keys it may press, the link, and what the page is told. |
+| in `setup.py`: `lg` | `setup.py --lg`: certificate and secrets, no adb. |
 | `diagnose`, `advice` | What it says when it cannot connect. |
 
 `test_webos.py` holds one case for each line of the tables in section 10.
@@ -234,9 +275,30 @@ It also reads the TV's system and version before pairing (the TV says them to an
 
 No third-party package is used, so there is no dependency to check for known flaws; what remains is Python itself (its `ssl` and `json` read what the TV sends), so run it on a Python version that still gets security fixes. The first line it prints is that version.
 
-## 11. Undo
+**The real remote (`remote_fast.py` on an LG, added later the same day).** What changes for security:
 
-1. `cd ~/tv-remote-lg && .venv/Scripts/python -u webos.py --forget` deletes the key and the TV's address.
+- The remote opens the link with the saved key only (`prompt=False`): a TV that no longer takes the key is not made to ask, so nobody at home gets an "Allow?" they did not start.
+- The page can now press the power key and the numbers, behind the same gate as for Android: TLS, a secret in the address, a paired phone.
+- **The cost of leaving it on.** A remote that is always ready needs LG Connect Apps always on, and that is the door the known flaws are in. On webOS 3 none of them is confirmed and none is excluded. On a TV that gets no more updates this is the main thing to weigh, more than anything in this script.
+- After each connection the script prints, and the page shows, the known flaws next to the version the TV states. It is a comparison of version numbers: nothing is tried on the TV.
+
+## 11. Privacy on the TV itself
+
+Asked by the owner: switch off the microphone and whatever else collects data. What was found, and what is not known:
+
+- **Microphone and camera.** LG's page for this model lists a standard remote and no camera or microphone in the set. On LG TVs of those years the microphone is in the Magic Remote, sold apart for this model: with a standard remote there is nothing that listens. Not verified on the set itself: look at the remote, a Magic Remote has a microphone key.
+- **What the remote can switch off: nothing yet.** On Android the remote has switches because adb can change settings. On an LG the key it holds presses buttons and shows a note. LG's signed request carries a permission to write settings; whether the privacy choices are among them on webOS 3 is not known, and it is not tried on a TV that is not the owner's without asking.
+- **What is switched off by hand, in the TV's menu** (names as in English guides for LG TVs; on a set of 2016 a name can differ, and nothing here was pressed on the tested set):
+  - Settings > All Settings > General > **LivePlus**: Off. It recognises what is on the screen and reports it.
+  - Settings > All Settings > General > **User Agreements** (on some sets under About This TV): leave **Viewing Information**, **Voice Information** and **Personalised Advertising** unticked. Terms of Use and Privacy Policy are needed for the apps.
+  - **HbbTV**, in the channel settings: Off, if the red-button services of the broadcasters are not used. They let a channel load a web page, with its own tracking, while it is watched.
+  - **LG Connect Apps**: Off whenever this remote is not used.
+  - Do not touch Wi-Fi Direct or Screen Share for this: on the tested set, switching the listen mode off was followed by the TV no longer joining the Wi-Fi.
+- **What a filter in the home network adds.** The TV still calls LG's servers for adverts, recommendations and statistics. A name filter on the home's own DNS (a Raspberry Pi with a block list) stops those calls for every device at once. A public list for LG TVs exists (github.com/hugobatista/lg-tv-ad-block, GPL-3.0, tried by its author on webOS 3.53); not tried here.
+
+## 12. Undo
+
+1. Stop `remote_fast.py` if it runs (Ctrl+C). `cd ~/tv-remote-lg && .venv/Scripts/python -u webos.py --forget` deletes the key and the TV's address.
 2. Delete the folder `~/tv-remote-lg` (the virtual environment goes with it).
 3. On the TV: Settings > Network > LG Connect Apps: Off. This closes the door the script used.
 4. If a VPN setting was changed for this (NordVPN: Stay invisible on LAN), put it back.
