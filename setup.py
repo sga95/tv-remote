@@ -708,7 +708,14 @@ LG_LEFT = ("webos_key.txt", "tv_webos.txt", "token.txt", "admin.txt", "cert.pem"
            "pair.txt", "device.txt", "alerts.txt")
 
 
-DESK = (("SGA SecRemote - start.cmd", "lg-start.cmd"), ("SGA SecRemote - stop.cmd", "lg-stop.cmd"))  # on the Desktop: what it starts
+# On the Desktop: the name (a shortcut .lnk with the icon, or a plain .cmd when a shortcut cannot be made), what it starts,
+# its icon, and what Windows shows under the pointer. The icons are the app's own picture (ios/mkicon.py ico): the TV
+# with its eye closed to start the remote, open to switch it off.
+DESK = (("SGA SecRemote - start", "lg-start.cmd", "lg-start.ico", "Start the remote for the LG TV. Close its window to stop it."),
+        ("SGA SecRemote - stop", "lg-stop.cmd", "lg-stop.ico", "Stop the remote and check that everything is off."))
+# Windows' own way to write a shortcut. The values travel in the environment, so no path is ever part of the command.
+SHORTCUT = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:SGA_LNK);$s.TargetPath=$env:SGA_TARGET;"
+            "$s.WorkingDirectory=$env:SGA_DIR;$s.IconLocation=$env:SGA_ICON;$s.Description=$env:SGA_TEXT;$s.Save()")
 
 
 def desktop_dir():
@@ -723,24 +730,38 @@ def desktop_dir():
 
 
 def lg_desktop():
-    """python setup.py --lg-desktop : two files on the Windows Desktop that start lg-start.cmd and lg-stop.cmd of this
-    folder, so nobody has to find the folder. Each holds one line; --lg-off deletes them."""
+    """python setup.py --lg-desktop : two shortcuts on the Windows Desktop, with the remote's icons, that start
+    lg-start.cmd and lg-stop.cmd of this folder, so nobody has to find the folder. Where Windows will not make a
+    shortcut, two one-line .cmd files without icon do the same. --lg-off deletes them."""
     d = desktop_dir() if WIN else ""
     if not d:
         sys.exit("This is for Windows, and its Desktop folder was not found here. The two files to double-click are in this folder:\n  "
                  + D + "\n  lg-start.cmd and lg-stop.cmd")
-    for name, target in DESK:
-        text = f'@echo off\r\nrem Made by  setup.py --lg-desktop  of SGA SecRemote: it only starts the file below. Safe to delete.\r\ncall "{path(target)}"\r\n'
+    plain = 0
+    for name, target, icon, text in DESK:
+        lnk, cmd = os.path.join(d, name + ".lnk"), os.path.join(d, name + ".cmd")
         try:
-            data = text.encode("ascii")
+            run(["powershell", "-NoProfile", "-NonInteractive", "-Command", SHORTCUT],
+                env=dict(os.environ, SGA_LNK=lnk, SGA_TARGET=path(target), SGA_DIR=D, SGA_ICON=path(icon) + ",0", SGA_TEXT=text))
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if os.path.exists(lnk):
+            if os.path.exists(cmd):
+                os.remove(cmd)  # the plain file of an earlier run: one icon each, not two
+            continue
+        plain += 1
+        try:
+            data = f'@echo off\r\nrem Made by  setup.py --lg-desktop  of SGA SecRemote: it only starts the file below. Safe to delete.\r\ncall "{path(target)}"\r\n'.encode("ascii")
         except UnicodeEncodeError:
             sys.exit("This folder's path has letters a .cmd file cannot hold safely. Open the folder instead (explorer .) and make "
                      "a shortcut to lg-start.cmd and lg-stop.cmd by hand.")
-        with open(os.path.join(d, name), "wb") as f:
+        with open(cmd, "wb") as f:
             f.write(data)
     say("On the Desktop now:")
-    say(f"   {DESK[0][0]}   double-click to start the remote; close its window to stop it")
-    say(f"   {DESK[1][0]}    double-click to check that everything is off")
+    say(f"   {DESK[0][0]}   (the TV with its eye closed)  double-click to start the remote; close its window to stop it")
+    say(f"   {DESK[1][0]}    (the TV with its eye open)    double-click to switch it off and check that everything is off")
+    if plain:
+        say("Windows did not make the shortcuts, so they are plain files without the icons. They work the same.")
     say("They start the files of this folder:  " + D)
     say(f"To remove them: delete them, or  {PY} setup.py --lg-off  (sh lg.sh off), which also deletes keys and secrets.")
 
@@ -803,7 +824,7 @@ def lg_off(delete):
     say("2. Files in this folder")
     desk = desktop_dir() if WIN else ""
     where = {f: path(f) for f in LG_LEFT}
-    where.update({name + " (on the Desktop)": os.path.join(desk, name) for name, _ in DESK if desk})
+    where.update({row[0] + ext + " (on the Desktop)": os.path.join(desk, row[0] + ext) for row in DESK for ext in (".lnk", ".cmd") if desk})
     here = [f for f in where if os.path.exists(where[f])]
     if delete:
         for f in here:

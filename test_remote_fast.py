@@ -1534,17 +1534,37 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
         finally:
             sys.stdout, sys.argv = old, old_argv
 
-    # setup.py --lg-desktop: two one-line files on the Desktop that start the ones of this folder; off deletes them.
+    # setup.py --lg-desktop: two shortcuts on the Desktop, made by Windows itself, with the two icons; the values go in
+    # the environment, never in the command. Where no shortcut comes out, two one-line files do the same. off deletes them.
     desk = tempfile.mkdtemp()
     sl["desktop_dir"] = lambda: desk
     code, out = setup_off("--lg-desktop")
-    made = sorted(os.listdir(desk))
-    assert made == ["SGA SecRemote - start.cmd", "SGA SecRemote - stop.cmd"], made
-    for name, target in sl["DESK"]:
-        raw = open(os.path.join(desk, name), "rb").read()
+    assert sorted(os.listdir(desk)) == ["SGA SecRemote - start.cmd", "SGA SecRemote - stop.cmd"] and "without the icons" in out, out
+    for name, target, icon, text in sl["DESK"]:
+        raw = open(os.path.join(desk, name + ".cmd"), "rb").read()
         assert raw.count(b"\r\n") == raw.count(b"\n") == 3 and raw.decode("ascii").splitlines()[-1] == 'call "%s"' % os.path.join(lgdir, target)
+        ico = open(os.path.join(here, icon), "rb").read()
+        assert ico[:6] == b"\x00\x00\x01\x00\x04\x00" and b"\x89PNG" in ico and len(ico) < 40000, icon + ": a Windows icon with four sizes"
+    assert open(os.path.join(here, "lg-start.ico"), "rb").read() != open(os.path.join(here, "lg-stop.ico"), "rb").read()
+    asked = [c for c in ran if c[0] == "powershell"]
+    assert len(asked) == 2 and all(c[1:4] == ["-NoProfile", "-NonInteractive", "-Command"] and c[4] == sl["SHORTCUT"] for c in asked)
+    assert lgdir not in sl["SHORTCUT"] and "$env:SGA_LNK" in sl["SHORTCUT"] and not re.search(r"bypass|iex|invoke-expression|http", sl["SHORTCUT"], re.I)
+    shortcuts = []
+
+    def with_shortcuts(cmd, **k):
+        if cmd[0] == "powershell":
+            shortcuts.append(k["env"])
+            open(k["env"]["SGA_LNK"], "w").write("lnk")
+        return fake_run(cmd, **k)
+
+    sl["run"] = with_shortcuts
+    code, out = setup_off("--lg-desktop")
+    assert sorted(os.listdir(desk)) == ["SGA SecRemote - start.lnk", "SGA SecRemote - stop.lnk"] and "without the icons" not in out, "the plain files give way"
+    assert [(os.path.basename(e["SGA_TARGET"]), os.path.basename(e["SGA_ICON"])) for e in shortcuts] == [("lg-start.cmd", "lg-start.ico,0"), ("lg-stop.cmd", "lg-stop.ico,0")]
+    assert shortcuts[0]["SGA_DIR"] == lgdir and "eye closed" in out and "eye open" in out
+    sl["run"] = fake_run
     code, out = setup_off("--lg-stop")
-    assert code == 0 and ["taskkill", "/PID", "4242", "/T", "/F"] in ran and "SGA SecRemote - start.cmd (on the Desktop)" in out and len(os.listdir(desk)) == 2, out
+    assert code == 0 and ["taskkill", "/PID", "4242", "/T", "/F"] in ran and "SGA SecRemote - start.lnk (on the Desktop)" in out and len(os.listdir(desk)) == 2, out
     assert not [c for c in ran if c[0] == "taskkill" and c[2] != "4242"], "only the Python that listens on the remote's port is stopped"
     assert "NOT stopped: port 8770 is held by other.exe" in out and "ALL OFF." in out and "kept: webos_key.txt" in out
     assert all(os.path.exists(os.path.join(lgdir, f)) for f in sl["LG_LEFT"]), "stop deletes nothing"

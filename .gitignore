@@ -19,6 +19,8 @@
 !lg.sh
 !lg-start.cmd
 !lg-stop.cmd
+!lg-start.ico
+!lg-stop.ico
 !test_webos.py
 !tvs/
 !tvs/*.json
