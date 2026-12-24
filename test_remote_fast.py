@@ -663,14 +663,15 @@ src = open(path, encoding="utf-8").read()
 tree = ast.parse(src)
 mods = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
 assert mods == {"collections", "hashlib", "hmac", "ipaddress", "json", "os", "re", "secrets", "socket", "ssl", "subprocess", "sys",
-                "threading", "time", "http.server", "urllib.parse"}, "imports changed: review the list, standard library only"
+                "threading", "time", "http.server", "urllib.parse", "webos"}, "imports changed: review the list, standard library only (webos is webos.py, next to this file)"
 # No third-party package anywhere: every script of the project imports only the standard library, so there is no
 # package name an assistant could have invented (slopsquatting) and nothing to install with pip.
 if hasattr(sys, "stdlib_module_names"):  # Python 3.10 and later; older versions skip this one check
     for f in sorted(x for x in os.listdir(here) if x.endswith(".py")):
         t = ast.parse(open(os.path.join(here, f), encoding="utf-8").read())
         used = {a.name for n in ast.walk(t) if isinstance(n, ast.Import) for a in n.names} | {n.module for n in ast.walk(t) if isinstance(n, ast.ImportFrom) and n.level == 0}
-        assert not {m.split(".")[0] for m in used} - set(sys.stdlib_module_names), f"{f}: imports a package outside the standard library"
+        ours = {x[:-3] for x in os.listdir(here) if x.endswith(".py")}  # a file of this folder is not a package from outside
+        assert not {m.split(".")[0] for m in used} - set(sys.stdlib_module_names) - ours, f"{f}: imports a package outside the standard library"
 names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
 assert not names & {"eval", "exec", "compile", "__import__", "getattr", "globals", "vars", "importlib"}, "no dynamic code or hidden lookups"
 attrs = lambda mod: {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == mod}
@@ -1337,4 +1338,85 @@ if os.path.exists(os.path.join(here, "make_notes.py")):
         pass
     assert mn.version_key("1.4.0-beta") < mn.version_key("1.4.0-beta.2") < mn.version_key("1.4.0") < mn.version_key("1.4.1"), "betas before their release"
 
+# --- An LG TV (experiment). Without tv.txt, the TV webos.py connected to (tv_webos.txt) is used through webos.py's
+# link: the keys of LG_KEYS and nothing else. What needs adb answers 404 or {}, and no program is ever started.
+if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the download has no webos.py
+    import importlib.util, json as _json
+    spec = importlib.util.spec_from_file_location("webos", os.path.join(here, "webos.py"))
+    wb = importlib.util.module_from_spec(spec); spec.loader.exec_module(wb)
+
+    class FakeKeys:  # stands in for the link to the TV: records the key names, can be made to fail
+        sent, fail, opened = [], False, []
+
+        def __init__(self, host, prompt=True):
+            FakeKeys.opened.append((host, prompt))
+            self.facts = {"deviceOS": "webOS", "deviceOSReleaseVersion": "3.4.3", "modelName": "FAKE-LG", "major_ver": "05",
+                          "minor_ver": "30.50", "port": 3001, "tls": True, "kind": "keys"}
+
+        def send(self, name):
+            if FakeKeys.fail:
+                raise OSError("gone")
+            FakeKeys.sent.append(name)
+
+        def close(self):
+            pass
+
+    kind = ["keys"]
+    wb.Keys, wb.saved, wb.port_state = FakeKeys, (lambda: ("k", "192.0.2.9:3001", kind[0], "pin")), (lambda host, port, wait=3: "open")
+    sys.modules["webos"] = wb
+    lgdir = tempfile.mkdtemp()
+    shutil.copy(os.path.join(here, "remote_fast.py"), lgdir)
+    open(os.path.join(lgdir, "tv_webos.txt"), "w").write("192.0.2.9:3001 keys pin")
+    lpath = os.path.join(lgdir, "remote_fast.py")
+    lns = {"__name__": "t", "__file__": lpath}
+    exec(compile(open(lpath, encoding="utf-8").read(), lpath, "exec"), lns)
+    assert lns["WEBOS"] == lns["TV"] == "192.0.2.9:3001" and not ns["WEBOS"], "LG only without tv.txt; with tv.txt it is the Android remote"
+    before = len(tried)
+
+    class LF(lns["H"]):
+        server = F.server
+
+        def __init__(self, path, cookie=""):
+            self.client_address, self.path, self.headers, self.out = ("192.168.0.9", 1), path, ({"Cookie": cookie} if cookie else {}), None
+
+        def reply(self, code, body=b"", ctype="", cookie="", location=""):
+            self.out, LF.body = (code, cookie), body
+
+    def lg_ask(method, path, cookie=""):
+        f = LF("/" + lns["ADMIN"] + "/" + path, cookie)
+        f.do_GET() if method == "GET" else f.do_POST()
+        return f.out[0]
+
+    assert lg_ask("GET", "") == 200 and b"<html class=lg>" in LF.body and b"<html class=lg>" not in ns["page"](TOKEN).encode()
+    assert b".lg .apps" in LF.body and b"<div class=adb><h2>Song" in LF.body, "what an LG cannot do is hidden by one class"
+    assert lg_ask("POST", "key/OK") == 200 and FakeKeys.sent == ["ENTER"] and FakeKeys.opened == [("192.0.2.9", False)], "one key, the TV never made to ask"
+    assert lg_ask("POST", "vol/up/3") == 200 and FakeKeys.sent[1:] == ["VOLUMEUP"] * 3
+    assert lg_ask("POST", "jump/Left") == 200 and FakeKeys.sent[4:] == ["LEFT"] * 5
+    assert lg_ask("POST", "key/Power") == 200 and FakeKeys.sent[-1] == "POWER"
+    n = len(FakeKeys.sent)
+    for refused in ("key/Play%2FPause", "key/Audio", "app/Netflix", "type/abc", "del/3", "snd/Night", "priv/mic/off", "sec/cast/off",
+                    "tune/run", "tune/off", "key/NOPE", "song/on", "link/move"):
+        assert lg_ask("POST", refused) == 404, refused + ": adb only, refused on an LG"
+    assert len(FakeKeys.sent) == n, "a refused request presses nothing"
+    for empty in ("vol", "privacy", "security", "song", "kb"):
+        assert lg_ask("GET", empty) == 200 and LF.body == b"{}", empty + ": the LG TV is not asked"
+    assert lg_ask("GET", "tv") == 200
+    about = _json.loads(LF.body)
+    assert about["brand"] == "LG" and about["model"] == "FAKE-LG" and about["webos"] == "3.4.3" and about["apps"] == [] and "sdk" in about
+    assert lg_ask("GET", "health") == 200
+    h = _json.loads(LF.body)
+    assert h["lg"] and len(h["flaws"]) == 5 and {f["state"] for f in h["flaws"]} == {"untested"}, "webOS 3: no flaw confirmed on it, none called safe"
+    assert any("3.4.3" in line and "05.30.50" in line for line in h["facts"]) and any("TLS" in line for line in h["facts"])
+    assert [f["state"] for f in wb.flaws("5.5.0")] == ["listed"] * 4 + ["untested"] and [f["state"] for f in wb.flaws("")] == ["untested"] * 5
+    assert lg_ask("GET", "link") == 200 and _json.loads(LF.body) == {"state": "device"}
+    kind[0] = "small"  # the key of the first connection only: not enough for the keys
+    assert lg_ask("GET", "link") == 200 and _json.loads(LF.body) == {"state": "nokey"}
+    kind[0] = "keys"
+    FakeKeys.fail = True
+    assert lg_ask("POST", "key/OK") == 503 and lns["_lg"] is None, "a press the TV did not take is not answered ok, and the link is dropped"
+    FakeKeys.fail = False
+    assert lg_ask("POST", "key/OK") == 200 and len(FakeKeys.opened) == 2, "the next tap opens the link again"
+    assert lg_ask("GET", "stats") == 200 and b"LG link open" in LF.body
+    assert not [t for t in tried[before:] if t[0].startswith(("subprocess.", "os."))], "no adb, no program at all, on the LG way in"
+    del sys.modules["webos"]
 print("all checks passed")

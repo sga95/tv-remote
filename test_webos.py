@@ -119,7 +119,10 @@ def one_visit(c, how):
             else:
                 path = "ws://192.168.7.7:3000/x" if how == "elsewhere" else f"ws://127.0.0.1:{port}/resources/abc/netinput.pointer.sock"
                 c.sendall(frame({"type": "response", "id": q["id"], "payload": {"returnValue": True, "socketPath": path}}))
-                f.read(1)  # stays open, as a TV does, until the client leaves
+                with contextlib.suppress(OSError, ValueError):  # stays open, as a TV does, and says what it is when asked
+                    while True:
+                        q = read_frame(f)
+                        c.sendall(frame({"type": "response", "id": q["id"], "payload": {"modelName": "FAKE-TV\x1b[2J", "deviceUUID": "1"}}))
         elif how == "huge":
             c.sendall(bytes([0x81, 127]) + struct.pack(">Q", 1 << 40))
         elif how == "bad key":

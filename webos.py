@@ -111,6 +111,52 @@ PLAIN_STOP = ("this TV answers only on port 3000, where nothing is encrypted{why
               "sent. To accept that on a home network you trust, run again with --plain.")
 
 
+# The two read-only questions about the TV itself, and the only answers that are shown: model and software version.
+INFO = ("ssap://com.webos.service.update/getCurrentSWInformation", "ssap://system/getSystemInfo")
+SHOWN = ("modelName", "model_name", "product_name", "major_ver", "minor_ver", "sdkVersion")
+
+# Known flaws of the service this script talks to (LG Connect Apps, ports 3000 and 3001), with the webOS versions their
+# finders confirmed them on. Nothing here is tried on the TV: the list is only compared with the version the TV states.
+# Sources: Bitdefender Labs, "Vulnerabilities identified in LG WebOS" (LG's fixes are dated 2024-03-22),
+# and the SSD advisory of 2026-10-12 for the chain shown at TyphoonPWN 2026.
+FLAWS = (
+    ("CVE-2023-6317", "a device on the home network makes itself a trusted remote without the question on the TV",
+     ("4.9.7", "5.5.0", "6.3.3", "7.3.1"), "fixed by LG on 2024-03-22"),
+    ("CVE-2023-6318", "after that, commands as root (the service that sends reports to LG)",
+     ("5.5.0", "6.3.3", "7.3.1"), "fixed by LG on 2024-03-22"),
+    ("CVE-2023-6319", "after that, commands as root (the lyrics file of a song)",
+     ("4.9.7", "5.5.0", "6.3.3", "7.3.1"), "fixed by LG on 2024-03-22"),
+    ("CVE-2023-6320", "after that, commands as the system's message bus user (a network setting)",
+     ("5.5.0", "6.3.3"), "fixed by LG on 2024-03-22"),
+    ("TyphoonPWN 2026 (no CVE number)", "pairing on port 3001 without the question, then commands as root",
+     ("7.5.7",), "published 2026-10-12; no fix known here"),
+)
+
+
+def flaws(release):
+    """FLAWS compared with the version a TV states ("3.4.3"), as [{"id", "what", "on", "fix", "state"}, ...].
+    state: "listed" when a version of the same webOS generation was confirmed by the finder, "untested" otherwise.
+    Untested is not safe: the finders did not try that generation, and nobody tries anything here either."""
+    major = release.split(".")[0] if release else ""
+    return [{"id": i, "what": what, "on": ", ".join(on), "fix": fix,
+             "state": "listed" if major and major in {v.split(".")[0] for v in on} else "untested"}
+            for i, what, on, fix in FLAWS]
+
+
+def report(release):
+    """The lines about known flaws that are printed after the TV has said its version."""
+    found = flaws(release)
+    listed = [f["id"] for f in found if f["state"] == "listed"]
+    lines = [f"Known flaws of this service (LG Connect Apps): {len(found)} on record, none tried here."]
+    if listed:
+        lines.append(f"  webOS {clean(release, 20)}: its generation is among the versions confirmed for " + ", ".join(listed)
+                     + ". Has the TV had LG's updates since March 2024?")
+    else:
+        lines.append(f"  webOS {clean(release, 20) or '(not stated)'}: not among the versions the finders tried (4 to 7). "
+                     "That is unknown, not safe: keep LG Connect Apps on only while the remote is used.")
+    return lines
+
+
 class Unasked(OSError):
     """The TV turned the request down, or said nothing, before it ever showed "Allow?" on its screen."""
 
@@ -433,10 +479,10 @@ def forget():
           "To close the door on the TV: Settings > Network > LG Connect Apps: Off.")
 
 
-def enter(host, again=False, plain=False, fresh=("small", "signed"), usable=None):
+def enter(host, again=False, plain=False, fresh=("small", "signed"), usable=None, prompt=True):
     """Connect and be let in, with the saved key or by the TV's prompt. Returns (ws, port, tls).
     fresh: the requests to try, in order, when the TV has to be asked; usable: the requests whose saved key will do
-    (None: any)."""
+    (None: any); prompt=False: only with a saved key, the TV is never made to ask (for a program nobody sits at)."""
     if not at_home(host):
         raise OSError("only a home address is accepted (192.168.x.x, 10.x.x.x, 172.16-31.x.x): "
                       "this never talks to the internet.")
@@ -446,6 +492,8 @@ def enter(host, again=False, plain=False, fresh=("small", "signed"), usable=None
     about = hello(ws)
     if about:
         print("TV system:", json.dumps(about), flush=True)
+        for line in report(about.get("deviceOSReleaseVersion", "")):
+            print(line, flush=True)
     # The saved key goes back only where it came from: same address, same port, and over TLS the same certificate.
     # So something that only claims to be the TV (a false UPnP answer, a taken-over address) is not handed the key,
     # and a key first given over TLS is never sent in clear.
@@ -456,6 +504,9 @@ def enter(host, again=False, plain=False, fresh=("small", "signed"), usable=None
     if key and usable and kind not in usable:
         print("The saved key was given for less than this needs: the TV will ask again.", flush=True)
         key = ""
+    if not key and not prompt:
+        ws.close()
+        raise OSError("no saved key that this TV takes for the buttons: run  python webos.py --remote  once, in front of the TV")
     kinds = [kind] if key else list(fresh)
     for n, kind in enumerate(kinds):
         try:
@@ -475,6 +526,7 @@ def enter(host, again=False, plain=False, fresh=("small", "signed"), usable=None
     else:
         print("Saved client key accepted: the TV asked nothing.")
     write_private(TV_FILE, f"{host}:{port} {kind} {ws.pin}".strip())
+    ws.about, ws.kind = about, kind
     return ws, port, tls
 
 
@@ -482,7 +534,7 @@ def pair(host, again=False, plain=False):
     ws, port, tls = enter(host, again, plain)
     ws.wait(10)
     info = {}
-    for n, uri in enumerate(("ssap://com.webos.service.update/getCurrentSWInformation", "ssap://system/getSystemInfo")):
+    for n, uri in enumerate(INFO):
         try:
             ws.send({"type": "request", "id": f"q{n}", "uri": uri})
             r = ws.recv()
@@ -496,7 +548,7 @@ def pair(host, again=False, plain=False):
     except OSError:
         pass
     ws.close()
-    shown = {k: clean(info[k], 60) for k in ("modelName", "model_name", "product_name", "major_ver", "minor_ver", "sdkVersion") if k in info}
+    shown = {k: clean(info[k], 60) for k in SHOWN if k in info}
     if shown:
         print("TV:", json.dumps(shown))
     print("OK: first connection done. A note 'SGA SecRemote connected' should be on the TV now.")
@@ -520,21 +572,22 @@ def ask(ws, uri, name):
 class Keys:
     """The link the buttons go through: the TV's pointer socket, opened after the TV let this computer in."""
 
-    def __init__(self, host, again=False, plain=False):
-        self.host, self.plain, self.main, self.sock = host, plain, None, None
+    def __init__(self, host, again=False, plain=False, prompt=True):
+        self.host, self.plain, self.prompt, self.main, self.sock = host, plain, prompt, None, None
+        self.facts = {}  # what the TV says about itself: system, versions, model; the port and the request that gave the key
         self.open(again)
 
     def open(self, again=False):
         wide = False
         while True:
             fresh = ("signedkeys",) if wide else ("keys", "signedkeys")
-            ws, port, tls = enter(self.host, again or wide, self.plain, fresh, ("keys", "signedkeys"))
+            ws, port, tls = enter(self.host, again or wide, self.plain, fresh, ("keys", "signedkeys"), self.prompt)
             try:
                 where = urlsplit(str(ask(ws, "ssap://com.webos.service.networkinput/getPointerInputSocket", "sock").get("socketPath", "")))
                 break
             except OSError as e:
                 ws.close()
-                if wide or (saved()[2] != "keys"):
+                if wide or not self.prompt or (saved()[2] != "keys"):
                     raise
                 print(f"The TV does not give the buttons to the small request ({clean(e, 60)}). Asking again with "
                       "LG's standard one, which carries wider permissions.", flush=True)
@@ -550,10 +603,22 @@ class Keys:
             sock.close()
             raise OSError("the pointer socket shows another certificate than the TV: not used")
         self.main, self.sock = ws, sock
+        self.facts = dict(ws.about, port=port, tls=tls, kind=ws.kind)
+        for n, uri in enumerate(INFO):  # model and software version, where the TV gives them to this key
+            try:
+                got = ask(ws, uri, f"i{n}")
+                self.facts.update({k: clean(got[k], 60) for k in SHOWN if k in got})
+            except (OSError, ValueError):
+                pass
 
     def press(self, label):
-        """Press one of BUTTONS. If the link dropped (TV in standby, Wi-Fi), it is opened again once, with the saved key."""
-        line = f"type:button\nname:{BUTTONS[label]}\n\n".encode()
+        """Press one of BUTTONS, by its name on the test page."""
+        self.send(BUTTONS[label])
+
+    def send(self, name):
+        """Press one button, by the name the TV knows it by. The caller takes the name from its own fixed table.
+        If the link dropped (TV in standby, Wi-Fi), it is opened again once, with the saved key."""
+        line = f"type:button\nname:{name}\n\n".encode()
         try:
             self.main.tend()
             self.sock.tend()

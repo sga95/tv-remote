@@ -575,7 +575,7 @@ def pair():
     """python setup.py --pair : a QR code that pairs one phone, once, within 10 minutes.
     The code holds a new random pairing secret. Only its SHA-256 and its end time are saved (pair.txt, readable by this user
     only); the remote takes it once and then forgets it. A photo of the code taken later opens nothing."""
-    tv = read("tv.txt")
+    tv = read("tv.txt") or read("tv_webos.txt").split(" ")[0]  # an LG TV: the address webos.py saved
     if not tv or not (os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem"))):
         sys.exit(f"The remote is not set up yet. Run  {PY} setup.py  first: it ends by showing this code.")
     try:
@@ -609,9 +609,26 @@ def pair():
         say(f"   The remote is not running yet: start it within 10 minutes ({PY} remote_fast.py), then scan.")
 
 
+def lg():
+    """python setup.py --lg : for an LG TV (no adb), after  python webos.py --remote  connected to it once.
+    Only what the remote itself needs: the certificate and the two secrets. Nothing is asked of the TV."""
+    tv = read("tv_webos.txt").split(" ")[0]
+    if not tv or read("tv.txt"):
+        sys.exit("tv.txt is here: this folder is set up for an Android TV." if read("tv.txt") else
+                 f"No LG TV yet. In front of the TV, run  {PY} webos.py --remote  once, then this again.")
+    say("SGA SecRemote: setup for an LG TV (experiment: the keys only)\n")
+    cert = step_cert(tv.rsplit(":", 1)[0])
+    step_secrets()
+    if not cert:
+        sys.exit("\nThe certificate is missing: fix that first, the remote will not start without it.")
+    say(f"\nDone. Start it:  {PY} remote_fast.py   (leave that window open), then in a second window pair the phone:  {PY} setup.py --pair")
+
+
 def main():
     if "--check" in sys.argv:
         return check()
+    if "--lg" in sys.argv:
+        return lg()
     if "--pair" in sys.argv:
         return pair()
     say("SGA SecRemote: guided setup\n")
