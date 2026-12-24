@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""First connection to an LG webOS TV. Run: python webos.py <TV address>
+"""First connection to an LG webOS TV. Run: python webos.py   (or: python webos.py <TV address>)
+
+With no address it looks for the LG TV on the home network by itself (UPnP, as a phone finds a TV) and connects to it.
 
 LG TVs have no adb, so this is a different way in: the TV's own "second screen" service (SSAP), a WebSocket on port
 3001 (TLS) or 3000 (plain, older firmware). The first time, the TV shows "Allow this device?": press OK with the TV's
@@ -7,15 +9,17 @@ remote. The TV then gives a client key, saved in webos_key.txt next to this scri
 asks nothing. To check the link works it reads the TV's model and software version and shows a short note on the TV.
 
 Only the first connection is here: the buttons of the remote still speak adb. Standard library only. It changes
-nothing on the TV. It never prints the address or the key, so its output can be shared when asking for help.
-python webos.py <TV address> --again  forgets the saved key and asks the TV again."""
-import base64, json, os, secrets, socket, ssl, struct, sys
+nothing on the TV. It never prints the key, and of an address only its last number, so its output can be shared when
+asking for help. When it cannot connect it says why: what answers at that address, and whether an LG TV answers at all.
+python webos.py --again  forgets the saved key and asks the TV again. Copy-and-paste commands: docs/lg-webos.md."""
+import base64, json, os, secrets, socket, ssl, struct, sys, time
 
 D = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = os.path.join(D, "webos_key.txt")
 TV_FILE = os.path.join(D, "tv_webos.txt")
 PORTS = ((3001, True), (3000, False))  # TLS first; webOS 3 sets that never got the TLS port answer only on 3000
 WAIT = 60  # seconds to press OK on the TV
+SSDP = ("239.255.255.250", 1900)  # where UPnP devices of the home network listen
 
 # The pairing manifest every open-source webOS remote sends (LG's own test signature, public since 2014).
 # Copied from aiowebostv (Apache-2.0), aiowebostv/handshake.py. Without it newer firmware refuses the prompt.
@@ -104,16 +108,93 @@ class WS:
         self.s.close()
 
 
+def home_address(toward=SSDP[0]):
+    """This computer's address on the way to the TV. A UDP 'connect' only picks the way out: nothing is sent."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect((toward, 9))
+        return s.getsockname()[0]
+    except OSError:
+        return ""
+    finally:
+        s.close()
+
+
+def find(group=SSDP, seconds=2.5):
+    """LG TVs that answer UPnP on the home network: a sorted list of addresses. TTL 1: it never passes the router."""
+    found = set()
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
+        s.sendto(b'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n', group)
+        stop = time.monotonic() + seconds
+        while time.monotonic() < stop:
+            s.settimeout(max(stop - time.monotonic(), 0.01))
+            try:
+                data, addr = s.recvfrom(9000)
+            except socket.timeout:
+                break
+            server = [l for l in data.decode("latin-1").splitlines() if l.lower().startswith("server:")]
+            if server and ("webos" in server[0].lower() or "lge" in server[0].lower()):
+                found.add(addr[0])
+    except OSError:
+        pass  # no multicast here: the caller says that no TV answered
+    finally:
+        s.close()
+    return sorted(found)
+
+
+def last(address):
+    """An address as it may be shared: its last number only."""
+    return "." + address.rsplit(".", 1)[-1]
+
+
+def port_state(host, port, wait=3):
+    """'open', 'closed' (something is there and refuses) or 'silent' (no answer at all)."""
+    try:
+        socket.create_connection((host, port), wait).close()
+        return "open"
+    except ConnectionRefusedError:
+        return "closed"
+    except OSError:
+        return "silent"
+
+
+def advice(states, same_range, found, host):
+    """Why the connection failed, in one sentence, from what was seen. states: {port: port_state}."""
+    others = [a for a in found if a != host]
+    if others:
+        return ("An LG TV answers at another address, ending in " + ", ".join(last(a) for a in others)
+                + ": the address typed is not the TV's. Run again with no address.")
+    if "closed" in states.values() or host in found:
+        return "The TV is there but its service is off. On the TV: Settings > Network > LG Connect Apps: On."
+    if not same_range:
+        return ("This computer and that address are on different networks. Put both on the same Wi-Fi "
+                "(not a guest network) and switch off any VPN on this computer.")
+    return ("Nothing answers at that address and no LG TV answers on this network. The TV is off, or not connected "
+            "(on the TV: Settings > Network), or this computer is on another network (guest Wi-Fi, extender, VPN).")
+
+
+def diagnose(host):
+    """Look, without changing anything, at why the TV did not answer. Returns the lines to show."""
+    states = {port: port_state(host, port) for port, _ in PORTS}
+    me = home_address(host)
+    same = bool(me) and me.rsplit(".", 1)[0] == host.rsplit(".", 1)[0]
+    found = find()
+    return ["  ports: " + ", ".join(f"{p} {s}" for p, s in states.items()),
+            "  this computer and the address in the same range: " + ("yes" if same else "no"),
+            "  LG TVs that answer on this network: " + (", ".join(last(a) for a in found) or "none"),
+            advice(states, same, found, host)]
+
+
 def connect(host):
     """Open the first port that answers: (WS, port, tls)."""
-    last = None
     for port, tls in PORTS:
         try:
             return WS(host, port, tls), port, tls
-        except (OSError, ssl.SSLError) as e:
-            last = f"port {port}: {e}"
-    raise OSError(f"no answer on 3001 or 3000 ({last}). Is the TV on, on the same network, and is "
-                  "Settings > Network > LG Connect Apps (or Mobile TV On) switched on?")
+        except (OSError, ssl.SSLError):
+            pass
+    raise OSError("no answer on 3001 or 3000.\n" + "\n".join(diagnose(host)))
 
 
 def pair(host, again=False):
@@ -162,8 +243,18 @@ def pair(host, again=False):
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    if len(args) != 1:
-        sys.exit("Usage: python webos.py <TV address> [--again]")
+    if len(args) > 1:
+        sys.exit("Usage: python webos.py [TV address] [--again]")
+    if not args:
+        print("Looking for an LG TV on this network...", flush=True)
+        tvs = find()
+        if len(tvs) != 1:
+            sys.exit("NOT CONNECTED: " + ("no LG TV answers on this network. Is the TV on and connected (on the TV: "
+                     "Settings > Network), and this computer on the same Wi-Fi, not a guest network, no VPN?" if not tvs else
+                     "more than one LG TV answers (addresses ending in " + ", ".join(last(a) for a in tvs)
+                     + "): run again with the address of the one you want."))
+        print(f"Found one, address ending in {last(tvs[0])}.", flush=True)
+        args = tvs
     try:
         pair(args[0], "--again" in sys.argv)
     except (OSError, ValueError, KeyError) as e:

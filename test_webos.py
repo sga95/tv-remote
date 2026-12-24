@@ -8,6 +8,7 @@ import base64, contextlib, hashlib, importlib.util, io, json, os, socket, stat, 
 _spec = importlib.util.spec_from_file_location("webos", os.path.join(os.path.dirname(os.path.abspath(__file__)), "webos.py"))
 webos = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(webos)
+real_find = webos.find
 
 KEY = "fake-client-key-0123"
 SEEN = []  # what the fake TV received, in order
@@ -104,14 +105,41 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "denied" in str(e)
     assert open(webos.KEY_FILE).read() == KEY
 
-    # Nothing listens: a plain sentence, not a traceback.
+    # Nothing listens: a plain sentence with what was seen, not a traceback, and no full address in it.
     s = socket.socket(); s.bind(("127.0.0.1", 0)); closed = s.getsockname()[1]; s.close()
     webos.PORTS = ((closed, False),)
+    webos.find = lambda *a, **k: []
     try:
         webos.pair("127.0.0.1")
         raise AssertionError("no TV must not look like a success")
     except OSError as e:
-        assert "LG Connect Apps" in str(e)
+        assert f"{closed} closed" in str(e) and "LG Connect Apps" in str(e) and "127.0.0.1" not in str(e), str(e)
+
+# What answers at an address: a listening port is open, a port nobody holds is closed.
+s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(1)
+assert webos.port_state("127.0.0.1", s.getsockname()[1]) == "open" and webos.port_state("127.0.0.1", closed) == "closed"
+s.close()
+
+# Why it failed, from what was seen. Only the last number of an address is ever said.
+tv, other = "192.0.2.34", "192.0.2.77"
+assert ".77" in webos.advice({3001: "silent", 3000: "silent"}, True, [other], tv) and "192.0.2" not in webos.advice({3001: "silent"}, True, [other], tv)
+assert "LG Connect Apps" in webos.advice({3001: "closed", 3000: "closed"}, True, [], tv)
+assert "LG Connect Apps" in webos.advice({3001: "silent", 3000: "silent"}, True, [tv], tv), "the TV answers UPnP but not the service"
+assert "different networks" in webos.advice({3001: "silent", 3000: "silent"}, False, [], tv)
+assert "Nothing answers" in webos.advice({3001: "silent", 3000: "silent"}, True, [], tv)
+assert webos.last(tv) == ".34"
+
+# Finding the TV: of two UPnP answers on the loopback address only the one with an LG SERVER line counts.
+def upnp(sock, server):
+    data, addr = sock.recvfrom(2000)
+    assert data.startswith(b"M-SEARCH * HTTP/1.1")
+    sock.sendto(b"HTTP/1.1 200 OK\r\nSERVER: " + server + b"\r\nST: upnp:rootdevice\r\n\r\n", addr)
+
+for server, expected in ((b"WebOS/4.1.0 UPnP/1.0 webOSTV/1.0", ["127.0.0.1"]), (b"Linux UPnP/1.0 Sonos/70.3", [])):
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.bind(("127.0.0.1", 0))
+    t = threading.Thread(target=upnp, args=(u, server), daemon=True); t.start()
+    assert real_find(("127.0.0.1", u.getsockname()[1]), 1.0) == expected, server
+    t.join(2); u.close()
 
 # Standard library only, and nothing that downloads or starts programs.
 src = open(webos.__file__, encoding="utf-8").read()
