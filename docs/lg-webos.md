@@ -148,11 +148,27 @@ The page has a section "Remove an app, by keys". It does what a person does with
 
 1. Home: the launcher bar shows along the bottom.
 2. Move along the bar to the app to remove.
-3. Open the bar's edit mode (the pencil at its end) and press OK.
-4. The apps show a mark for removal: move to the app and press OK.
+3. Open the bar's edit mode (the pencil at its end) and press OK. LG's own help page says that up to webOS 5 the way is to hold OK for 3 seconds on the app: the page cannot hold a key, so on a bar with no pencil that one press is done with the TV's remote.
+4. The app shows a mark for removal (an X above it): move to it and press OK.
 5. The TV asks its own question. Read it on the TV. The phone then asks "Press OK on the TV now?"; only after yes does it send the last OK. "No" sends Back.
 
 The names of the icons are those of webOS 3 guides, not checked on the set; each step says what the TV should show, and Stop is always there. A long press of OK cannot be sent (the pointer socket only takes single presses), so the way through the edit mode is used. Per-app permissions: this is the TV's own settings menu, not something the remote can reach; whether webOS 3 has such a menu for apps is not known, and nothing is looked for outside the menus.
+
+### 4.7 What fills the TV (a collection, started 2026-12-24)
+
+Seen on the tested set (webOS 3.4.3) after an afternoon of tests: every app, Settings too, showed the TV's "restart the app" message, then Settings loaded for a long time and closed. With the remote stopped (`sh lg.sh stop`) and the TV unplugged from the mains for one minute, it was fast again. Switching off with the remote is not enough: the TV only sleeps and keeps its memory as it is.
+
+| What | Source | State here |
+|---|---|---|
+| A TV older than webOS 3.5 (2017) does not support current web standards; apps can fail to run with a memory message | [LG help](https://www.lg.com/us/support/help-library/lg-tv-troubleshooting-low-memory-notifications-and-apps-not-working--20153165912773) | Applies: the set is webOS 3.4.3 |
+| Heavy pages in the TV's browser (large images and data) | same LG page | Not used in the tests |
+| Many installed apps; LG's remedy is to delete the ones not needed | same LG page | Not counted yet |
+| Data an app keeps stored and that needs a refresh; remedy: unplug for 1 to 3 minutes | [Netflix help](https://help.netflix.com/en/node/118275) | The unplug fixed it |
+| A TV that is never unplugged, so nothing is ever cleared | inference from the two above | Likely; not measured |
+| Many apps opened one after the other from the remote's list | not established | Done during the tests |
+| The remote's own requests to the TV (volume level, list of apps, notes on the screen) | not established | To check: does the message come back only while the remote runs? |
+
+What can be measured: the TV's remote service gives no memory figure. It gives which app is in front, and how long the TV takes to answer. Nothing else is looked for outside that service.
 
 **What works on an LG, and what is off.** The remote was written for Android TV, through adb. An LG gives it the keys of a remote and a few calls of its own service.
 

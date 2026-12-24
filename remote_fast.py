@@ -2337,8 +2337,8 @@ gest(gestures);
 const RM = [
   ['Press Home', 'Home', 'The TV shows its launcher bar along the bottom.'],
   ['Highlight the app', 0, 'Move along the bar until the app to remove is highlighted. Then go on.'],
-  ['Open edit mode', 0, 'Move to the pencil (Edit) at the end of the bar and press OK. If the TV shows no such icon, stop: this TV does it another way.'],
-  ['Mark the app', 0, 'The apps now show a mark for removal. Move to the app and press OK.'],
+  ['Open edit mode', 0, 'Move to the pencil (Edit) at the end of the bar and press OK. If the bar has no pencil: with the own remote of the TV, hold OK for 3 seconds on the app (this page cannot hold a key), then go on.'],
+  ['Mark the app', 0, 'The app shows a mark for removal (an X above it). Move to the mark and press OK.'],
   ['Answer the TV', 0, 'The TV asks its own question. Read it on the screen: it must name the app and ask to delete it.']];
 let rmi = -1;
 const rmDraw = () => {
