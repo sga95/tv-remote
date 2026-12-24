@@ -1528,13 +1528,23 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
         old, sys.stdout = sys.stdout, io.StringIO()
         try:
             sl["main"]()
+            return 0, sys.stdout.getvalue()
         except SystemExit as e:
             return e.code, sys.stdout.getvalue()
         finally:
             sys.stdout, sys.argv = old, old_argv
 
+    # setup.py --lg-desktop: two one-line files on the Desktop that start the ones of this folder; off deletes them.
+    desk = tempfile.mkdtemp()
+    sl["desktop_dir"] = lambda: desk
+    code, out = setup_off("--lg-desktop")
+    made = sorted(os.listdir(desk))
+    assert made == ["SGA SecRemote - start.cmd", "SGA SecRemote - stop.cmd"], made
+    for name, target in sl["DESK"]:
+        raw = open(os.path.join(desk, name), "rb").read()
+        assert raw.count(b"\r\n") == raw.count(b"\n") == 3 and raw.decode("ascii").splitlines()[-1] == 'call "%s"' % os.path.join(lgdir, target)
     code, out = setup_off("--lg-stop")
-    assert code == 0 and ["taskkill", "/PID", "4242", "/T", "/F"] in ran, out
+    assert code == 0 and ["taskkill", "/PID", "4242", "/T", "/F"] in ran and "SGA SecRemote - start.cmd (on the Desktop)" in out and len(os.listdir(desk)) == 2, out
     assert not [c for c in ran if c[0] == "taskkill" and c[2] != "4242"], "only the Python that listens on the remote's port is stopped"
     assert "NOT stopped: port 8770 is held by other.exe" in out and "ALL OFF." in out and "kept: webos_key.txt" in out
     assert all(os.path.exists(os.path.join(lgdir, f)) for f in sl["LG_LEFT"]), "stop deletes nothing"
@@ -1545,6 +1555,12 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     code, out = setup_off("--lg-off")
     assert code == 0 and "ALL OFF." in out and not [f for f in sl["LG_LEFT"] if os.path.exists(os.path.join(lgdir, f))], "off deletes key, secrets, certificate"
     assert os.path.exists(os.path.join(lgdir, "setup.py")) and "192.0.2" not in out, "the program stays, and no address is printed"
+    sl["WIN"] = True
+    code, out = setup_off("--lg-off")
+    assert code == 0 and not os.listdir(desk), "off also takes the two files off the Desktop"
+    sl["WIN"] = False
+    code, out = setup_off("--lg-desktop")
+    assert "lg-start.cmd" in str(code) and not os.listdir(desk), "not on Windows: it says where the files are and writes nothing"
     for name, runs in (("lg-start.cmd", ["setup.py --lg", "setup.py --lg-stop"]), ("lg-stop.cmd", ["setup.py --lg-stop"])):
         raw = open(os.path.join(here, name), "rb").read()
         assert raw.count(b"\r\n") == raw.count(b"\n") and raw.decode("ascii"), name + ": ASCII, Windows line ends"

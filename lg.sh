@@ -2,6 +2,7 @@
 # The remote for an LG TV, in one short line to type:  sh lg.sh
 #   sh lg.sh stop   stops it and checks that nothing of it still runs on this computer
 #   sh lg.sh off    the same, and deletes the TV's key, the secrets, the certificate and the paired phones
+#   sh lg.sh desktop   Windows: two files on the Desktop, to start and to stop it by double-click
 # It gets the latest version, makes the virtual environment the first time, and runs  setup.py --lg  in it.
 # After  python webos.py  connected to the TV once. Guide: docs/lg-webos.md, section 4.5.
 cd "$(dirname "$0")" || exit 1
@@ -13,6 +14,6 @@ fi
 py=$(venv_python)
 [ -n "$py" ] || { echo "Python 3 not found: install it from python.org, then run this again."; exit 1; }
 case "$1" in
-  stop|off) exec "$py" -u setup.py "--lg-$1" ;;   # sh lg.sh stop : stop it and check; sh lg.sh off : and delete keys and secrets
+  stop|off|desktop) exec "$py" -u setup.py "--lg-$1" ;;
 esac
 exec "$py" -u setup.py --lg

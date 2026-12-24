@@ -708,6 +708,43 @@ LG_LEFT = ("webos_key.txt", "tv_webos.txt", "token.txt", "admin.txt", "cert.pem"
            "pair.txt", "device.txt", "alerts.txt")
 
 
+DESK = (("SGA SecRemote - start.cmd", "lg-start.cmd"), ("SGA SecRemote - stop.cmd", "lg-stop.cmd"))  # on the Desktop: what it starts
+
+
+def desktop_dir():
+    """The Desktop folder of this Windows user, also when Windows keeps it elsewhere (OneDrive). "" if there is none."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            d = os.path.expandvars(winreg.QueryValueEx(k, "Desktop")[0])
+    except (ImportError, OSError):
+        d = os.path.join(os.path.expanduser("~"), "Desktop")
+    return d if os.path.isdir(d) else ""
+
+
+def lg_desktop():
+    """python setup.py --lg-desktop : two files on the Windows Desktop that start lg-start.cmd and lg-stop.cmd of this
+    folder, so nobody has to find the folder. Each holds one line; --lg-off deletes them."""
+    d = desktop_dir() if WIN else ""
+    if not d:
+        sys.exit("This is for Windows, and its Desktop folder was not found here. The two files to double-click are in this folder:\n  "
+                 + D + "\n  lg-start.cmd and lg-stop.cmd")
+    for name, target in DESK:
+        text = f'@echo off\r\nrem Made by  setup.py --lg-desktop  of SGA SecRemote: it only starts the file below. Safe to delete.\r\ncall "{path(target)}"\r\n'
+        try:
+            data = text.encode("ascii")
+        except UnicodeEncodeError:
+            sys.exit("This folder's path has letters a .cmd file cannot hold safely. Open the folder instead (explorer .) and make "
+                     "a shortcut to lg-start.cmd and lg-stop.cmd by hand.")
+        with open(os.path.join(d, name), "wb") as f:
+            f.write(data)
+    say("On the Desktop now:")
+    say(f"   {DESK[0][0]}   double-click to start the remote; close its window to stop it")
+    say(f"   {DESK[1][0]}    double-click to check that everything is off")
+    say("They start the files of this folder:  " + D)
+    say(f"To remove them: delete them, or  {PY} setup.py --lg-off  (sh lg.sh off), which also deletes keys and secrets.")
+
+
 def answering(ports=LG_PORTS):
     """The (address, port) pairs of this computer where something accepts a connection: the remote listens on the
     home-network address, the test page on 127.0.0.1."""
@@ -764,20 +801,23 @@ def lg_off(delete):
     if not left:
         say(f"   OK  checked: nothing answers on ports {LG_PORTS[0]} and {LG_PORTS[1]} of this computer")
     say("2. Files in this folder")
-    here = [f for f in LG_LEFT if os.path.exists(path(f))]
+    desk = desktop_dir() if WIN else ""
+    where = {f: path(f) for f in LG_LEFT}
+    where.update({name + " (on the Desktop)": os.path.join(desk, name) for name, _ in DESK if desk})
+    here = [f for f in where if os.path.exists(where[f])]
     if delete:
         for f in here:
             try:
-                os.remove(path(f))
+                os.remove(where[f])
             except OSError as e:
                 say(f"   could not delete {f}: {e}")
-        still = [f for f in here if os.path.exists(path(f))]
+        still = [f for f in here if os.path.exists(where[f])]
         bad += len(still)
         say("   deleted: " + (", ".join(f for f in here if f not in still) or "nothing was there"))
         say("   STILL HERE  " + ", ".join(still) if still else "   OK  checked: the TV's key, the secrets, the certificate and the paired phones are gone")
     elif here:
         say("   kept: " + ", ".join(here))
-        say(f"   They hold the TV's key, the secrets and the certificate. To delete them too:  {PY} setup.py --lg-off  (or  sh lg.sh off)")
+        say("   Among them the TV's key, the secrets and the certificate. To delete them too:  {PY} setup.py --lg-off  (or  sh lg.sh off)")
     else:
         say("   OK  nothing of the setup is here")
     say("3. Not on this computer's side, to do by hand")
@@ -794,6 +834,8 @@ def lg_off(delete):
 def main():
     if "--check" in sys.argv:
         return check()
+    if "--lg-desktop" in sys.argv:
+        return lg_desktop()
     if "--lg-stop" in sys.argv or "--lg-off" in sys.argv:
         return lg_off("--lg-off" in sys.argv)
     if "--lg" in sys.argv:
