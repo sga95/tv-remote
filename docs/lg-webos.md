@@ -36,7 +36,7 @@ Words used on this page:
 
 ## 3. What you need
 
-- A computer with **git** and **Python 3**, a version that still gets security fixes (3.11 or newer at the end of 2026). Windows, macOS or Linux. On Windows use Git Bash; if `python` is not found, type `py` instead.
+- A computer with **git** and **Python 3** (with its `venv` module, which the installers for Windows and macOS include), a version that still gets security fixes (3.11 or newer at the end of 2026). Windows, macOS or Linux. On Windows use Git Bash; if `python` is not found, type `py` instead.
 - The **TV on and connected** to the home network (on the TV: Settings > Network).
 - On the TV: Settings > Network > **LG Connect Apps: On**.
 - The computer on the **same network** as the TV. Not a guest Wi-Fi: guest networks keep devices apart.
@@ -47,24 +47,29 @@ Words used on this page:
 
 All of them are run in a terminal. `-u` only makes Python print each line at once.
 
+Python is run from a virtual environment, a folder `.venv` next to the script that `python -m venv .venv` makes the first time (and leaves alone afterwards). Nothing is installed into it: the script needs only what Python has. It keeps the run apart from whatever packages the computer's own Python carries. The commands below are written for Windows (Git Bash); on macOS and Linux write `.venv/bin/python` where they say `.venv/Scripts/python`. git ignores the folder.
+
+In the table of 4.3 `python` is short for that `.venv/Scripts/python`.
+
 ### 4.1 Download and connect (first time)
 
 ```bash
-git clone -b claude/project-thread-6kecoi https://github.com/sga95/tv-remote.git ~/tv-remote-lg && cd ~/tv-remote-lg && python -u webos.py
+git clone -b claude/project-thread-6kecoi https://github.com/sga95/tv-remote.git ~/tv-remote-lg && cd ~/tv-remote-lg && python -m venv .venv && .venv/Scripts/python -u webos.py
 ```
 
 | Part | What it does |
 | --- | --- |
 | `git clone -b claude/project-thread-6kecoi ... ~/tv-remote-lg` | Downloads this branch of the public repository into the folder `tv-remote-lg` in your home. Nothing is installed. |
 | `cd ~/tv-remote-lg` | Goes into that folder. |
-| `python -u webos.py` | Finds the LG TV, connects, asks it to pair. |
+| `python -m venv .venv` | Makes the virtual environment in the folder `.venv`, once. |
+| `.venv/Scripts/python -u webos.py` | Finds the LG TV, connects, asks it to pair. |
 
 When the TV shows "Allow?", press OK with the TV's remote within 60 seconds.
 
 ### 4.2 Run it again (after an update of the branch, or to check the saved key)
 
 ```bash
-cd ~/tv-remote-lg && git pull && python -u webos.py
+cd ~/tv-remote-lg && git pull && python -m venv .venv && .venv/Scripts/python -u webos.py
 ```
 
 `git pull` takes the latest version of the branch. The second run sends the saved key and the TV asks nothing.
@@ -88,7 +93,7 @@ The flags can be combined with an address, for example `python -u webos.py 192.1
 ### 4.4 The buttons, from this computer (test)
 
 ```bash
-cd ~/tv-remote-lg && git pull && python -u webos.py --remote
+cd ~/tv-remote-lg && git pull && python -m venv .venv && .venv/Scripts/python -u webos.py --remote
 ```
 
 What happens:
@@ -231,8 +236,8 @@ No third-party package is used, so there is no dependency to check for known fla
 
 ## 11. Undo
 
-1. `cd ~/tv-remote-lg && python -u webos.py --forget` deletes the key and the TV's address.
-2. Delete the folder `~/tv-remote-lg`.
+1. `cd ~/tv-remote-lg && .venv/Scripts/python -u webos.py --forget` deletes the key and the TV's address.
+2. Delete the folder `~/tv-remote-lg` (the virtual environment goes with it).
 3. On the TV: Settings > Network > LG Connect Apps: Off. This closes the door the script used.
 4. If a VPN setting was changed for this (NordVPN: Stay invisible on LAN), put it back.
 
