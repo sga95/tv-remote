@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """First connection to an LG webOS TV. Run: python webos.py   (or: python webos.py <TV address>)
 
-With no address it looks for the LG TV on the home network by itself (UPnP, as a phone finds a TV) and connects to it.
+With no address it looks for the LG TV on the home network by itself (UPnP, as a phone finds a TV; if the TV
+does not answer that, by trying its two ports at each address of this computer's own range) and connects to it.
 
 LG TVs have no adb, so this is a different way in: the TV's own "second screen" service (SSAP), a WebSocket on port
 3001 (TLS) or 3000 (plain, older firmware). The first time, the TV shows "Allow this device?": press OK with the TV's
@@ -23,6 +24,7 @@ nothing on the TV. It never prints the key, and of an address only its last numb
 asking for help. When it cannot connect it says why: what answers at that address, and whether an LG TV answers at all.
 python webos.py --again  forgets the saved key and asks the TV again. Copy-and-paste commands: docs/lg-webos.md."""
 import base64, hashlib, ipaddress, json, os, re, secrets, socket, ssl, struct, sys, time
+from concurrent.futures import ThreadPoolExecutor
 
 D = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = os.path.join(D, "webos_key.txt")
@@ -250,19 +252,47 @@ def port_state(host, port, wait=3):
         return "silent"
 
 
-def advice(states, same_range, found, host, why=""):
+def own_networks():
+    """This computer's own addresses on home ranges (192.168.x, 10.x, 172.16-31.x), at most 3: the Wi-Fi or the cable,
+    and whatever else it has (a VPN, a virtual machine). It cannot tell which is which, so each one's range is tried."""
+    try:
+        return sorted({a for a in socket.gethostbyname_ex(socket.gethostname())[2] if at_home(a)})[:3]
+    except (OSError, ValueError):
+        return []
+
+
+def look(mine, wait=2.5):
+    """Knock on the TV's ports at every address next to this computer's own (the 254 of its range): for a TV that
+    does not answer UPnP, or whose address changed. A TCP connection opened and closed at once, nothing is sent.
+    Returns (addresses with one of the TV's ports open, how many other devices answered at all)."""
+    doors, alive = set(), 0
+    for me in mine:
+        base = me.rsplit(".", 1)[0]
+        hosts = [f"{base}.{n}" for n in range(1, 255) if f"{base}.{n}" != me]
+        with ThreadPoolExecutor(len(hosts)) as pool:
+            seen = list(pool.map(lambda h: {port_state(h, port, wait) for port, _ in PORTS}, hosts))
+        doors |= {h for h, states in zip(hosts, seen) if "open" in states}
+        alive += sum(1 for states in seen if states != {"silent"})
+    return sorted(doors, key=lambda a: tuple(map(int, a.split(".")))), alive
+
+
+def advice(states, same_range, found, host, why="", alive=None):
     """Why the connection failed, in one sentence, from what was seen. states: {port: port_state}."""
     if "open" in states.values():
         return "Something answers at that address, but not the way an LG TV does (" + clean(why or "no reason given") + ")."
     others = [a for a in found if a != host]
     if others:
-        return ("An LG TV answers at another address, ending in " + ", ".join(last(a) for a in others)
-                + ": the address typed is not the TV's. Run again with no address.")
+        return ("An LG TV, or a device with the TV's port open, answers at another address, ending in "
+                + ", ".join(last(a) for a in others) + ": the address typed is not the TV's. Run again with no address.")
     if "closed" in states.values() or host in found:
         return "The TV is there but its service is off. On the TV: Settings > Network > LG Connect Apps: On."
     if not same_range:
         return ("This computer and that address are on different networks. Put both on the same Wi-Fi "
                 "(not a guest network); " + VPN_HINT + ".")
+    if alive:
+        return (f"Nothing answers at that address, while {alive} other device(s) on this network do, and none has the "
+                "TV's ports open: this computer sees the home network, the TV is not on it. On the TV: Settings > "
+                "Network, is it connected, and to this same network? Then LG Connect Apps: On.")
     return ("Nothing answers at that address and no LG TV answers on this network. The TV is off, or not connected "
             "(on the TV: Settings > Network), or this computer cannot see the home network: guest Wi-Fi, or "
             + VPN_HINT + ".")
@@ -274,10 +304,13 @@ def diagnose(host, why=""):
     me = home_address(host)
     same = bool(me) and me.rsplit(".", 1)[0] == host.rsplit(".", 1)[0]
     found = find()
+    doors, alive = look([me] if same else own_networks())
     return ["  ports: " + ", ".join(f"{p} {s}" for p, s in states.items()),
             "  this computer and the address in the same range: " + ("yes" if same else "no"),
             "  LG TVs that answer on this network: " + (", ".join(last(a) for a in found) or "none"),
-            advice(states, same, found, host, why)]
+            "  devices with the TV's port open on this network: " + (", ".join(last(a) for a in doors) or "none"),
+            f"  other devices that answer on this network: {alive}",
+            advice(states, same, sorted(set(found) | set(doors)), host, why, alive)]
 
 
 def connect(host, plain=False):
@@ -433,13 +466,25 @@ if __name__ == "__main__":
     if not args:
         print("Looking for an LG TV on this network...", flush=True)
         tvs = find()
+        how = "it answers UPnP as an LG TV"
+        alive = None
+        if not tvs:
+            print("No LG TV answers UPnP. Knocking on the TV's ports at each address of this network (some seconds)...",
+                  flush=True)
+            tvs, alive = look(own_networks())
+            how = "found by its open port, not by name: it may be another device"
         if len(tvs) != 1:
-            sys.exit("NOT CONNECTED: " + ("no LG TV answers on this network. Is the TV on and connected (on the TV: "
-                     "Settings > Network), and this computer on the same Wi-Fi, not a guest network? Also: " + VPN_HINT + "."
+            sys.exit("NOT CONNECTED: " + ((
+                     f"no LG TV on this network. {alive} other device(s) answer here and none has the TV's ports "
+                     "open: this computer sees the home network, the TV is not on it. On the TV: Settings > Network, "
+                     "is it connected, and to this same network? Then LG Connect Apps: On." if alive else
+                     "no LG TV answers on this network, and no other device either. Is the TV on and connected (on "
+                     "the TV: Settings > Network), and this computer on the same Wi-Fi, not a guest network? Also: "
+                     + VPN_HINT + ".")
                      if not tvs else
-                     "more than one LG TV answers (addresses ending in " + ", ".join(last(a) for a in tvs)
+                     "more than one candidate (addresses ending in " + ", ".join(last(a) for a in tvs)
                      + "): run again with the address of the one you want."))
-        print(f"Found one, address ending in {last(tvs[0])}.", flush=True)
+        print(f"Found one, address ending in {last(tvs[0])} ({how}).", flush=True)
         args = tvs
     try:
         pair(args[0], "--again" in flags, "--plain" in flags)

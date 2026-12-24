@@ -265,6 +265,17 @@ s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(1)
 assert webos.port_state("127.0.0.1", s.getsockname()[1]) == "open" and webos.port_state("127.0.0.1", closed) == "closed"
 s.close()
 
+# Looking for the TV by its port, when it does not answer UPnP or its address changed: of the addresses next to this
+# computer's own, only the one that listens is a candidate; the ones that refuse count as devices that are there.
+# Loopback addresses only: this test never knocks on a real network.
+s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(8)
+webos.PORTS = ((s.getsockname()[1], False),)
+doors, alive = webos.look(["127.0.0.77"], 1)
+assert doors == ["127.0.0.1"] and alive >= 1, (doors, alive)
+s.close()
+assert webos.look([], 1) == ([], 0)
+assert all(webos.at_home(a) for a in webos.own_networks()) and len(webos.own_networks()) <= 3
+
 # Why it failed, from what was seen. Only the last number of an address is ever said.
 tv, other = "192.168.2.34", "192.168.2.77"
 assert ".77" in webos.advice({3001: "silent", 3000: "silent"}, True, [other], tv) and "192.168.2" not in webos.advice({3001: "silent"}, True, [other], tv)
@@ -272,6 +283,7 @@ assert "LG Connect Apps" in webos.advice({3001: "closed", 3000: "closed"}, True,
 assert "LG Connect Apps" in webos.advice({3001: "silent", 3000: "silent"}, True, [tv], tv), "the TV answers UPnP but not the service"
 assert "different networks" in webos.advice({3001: "silent", 3000: "silent"}, False, [], tv)
 assert "Nothing answers" in webos.advice({3001: "silent", 3000: "silent"}, True, [], tv)
+assert "sees the home network" in webos.advice({3001: "silent", 3000: "silent"}, True, [], tv, alive=4), "other devices answer: the TV is the one missing"
 assert "not the way an LG TV does (wrong?)" in webos.advice({3001: "silent", 3000: "open"}, True, [], tv, "wrong\x1b")
 assert webos.last(tv) == ".34"
 
