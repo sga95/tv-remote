@@ -139,7 +139,7 @@ The computer must stay on while the remote is used. A Raspberry Pi in its place 
 | The volume bar | With the wider key: shows the TV's level. |
 | Keyboard | With the wider key: types into the field that is open on the TV (a search box), deletes, sends Enter. Letters, digits and spaces only, as on Android. |
 | App buttons, "Apps on the TV" | With the wider key: the four app buttons the TV has installed, and a list of everything the TV says it can open. Only an app the TV listed can be asked for. |
-| Removing an app | Not possible: the TV's remote service has no call for it. It is done on the TV (hold OK on the app in the home bar). |
+| Removing an app | Not possible: the TV's remote service has no call for it. It is done on the TV itself, with its own remote. |
 | Play/Pause, Language | Greyed out. The TV has separate Play and Pause keys and does not say which is due; in most apps OK does it. |
 | Sound | Hidden. |
 | Song, Privacy, Security, Optimize TV, Clean restart, Turn off completely | Hidden: they read or change Android through adb. |
