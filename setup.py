@@ -60,7 +60,7 @@ def read(name):
 
 def run(cmd, **k):
     """Run a program given as a list of arguments (never through a shell) and capture what it prints."""
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=k.pop("timeout", 20), creationflags=NOWIN, **k)
+    return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=k.pop("timeout", 20), creationflags=NOWIN, **k)
 
 
 def step_verify():

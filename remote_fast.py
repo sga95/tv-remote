@@ -705,7 +705,7 @@ def find_tv_again():
     so no other device ever gets an "Allow debugging?" question. precheck.py only looks; nothing leaves the home network."""
     try:
         listing = subprocess.run([sys.executable, os.path.join(_dir, "precheck.py"), "--tvs"], capture_output=True,
-                                 text=True, timeout=60, creationflags=NOWIN).stdout
+                                 text=True, errors="replace", timeout=60, creationflags=NOWIN).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return moved_tv(listing)
@@ -1374,11 +1374,11 @@ def watch():
             tv_ip = TV.split(":")[0]  # read each time: the owner may have moved the remote to the TV's new address
             pids = {str(os.getpid())}  # our own process id, plus every adb.exe below
             for line in subprocess.run(["tasklist", "/FI", "IMAGENAME eq adb.exe", "/FO", "CSV", "/NH"],
-                                       capture_output=True, text=True, timeout=8, creationflags=NOWIN).stdout.splitlines():
+                                       capture_output=True, text=True, errors="replace", timeout=8, creationflags=NOWIN).stdout.splitlines():
                 if line.startswith('"adb.exe"'):
                     pids.add(line.split('","')[1])
             for line in subprocess.run(["netstat", "-ano", "-p", "tcp"],
-                                       capture_output=True, text=True, timeout=8, creationflags=NOWIN).stdout.splitlines():
+                                       capture_output=True, text=True, errors="replace", timeout=8, creationflags=NOWIN).stdout.splitlines():
                 col = line.split()  # protocol, local address:port, remote address:port, state, process id
                 if len(col) == 5 and col[3] in ("ESTABLISHED", "SYN_SENT") and col[4] in pids:
                     local_port, remote = col[1].rsplit(":", 1)[1], col[2].rsplit(":", 1)[0]

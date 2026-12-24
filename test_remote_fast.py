@@ -1507,4 +1507,10 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     code, out = setup_lg()
     assert "Android TV" in str(code) and not did, "a folder set up for an Android TV is left alone"
     del sys.modules["webos"]
+# Windows tools answer in the console's own encoding (an Italian tasklist says "attività" in cp850), Python 3.15 reads
+# UTF-8: every program output read as text must survive bytes that are not UTF-8 (seen on a real PC: the watch died).
+for name in ("remote_fast.py", "setup.py"):
+    code = open(os.path.join(here, name), encoding="utf-8").read()
+    assert code.count("text=True") == code.count('text=True, errors="replace"') > 0, name + ": text=True without errors=replace"
+assert b"attivit\x85 1234".decode("utf-8", errors="replace").split()[1] == "1234"
 print("all checks passed")
