@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Self-check of webos.py against a fake LG TV on the loopback address. Run: python test_webos.py
 The fake TV speaks plain WebSocket: it shows the prompt, gives a client key, answers two questions and takes a toast.
+It can also misbehave, as something that only pretends to be the TV would: each such case must end in a plain error.
 No real TV, no network beyond 127.0.0.1, files only in a temporary folder."""
-import base64, contextlib, hashlib, importlib.util, io, json, os, socket, stat, struct, tempfile, threading
+import base64, contextlib, hashlib, importlib.util, io, ipaddress, json, os, socket, stat, struct, tempfile, threading
 
 # Loaded by its path, as test_remote_fast.py does: that test allows only standard-library names after "import".
 _spec = importlib.util.spec_from_file_location("webos", os.path.join(os.path.dirname(os.path.abspath(__file__)), "webos.py"))
@@ -10,13 +11,28 @@ webos = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(webos)
 real_find = webos.find
 
-KEY = "fake-client-key-0123"
+# Home addresses only: names, public addresses, IPv6 and the loopback address are refused before anything is sent.
+for good in ("192.168.0.34", "10.1.2.3", "172.16.0.1", "172.31.255.254"):
+    assert webos.at_home(good), good
+for bad in ("8.8.8.8", "example.com", "172.32.0.1", "192.169.0.1", "127.0.0.1", "169.254.1.1", "100.64.0.1", "::1", "192.168.0.34:3000", "", "0x7f.1"):
+    assert not webos.at_home(bad), bad
+try:
+    webos.pair("8.8.8.8")
+    raise AssertionError("a public address must be refused")
+except OSError as e:
+    assert "home address" in str(e)
+webos.HOME = webos.HOME + [ipaddress.ip_network("127.0.0.0/8")]  # from here on the fake TV on the loopback address counts as home
+
+# What a TV says is never printed raw: no escape sequences, no endless line.
+assert webos.clean("ok\x1b[2J\x07\r\nmore\u202e") == "ok?[2J???more?" and len(webos.clean("x" * 5000)) == 120
+
+KEY = "0123456789abcdef0123456789abcdef"
 SEEN = []  # what the fake TV received, in order
 
 
-def frame(obj):
-    data = json.dumps(obj).encode()
-    head = bytes([0x81]) + (bytes([len(data)]) if len(data) < 126 else bytes([126]) + struct.pack(">H", len(data)))
+def frame(obj, op=0x81):
+    data = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
+    head = bytes([op]) + (bytes([len(data)]) if len(data) < 126 else bytes([126]) + struct.pack(">H", len(data)))
     return head + data
 
 
@@ -29,7 +45,7 @@ def read_frame(f):
     return json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(f.read(n))))
 
 
-def fake_tv(srv, refuse=False):
+def fake_tv(srv, how):
     c, _ = srv.accept()
     f = c.makefile("rb")
     head = b""
@@ -37,30 +53,51 @@ def fake_tv(srv, refuse=False):
         head += f.read(1)
     key = [l.split(b": ")[1] for l in head.split(b"\r\n") if l.lower().startswith(b"sec-websocket-key")][0]
     accept = base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+    if how == "not a websocket":
+        accept = b"AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    if how == "endless headers":
+        with contextlib.suppress(OSError):
+            c.sendall(b"HTTP/1.1 101 Switching Protocols\r\n" + b"X: " + b"a" * 40000)
+        c.close()
+        return
     c.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
+    if how == "not a websocket":
+        c.close()
+        return
     reg = read_frame(f)
     SEEN.append(reg)
-    if refuse:
-        c.sendall(frame({"type": "error", "id": "register_0", "error": "403 User denied access"}))
-    else:
-        if reg["payload"].get("client-key") != KEY:
+    with contextlib.suppress(OSError):
+        if how == "refuse":
+            c.sendall(frame({"type": "error", "id": "register_0", "error": "403 User denied access\x1b[2J" + "!" * 900}))
+        elif how == "huge":
+            c.sendall(bytes([0x81, 127]) + struct.pack(">Q", 1 << 40))
+        elif how == "bad key":
+            c.sendall(frame({"type": "registered", "id": "register_0", "payload": {"client-key": "../../x\nrm"}}))
+        elif how == "not a message":
+            c.sendall(frame([1, 2, 3]))
+        elif how == "silent":
             c.sendall(frame({"type": "response", "id": "register_0", "payload": {"pairingType": "PROMPT", "returnValue": True}}))
-        c.sendall(b"\x89\x00")  # a ping in between: must be ignored
-        c.sendall(frame({"type": "registered", "id": "register_0", "payload": {"client-key": KEY}}))
-        for answer in ({"product_name": "webOSTV 3.0", "major_ver": "05", "minor_ver": "30.50", "x" * 200: 1}, {"modelName": "FAKE-TV", "sdkVersion": "3.0.0"}):
-            q = read_frame(f)
-            SEEN.append(q)
-            c.sendall(frame({"type": "response", "id": q["id"], "payload": answer}))
-        SEEN.append(read_frame(f))
+            f.read(1)  # says nothing more, until the client gives up and closes
+        else:
+            if reg["payload"].get("client-key") != KEY:
+                c.sendall(frame({"type": "response", "id": "register_0", "payload": {"pairingType": "PROMPT", "returnValue": True}}))
+            c.sendall(b"\x89\x00")  # a ping in between: must be ignored
+            whole = json.dumps({"type": "registered", "id": "register_0", "payload": {"client-key": KEY}}).encode()
+            c.sendall(frame(whole[:20], 0x01) + frame(whole[20:], 0x80))  # one message sent in two pieces
+            for answer in ({"product_name": "webOSTV 3.0", "major_ver": "05", "minor_ver": "30.50\x1b[31m", "x" * 200: 1}, {"modelName": "FAKE-TV", "sdkVersion": "3.0.0"}):
+                q = read_frame(f)
+                SEEN.append(q)
+                c.sendall(frame({"type": "response", "id": q["id"], "payload": answer}))
+            SEEN.append(read_frame(f))
     c.close()
 
 
-def run(refuse=False, again=False):
+def run(how="", again=False):
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
     srv.listen(1)
     webos.PORTS = ((srv.getsockname()[1], False),)
-    t = threading.Thread(target=fake_tv, args=(srv, refuse), daemon=True)
+    t = threading.Thread(target=fake_tv, args=(srv, how), daemon=True)
     t.start()
     out = io.StringIO()
     try:
@@ -72,6 +109,18 @@ def run(refuse=False, again=False):
     return out.getvalue()
 
 
+def fails(how, word, again=True):
+    """The fake TV misbehaves: pair() must end in an error that holds this word, and leave the saved key alone."""
+    before = open(webos.KEY_FILE).read()
+    try:
+        run(how, again)
+        raise AssertionError(how + ": must not look like a success")
+    except (OSError, ValueError) as e:
+        assert word in str(e), (how, str(e))
+        assert "\x1b" not in str(e) and len(str(e)) < 700, how + ": the error is shown clean and short"
+    assert open(webos.KEY_FILE).read() == before, how + ": the saved key is untouched"
+
+
 with tempfile.TemporaryDirectory() as tmp:
     webos.KEY_FILE, webos.TV_FILE = os.path.join(tmp, "webos_key.txt"), os.path.join(tmp, "tv_webos.txt")
 
@@ -80,30 +129,68 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "press OK" in said and "New client key saved" in said and "OK: first connection done" in said, said
     assert open(webos.KEY_FILE).read() == KEY and open(webos.TV_FILE).read().startswith("127.0.0.1:")
     if os.name != "nt":
-        assert stat.S_IMODE(os.stat(webos.KEY_FILE).st_mode) == 0o600, "the key file is owner-only"
+        assert stat.S_IMODE(os.stat(webos.KEY_FILE).st_mode) == 0o600 and stat.S_IMODE(os.stat(webos.TV_FILE).st_mode) == 0o600, "owner-only files"
     assert "FAKE-TV" in said and "webOSTV 3.0" in said, "model and version shown"
+    assert "\x1b" not in said and "\\u001b" not in said and "30.50?[31m" in said, "what the TV says about itself is shown clean"
     assert KEY not in said and "127.0.0.1" not in said, "neither the key nor the address is printed"
+    assert "in clear" in said, "a link without TLS is called that"
     reg = SEEN[0]["payload"]
     assert SEEN[0]["type"] == "register" and reg["pairingType"] == "PROMPT" and "client-key" not in reg and reg["manifest"]["signatures"]
+    assert reg["manifest"]["permissions"] == ["WRITE_NOTIFICATION_TOAST"], "only the permission the first connection uses is asked for"
     assert SEEN[-1]["uri"] == "ssap://system.notifications/createToast"
 
-    # Second time: the saved key is sent, the TV asks nothing.
+    # Second time, same address and port: the saved key is sent, the TV asks nothing.
+    port = int(open(webos.TV_FILE).read().split(":")[1])
+    def again_on_same_port():
+        srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); srv.bind(("127.0.0.1", port)); srv.listen(1)
+        webos.PORTS = ((port, False),)
+        t = threading.Thread(target=fake_tv, args=(srv, ""), daemon=True); t.start()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            webos.pair("127.0.0.1")
+        t.join(5); srv.close()
+        return out.getvalue()
+    del SEEN[:]
+    said = again_on_same_port()
+    assert SEEN[0]["payload"]["client-key"] == KEY and "the TV asked nothing" in said and "press OK" not in said, said
+
+    # The saved key goes back only where it came from. Another port (so also: the plain port after a TLS pairing):
     del SEEN[:]
     said = run()
-    assert SEEN[0]["payload"]["client-key"] == KEY and "the TV asked nothing" in said and "press OK" not in said, said
+    assert "client-key" not in SEEN[0]["payload"] and "kept back" in said and "press OK" in said, said
+    # ... another address:
+    where = open(webos.TV_FILE).read()
+    webos.write_private(webos.TV_FILE, where.replace("127.0.0.1", "192.168.9.9"))
+    assert webos.saved()[1].startswith("192.168.9.9:")
+    del SEEN[:]
+    said = run()
+    assert "client-key" not in SEEN[0]["payload"] and "kept back" in said, said
+    # ... another certificate than the one remembered:
+    webos.PORTS = ((port, False),)
+    webos.write_private(webos.TV_FILE, f"127.0.0.1:{port} " + "ab" * 32)
+    del SEEN[:]
+    said = again_on_same_port()
+    assert "client-key" not in SEEN[0]["payload"] and "another certificate" in said, said
+    # A key file that does not hold a key (edited, damaged) is not sent at all.
+    webos.write_private(webos.KEY_FILE, "not a key\n../x")
+    assert webos.saved() == ("", "", "")
+    webos.write_private(webos.KEY_FILE, KEY)
 
     # --again: the saved key is not sent, the TV asks again.
     del SEEN[:]
     said = run(again=True)
-    assert "client-key" not in SEEN[0]["payload"] and "press OK" in said, said
+    assert "client-key" not in SEEN[0]["payload"] and "press OK" in said and "kept back" not in said, said
 
-    # The owner presses "No" on the TV: an error, and the saved key is left alone.
-    try:
-        run(refuse=True, again=True)
-        raise AssertionError("a refusal must not look like a success")
-    except OSError as e:
-        assert "denied" in str(e)
-    assert open(webos.KEY_FILE).read() == KEY
+    # Something that misbehaves as the TV: each case is a plain error, short, without control characters, key untouched.
+    fails("refuse", "denied")                       # the owner presses "No"; the TV's words come with an escape sequence and 900 characters
+    fails("huge", "too long")                       # a message announced as a million megabytes is not waited for
+    fails("endless headers", "too long")            # nor are answer headers that never end
+    fails("bad key", "does not look like one")      # a "key" with a path and a line break is not written to the file
+    fails("not a message", "not a message")         # JSON that is not an object
+    fails("not a websocket", "not a WebSocket")     # a wrong accept line
+    webos.WAIT = 0.4
+    fails("silent", "timed out")                    # nobody presses OK: it gives up after WAIT, in all
+    webos.WAIT = 60
 
     # Nothing listens: a plain sentence with what was seen, not a traceback, and no full address in it.
     s = socket.socket(); s.bind(("127.0.0.1", 0)); closed = s.getsockname()[1]; s.close()
@@ -121,12 +208,13 @@ assert webos.port_state("127.0.0.1", s.getsockname()[1]) == "open" and webos.por
 s.close()
 
 # Why it failed, from what was seen. Only the last number of an address is ever said.
-tv, other = "192.0.2.34", "192.0.2.77"
-assert ".77" in webos.advice({3001: "silent", 3000: "silent"}, True, [other], tv) and "192.0.2" not in webos.advice({3001: "silent"}, True, [other], tv)
+tv, other = "192.168.2.34", "192.168.2.77"
+assert ".77" in webos.advice({3001: "silent", 3000: "silent"}, True, [other], tv) and "192.168.2" not in webos.advice({3001: "silent"}, True, [other], tv)
 assert "LG Connect Apps" in webos.advice({3001: "closed", 3000: "closed"}, True, [], tv)
 assert "LG Connect Apps" in webos.advice({3001: "silent", 3000: "silent"}, True, [tv], tv), "the TV answers UPnP but not the service"
 assert "different networks" in webos.advice({3001: "silent", 3000: "silent"}, False, [], tv)
 assert "Nothing answers" in webos.advice({3001: "silent", 3000: "silent"}, True, [], tv)
+assert "not the way an LG TV does (wrong?)" in webos.advice({3001: "silent", 3000: "open"}, True, [], tv, "wrong\x1b")
 assert webos.last(tv) == ".34"
 
 # Finding the TV: of two UPnP answers on the loopback address only the one with an LG SERVER line counts.
@@ -135,13 +223,18 @@ def upnp(sock, server):
     assert data.startswith(b"M-SEARCH * HTTP/1.1")
     sock.sendto(b"HTTP/1.1 200 OK\r\nSERVER: " + server + b"\r\nST: upnp:rootdevice\r\n\r\n", addr)
 
-for server, expected in ((b"WebOS/4.1.0 UPnP/1.0 webOSTV/1.0", ["127.0.0.1"]), (b"Linux UPnP/1.0 Sonos/70.3", [])):
+for server, home, expected in ((b"WebOS/4.1.0 UPnP/1.0 webOSTV/1.0", True, ["127.0.0.1"]), (b"Linux UPnP/1.0 Sonos/70.3", True, []),
+                               (b"WebOS/4.1.0 UPnP/1.0 webOSTV/1.0", False, [])):  # the last: an LG answer from an address that is not home
+    saved_home = webos.HOME
+    if not home:
+        webos.HOME = webos.HOME[:3]
     u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.bind(("127.0.0.1", 0))
     t = threading.Thread(target=upnp, args=(u, server), daemon=True); t.start()
-    assert real_find(("127.0.0.1", u.getsockname()[1]), 1.0) == expected, server
+    assert real_find(("127.0.0.1", u.getsockname()[1]), 1.0) == expected, (server, home)
     t.join(2); u.close()
+    webos.HOME = saved_home
 
-# Standard library only, and nothing that downloads or starts programs.
+# Standard library only, nothing that downloads or starts programs, no dynamic code.
 src = open(webos.__file__, encoding="utf-8").read()
-assert not any(w in src for w in ("urllib", "subprocess", "os.system", "http.client")), "webos.py only talks to the TV"
+assert not any(w in src for w in ("urllib", "subprocess", "os.system", "http.client", "eval(", "exec(", "pickle", "shell")), "webos.py only talks to the TV"
 print("all checks passed")

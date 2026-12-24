@@ -8,17 +8,49 @@ LG TVs have no adb, so this is a different way in: the TV's own "second screen" 
 remote. The TV then gives a client key, saved in webos_key.txt next to this script (owner-only), so the next connection
 asks nothing. To check the link works it reads the TV's model and software version and shows a short note on the TV.
 
+Care taken, because the key lets its holder drive the TV: it only talks to home addresses (192.168.x, 10.x,
+172.16-31.x), never to the internet; the saved key goes back only to the address and port that gave it, and over TLS
+only to the same certificate; what the TV sends is size-limited, time-limited and never shown raw. The security
+review, with what stays open, is in docs/lg-webos.md.
+
 Only the first connection is here: the buttons of the remote still speak adb. Standard library only. It changes
 nothing on the TV. It never prints the key, and of an address only its last number, so its output can be shared when
 asking for help. When it cannot connect it says why: what answers at that address, and whether an LG TV answers at all.
 python webos.py --again  forgets the saved key and asks the TV again. Copy-and-paste commands: docs/lg-webos.md."""
-import base64, ipaddress, json, os, secrets, socket, ssl, struct, sys, time
+import base64, hashlib, ipaddress, json, os, re, secrets, socket, ssl, struct, sys, time
 
 D = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = os.path.join(D, "webos_key.txt")
 TV_FILE = os.path.join(D, "tv_webos.txt")
 PORTS = ((3001, True), (3000, False))  # TLS first; webOS 3 sets that never got the TLS port answer only on 3000
 WAIT = 60  # seconds to press OK on the TV
+MAX_HEAD, MAX_FRAME = 16384, 1 << 20  # the most a TV may send as answer headers and as one message: more is refused
+KEY_OK = re.compile(r"[0-9A-Za-z]{8,128}")  # a client key as TVs give it (32 hex letters): nothing else is saved
+# The only addresses this ever talks to. Written out rather than asked to the ipaddress module, whose "is_private"
+# was wrong for some ranges before Python 3.12.4 (CVE-2024-4032).
+HOME = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+
+
+def at_home(address):
+    """True for a plain IPv4 address of a home network: not a name, not a public address, not IPv6."""
+    try:
+        a = ipaddress.IPv4Address(address)
+    except ValueError:
+        return False
+    return any(a in n for n in HOME)
+
+
+def clean(text, most=120):
+    """What the TV (or something that pretends to be it) said, safe to print: no control characters, not too long."""
+    return "".join(c if " " <= c <= "~" else "?" for c in str(text))[:most]
+
+
+def write_private(f, text):
+    """Write a file that only this user can read (Linux and macOS; on Windows the folder's own rights apply)."""
+    with os.fdopen(os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
+        out.write(text)
+    if os.name != "nt":
+        os.chmod(f, 0o600)  # a file that was already there keeps its old rights under os.open
 SSDP = ("239.255.255.250", 1900)  # where UPnP devices of the home network listen
 # The VPN can stay on: the link to the TV never leaves the home network, the VPN only has to let that through.
 VPN_HINT = "a VPN on this computer must allow the local network (NordVPN: Settings > VPN connection > Stay invisible on LAN: Off)"
@@ -32,13 +64,9 @@ SIGNATURE = ("eyJhbGdvcml0aG0iOiJSU0EtU0hBMjU2Iiwia2V5SWQiOiJ0ZXN0LXNpZ25pbmctY2
              "A29yeAwaCViZNCP8iC9aO0q9fQojoa7NQnAtw==")
 MANIFEST = {
     "appVersion": "1.1", "manifestVersion": 1,
-    "permissions": ["LAUNCH", "LAUNCH_WEBAPP", "APP_TO_APP", "CLOSE", "TEST_OPEN", "TEST_PROTECTED", "CONTROL_AUDIO",
-                    "CONTROL_DISPLAY", "CONTROL_INPUT_JOYSTICK", "CONTROL_INPUT_MEDIA_RECORDING",
-                    "CONTROL_INPUT_MEDIA_PLAYBACK", "CONTROL_INPUT_TV", "CONTROL_POWER", "CONTROL_TV_SCREEN",
-                    "READ_APP_STATUS", "READ_CURRENT_CHANNEL", "READ_INPUT_DEVICE_LIST", "READ_NETWORK_STATE",
-                    "READ_RUNNING_APPS", "READ_TV_CHANNEL_LIST", "WRITE_NOTIFICATION_TOAST", "READ_POWER_STATE",
-                    "READ_COUNTRY_INFO", "CONTROL_INPUT_TEXT", "CONTROL_MOUSE_AND_KEYBOARD", "READ_INSTALLED_APPS",
-                    "READ_SETTINGS"],
+    # Only what the first connection uses: the note on the TV. Other remotes ask here for 27 permissions (sound,
+    # power, apps, input); none is needed yet. The "signed" list below cannot be shortened: LG signed it as it is.
+    "permissions": ["WRITE_NOTIFICATION_TOAST"],
     "signatures": [{"signature": SIGNATURE, "signatureVersion": 1}],
     "signed": {
         "appId": "com.lge.test", "created": "20140509",
@@ -56,21 +84,39 @@ class WS:
 
     def __init__(self, host, port, tls, timeout=5):
         s = socket.create_connection((host, port), timeout=timeout)
-        if tls:  # the TV's certificate is self-signed by LG: it cannot be checked, the link stays on the home network
+        self.pin = ""  # SHA-256 of the TV's certificate, "" on the plain port
+        if tls:
+            # The TV's certificate is signed by LG itself, so no authority vouches for it. It is remembered instead
+            # (pair): the saved key is sent again only to a TV that shows the same certificate.
             ctx = ssl.create_default_context()
             ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
             s = ctx.wrap_socket(s, server_hostname=host)
-        self.s, self.buf = s, b""
+            self.pin = hashlib.sha256(s.getpeercert(binary_form=True)).hexdigest()
+        self.s, self.buf, self.until = s, b"", time.monotonic() + timeout
         key = base64.b64encode(secrets.token_bytes(16)).decode()
         s.sendall(f"GET / HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                   f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
         while b"\r\n\r\n" not in self.buf:
+            if len(self.buf) > MAX_HEAD:
+                raise OSError("the answer is too long to come from a TV")
             self._more()
         head, self.buf = self.buf.split(b"\r\n\r\n", 1)
-        if b" 101 " not in head.split(b"\r\n")[0]:
-            raise OSError("the TV refused the WebSocket: " + head.split(b"\r\n")[0].decode(errors="replace"))
+        lines = head.decode("latin-1").split("\r\n")
+        if " 101 " not in lines[0]:
+            raise OSError("the TV refused the WebSocket: " + clean(lines[0], 60))
+        accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+        if accept not in [l.partition(":")[2].strip() for l in lines if l.lower().startswith("sec-websocket-accept:")]:
+            raise OSError("what answered is not a WebSocket (wrong accept line)")
+
+    def wait(self, seconds):
+        """From now, everything still to come must arrive within this many seconds in all, however slowly it drips."""
+        self.until = time.monotonic() + seconds
 
     def _more(self):
+        left = self.until - time.monotonic()
+        if left <= 0:
+            raise OSError("timed out")
+        self.s.settimeout(left)
         chunk = self.s.recv(65536)
         if not chunk:
             raise OSError("the TV closed the connection")
@@ -91,20 +137,32 @@ class WS:
         self.s.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
 
     def recv(self):
+        """The next message, as a dict. Anything else (too long, not JSON, not an object) is an error, never trusted."""
+        text, parts = False, b""
         while True:
             b0, b1 = self._take(2)
             n = b1 & 0x7F
             n = struct.unpack(">H", self._take(2))[0] if n == 126 else struct.unpack(">Q", self._take(8))[0] if n == 127 else n
+            if n + len(parts) > MAX_FRAME:
+                raise OSError("the message is too long to come from a TV")
             mask = self._take(4) if b1 & 0x80 else b""
             data = self._take(n)
             if mask:
                 data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
             op = b0 & 0x0F
-            if op == 1:
-                return json.loads(data)
             if op == 8:
                 raise OSError("the TV closed the connection")
-            # ping (9), pong (10) and anything else: ignored, the TV does not need an answer within one minute
+            if op == 1 or (op == 0 and text):  # a text message, or the next piece of one sent in pieces
+                text, parts = True, parts + data
+                if b0 & 0x80:  # the last piece
+                    try:
+                        m = json.loads(parts)
+                    except RecursionError:
+                        raise ValueError("the TV sent a message nested too deep to read") from None
+                    if not isinstance(m, dict):
+                        raise ValueError("the TV sent something that is not a message")
+                    return m
+            # ping (9), pong (10), binary (2): ignored, the TV does not need an answer within one minute
 
     def close(self):
         self.s.close()
@@ -133,8 +191,7 @@ def find(group=SSDP, seconds=2.5):
         # A VPN on this computer takes the question for itself: ask again from each of this computer's own home
         # addresses (192.168.x, 10.x, 172.16-31.x), so it also leaves on the Wi-Fi or the cable.
         try:
-            mine = {a for a in socket.gethostbyname_ex(socket.gethostname())[2] if ipaddress.ip_address(a).is_private
-                    and not ipaddress.ip_address(a).is_loopback and not ipaddress.ip_address(a).is_link_local}
+            mine = {a for a in socket.gethostbyname_ex(socket.gethostname())[2] if at_home(a)}
         except (OSError, ValueError):
             mine = set()
         for a in sorted(mine):
@@ -151,7 +208,7 @@ def find(group=SSDP, seconds=2.5):
             except socket.timeout:
                 break
             server = [l for l in data.decode("latin-1").splitlines() if l.lower().startswith("server:")]
-            if server and ("webos" in server[0].lower() or "lge" in server[0].lower()):
+            if server and ("webos" in server[0].lower() or "lge" in server[0].lower()) and at_home(addr[0]):
                 found.add(addr[0])
     except OSError:
         pass  # no multicast here: the caller says that no TV answered
@@ -176,8 +233,10 @@ def port_state(host, port, wait=3):
         return "silent"
 
 
-def advice(states, same_range, found, host):
+def advice(states, same_range, found, host, why=""):
     """Why the connection failed, in one sentence, from what was seen. states: {port: port_state}."""
+    if "open" in states.values():
+        return "Something answers at that address, but not the way an LG TV does (" + clean(why or "no reason given") + ")."
     others = [a for a in found if a != host]
     if others:
         return ("An LG TV answers at another address, ending in " + ", ".join(last(a) for a in others)
@@ -192,7 +251,7 @@ def advice(states, same_range, found, host):
             + VPN_HINT + ".")
 
 
-def diagnose(host):
+def diagnose(host, why=""):
     """Look, without changing anything, at why the TV did not answer. Returns the lines to show."""
     states = {port: port_state(host, port) for port, _ in PORTS}
     me = home_address(host)
@@ -201,59 +260,84 @@ def diagnose(host):
     return ["  ports: " + ", ".join(f"{p} {s}" for p, s in states.items()),
             "  this computer and the address in the same range: " + ("yes" if same else "no"),
             "  LG TVs that answer on this network: " + (", ".join(last(a) for a in found) or "none"),
-            advice(states, same, found, host)]
+            advice(states, same, found, host, why)]
 
 
 def connect(host):
     """Open the first port that answers: (WS, port, tls)."""
+    why = ""
     for port, tls in PORTS:
         try:
             return WS(host, port, tls), port, tls
-        except (OSError, ssl.SSLError):
-            pass
-    raise OSError("no answer on 3001 or 3000.\n" + "\n".join(diagnose(host)))
+        except (OSError, ValueError) as e:  # ssl errors are OSError too
+            why = why or str(e)
+    raise OSError("no usable answer on 3001 or 3000.\n" + "\n".join(diagnose(host, why)))
+
+
+def saved():
+    """What the last successful pairing left: (key, "address:port", certificate pin). Empty strings if none."""
+    try:
+        key = open(KEY_FILE).read().strip()
+        where, _, pin = open(TV_FILE).read().strip().partition(" ")
+    except OSError:
+        return "", "", ""
+    return (key, where, pin) if KEY_OK.fullmatch(key) else ("", "", "")
 
 
 def pair(host, again=False):
-    key = "" if again or not os.path.exists(KEY_FILE) else open(KEY_FILE).read().strip()
+    if not at_home(host):
+        raise OSError("only a home address is accepted (192.168.x.x, 10.x.x.x, 172.16-31.x.x): "
+                      "this never talks to the internet.")
+    key, where, pin = ("", "", "") if again else saved()
     ws, port, tls = connect(host)
-    print(f"Connected on port {port} ({'TLS' if tls else 'plain, no TLS'}).", flush=True)
+    print(f"Connected on port {port} ({'TLS' if tls else 'plain, no TLS: the key crosses the home network in clear'}).", flush=True)
+    # The saved key goes back only where it came from: same address, same port, and over TLS the same certificate.
+    # So something that only claims to be the TV (a false UPnP answer, a taken-over address) is not handed the key,
+    # and a key first given over TLS is never sent in clear.
+    if key and (where != f"{host}:{port}" or pin != ws.pin):
+        print("The saved key is kept back: " + ("this is not the address and port that gave it" if where != f"{host}:{port}"
+              else "the TV shows another certificate than last time") + ". Asking the TV again.", flush=True)
+        key = ""
     payload = {"forcePairing": False, "pairingType": "PROMPT", "manifest": MANIFEST}
     if key:
         payload["client-key"] = key
     ws.send({"type": "register", "id": "register_0", "payload": payload})
-    ws.s.settimeout(WAIT)
+    ws.wait(WAIT)
     while True:
         m = ws.recv()
+        body = m.get("payload") if isinstance(m.get("payload"), dict) else {}
         if m.get("type") == "error":
-            raise OSError("the TV said: " + str(m.get("error")))
-        if m.get("payload", {}).get("pairingType") == "PROMPT":
+            raise OSError("the TV said: " + clean(m.get("error")))
+        if body.get("pairingType") == "PROMPT":
             print(f"Look at the TV: press OK on 'Allow' with the TV's remote (within {WAIT} seconds).", flush=True)
         if m.get("type") == "registered":
-            new = m["payload"]["client-key"]
+            new = body.get("client-key")
+            if not isinstance(new, str) or not KEY_OK.fullmatch(new):
+                raise OSError("the TV gave a key that does not look like one: nothing was saved")
             break
     if new != key:
-        fd = os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # owner-only, like the remote's secrets
-        with os.fdopen(fd, "w") as f:
-            f.write(new)
+        write_private(KEY_FILE, new)
         print("New client key saved in webos_key.txt (owner-only).")
     else:
         print("Saved client key accepted: the TV asked nothing.")
-    with open(TV_FILE, "w") as f:
-        f.write(f"{host}:{port}")
-    ws.s.settimeout(5)
+    write_private(TV_FILE, f"{host}:{port} {ws.pin}".strip())
+    ws.wait(10)
     info = {}
     for n, uri in enumerate(("ssap://com.webos.service.update/getCurrentSWInformation", "ssap://system/getSystemInfo")):
-        ws.send({"type": "request", "id": f"q{n}", "uri": uri})
         try:
+            ws.send({"type": "request", "id": f"q{n}", "uri": uri})
             r = ws.recv()
-            info.update(r.get("payload", {}) if r.get("type") == "response" else {})
-        except OSError:
-            pass
-    ws.send({"type": "request", "id": "toast", "uri": "ssap://system.notifications/createToast",
-             "payload": {"message": "SGA SecRemote connected"}})
+            if r.get("type") == "response" and isinstance(r.get("payload"), dict):
+                info.update(r["payload"])
+        except (OSError, ValueError):
+            break
+    try:
+        ws.send({"type": "request", "id": "toast", "uri": "ssap://system.notifications/createToast",
+                 "payload": {"message": "SGA SecRemote connected"}})
+    except OSError:
+        pass
     ws.close()
-    shown = {k: info[k] for k in ("modelName", "product_name", "major_ver", "minor_ver", "sdkVersion") if k in info}
+    shown = {k: clean(info[k], 60) for k in ("modelName", "model_name", "product_name", "major_ver", "minor_ver", "sdkVersion") if k in info}
     print("TV:", json.dumps(shown) if shown else "connected (it did not say its version)")
     print("OK: first connection done. A note 'SGA SecRemote connected' should be on the TV now.")
 
@@ -262,6 +346,7 @@ if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(args) > 1:
         sys.exit("Usage: python webos.py [TV address] [--again]")
+    print("Python " + sys.version.split()[0], flush=True)  # for the record: its ssl and json are what reads the TV
     if not args:
         print("Looking for an LG TV on this network...", flush=True)
         tvs = find()
@@ -275,5 +360,5 @@ if __name__ == "__main__":
         args = tvs
     try:
         pair(args[0], "--again" in sys.argv)
-    except (OSError, ValueError, KeyError) as e:
+    except (OSError, ValueError) as e:
         sys.exit(f"NOT CONNECTED: {e}")
