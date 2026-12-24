@@ -1,76 +1,173 @@
 # LG webOS TV: first connection (experiment)
 
-Copy-and-paste commands for the first connection to an LG webOS TV. An experiment on a branch, in no release: only the first connection works, no button of the remote does yet. What it is and its limits: the top of [`webos.py`](../webos.py) and the changelog.
+A guide for someone who knows computers and networks but has never seen this project. It explains what the thing is, how it talks to the TV, every command and what each one does, what it leaves on the computer, and how to undo it.
 
-## Before
-1. TV on and connected to the home network (on the TV: Settings > Network).
-2. On the TV: Settings > Network > LG Connect Apps: On.
-3. The computer on the same network as the TV, not a guest Wi-Fi.
-4. A VPN on the computer can stay on, if it lets the home network through. NordVPN on Windows: profile icon > Settings > VPN connection > Stay invisible on LAN: Off. The link to the TV never leaves the home network, so it does not pass through the VPN and is not exposed to the internet either way.
+An experiment on a branch, in no release. **Only the first connection works: no button of the remote drives an LG yet.**
 
-## First time: download and connect
-In Git Bash (or any shell with git and Python):
+## 1. What this is
+
+**SGA SecRemote** (this repository) is a TV remote that runs at home: a small Python program on a computer or a Raspberry Pi serves one web page, the phone opens that page, and the program passes the taps to the TV. Nothing goes through the internet. Until now it only speaks to Android TV and Google TV sets, through `adb`.
+
+LG TVs run **webOS** and have no `adb`. This experiment is the first step toward them: one script, [`webos.py`](../webos.py), that makes a computer and an LG TV know each other. Nothing more yet.
+
+| File | What it is |
+| --- | --- |
+| `webos.py` | The script. About 450 lines, Python standard library only, nothing to install with pip. |
+| `test_webos.py` | Its self-check: runs the script against a fake TV on the loopback address. |
+| `docs/lg-webos.md` | This page. |
+| everything else | The Android TV remote. Not touched by this experiment, not needed for it. |
+
+## 2. How it talks to the TV
+
+LG TVs have a service for "second screen" apps, the one LG's own phone app uses. It is called **SSAP**: JSON messages over a WebSocket, on TCP port **3001** (TLS) or **3000** (no TLS, the only one on older firmware). On the TV it is switched on by the setting **LG Connect Apps**.
+
+<p align="center"><img src="setups/lg-webos-pairing.svg" width="460" alt="The messages between the computer and the TV, top to bottom: find the TV, connect over TLS, hello, register, OK pressed on the TV, client key given and saved, note shown on the TV"></p>
+
+Words used on this page:
+
+| Word | Meaning |
+| --- | --- |
+| **Pairing** | The first time: the TV asks the person in front of it whether this computer may connect. |
+| **Client key** | What the TV gives after OK. A password for this computer: with it, later connections ask nothing. |
+| **Manifest** | The list of permissions the computer asks for when pairing. |
+| **UPnP / SSDP** | How devices announce themselves on a home network. Used here only to find the TV's address. |
+| **Certificate pin** | The fingerprint of the TV's TLS certificate, remembered at the first connection and compared afterwards. |
+| **LG Connect Apps** | The TV setting that opens or closes the service on ports 3000 and 3001. |
+
+## 3. What you need
+
+- A computer with **git** and **Python 3**, a version that still gets security fixes (3.11 or newer at the end of 2026). Windows, macOS or Linux. On Windows use Git Bash; if `python` is not found, type `py` instead.
+- The **TV on and connected** to the home network (on the TV: Settings > Network).
+- On the TV: Settings > Network > **LG Connect Apps: On**.
+- The computer on the **same network** as the TV. Not a guest Wi-Fi: guest networks keep devices apart.
+- A **VPN** on the computer can stay on, if it lets the home network through. NordVPN on Windows: profile icon > Settings > VPN connection > Stay invisible on LAN: Off. The link to the TV never leaves the home network, so it does not pass through the VPN and is not exposed to the internet either way.
+- Somebody **in front of the TV** with its remote, to press OK once.
+
+## 4. The commands
+
+All of them are run in a terminal. `-u` only makes Python print each line at once.
+
+### 4.1 Download and connect (first time)
 
 ```bash
 git clone -b claude/project-thread-6kecoi https://github.com/sga95/tv-remote.git ~/tv-remote-lg && cd ~/tv-remote-lg && python -u webos.py
 ```
 
-It looks for the LG TV by itself. When the TV shows "Allow?", press OK with the TV's remote within 60 seconds.
+| Part | What it does |
+| --- | --- |
+| `git clone -b claude/project-thread-6kecoi ... ~/tv-remote-lg` | Downloads this branch of the public repository into the folder `tv-remote-lg` in your home. Nothing is installed. |
+| `cd ~/tv-remote-lg` | Goes into that folder. |
+| `python -u webos.py` | Finds the LG TV, connects, asks it to pair. |
 
-It connects with TLS. If it stops with `this TV answers only on port 3000`, the TV has no TLS port: read what it says, and if the home network is one you trust, run it again with `--plain` (see below).
+When the TV shows "Allow?", press OK with the TV's remote within 60 seconds.
 
-## Again, after an update of this branch
+### 4.2 Run it again (after an update of the branch, or to check the saved key)
 
 ```bash
 cd ~/tv-remote-lg && git pull && python -u webos.py
 ```
 
-## With the TV's address typed by hand
-Only if it says that more than one LG TV answers, or that none does while the TV is on. The address is on the TV: Settings > Network, the connection in use, advanced settings.
+`git pull` takes the latest version of the branch. The second run sends the saved key and the TV asks nothing.
 
-```bash
-cd ~/tv-remote-lg && python -u webos.py <TV address>
-```
+To know exactly which version you are running: `git log -1 --format=%H` prints the commit, to compare with the one you were told.
 
-## A TV without the TLS port
-Only after it said `this TV answers only on port 3000`. The key then crosses the home network in clear.
+### 4.3 The other ways to start it
 
-```bash
-cd ~/tv-remote-lg && python -u webos.py --plain
-```
-
-## When the experiment is over
-Deletes the key and the TV's address from this computer. Then, on the TV: Settings > Network > LG Connect Apps: Off.
-
-```bash
-cd ~/tv-remote-lg && python -u webos.py --forget
-```
-
-## Ask the TV again
-Forgets the saved key, so the TV shows "Allow?" once more.
-
-```bash
-cd ~/tv-remote-lg && python -u webos.py --again
-```
-
-## What it says
-| It says | Meaning |
+| Command | When |
 | --- | --- |
-| `OK: first connection done.` | Connected. A note "SGA SecRemote connected" is on the TV. |
-| `Saved client key accepted: the TV asked nothing.` | A later run: the key from the first time still works. |
-| `NOT CONNECTED: no LG TV answers on this network.` | The TV is off or not connected, or the computer is on another network. |
-| `NOT CONNECTED: no usable answer on 3001 or 3000.` | Followed by what it saw (ports, same range, LG TVs that answer) and one sentence on what to do. |
-| `NOT CONNECTED: the TV said: 403 ...` | "Allow?" was refused on the TV. Run again and press OK. |
-| `NOT CONNECTED: timed out` | Nobody pressed OK within 60 seconds. |
-| `NOT CONNECTED: this TV answers only on port 3000 ...` | The TV has no TLS port. Nothing was sent. `--plain` accepts a link in clear. |
-| `Permissions asked: only the note on the screen.` | The TV took the small request: the key it gave can do one thing, show a note. |
-| `The TV does not take the small request ...` | It then sends LG's standard signed request, which carries wide permissions, and says so. |
-| `The saved key is kept back: ...` | The TV has another address, port or certificate than when it gave the key. The key is not sent; the TV asks "Allow?" again. |
-| `NOT CONNECTED: only a home address is accepted` | The address typed is a name or a public address. It only talks to 192.168.x.x, 10.x.x.x and 172.16-31.x.x. |
+| `python -u webos.py` | Normal. Finds the TV by itself. |
+| `python -u webos.py 192.168.1.50` | With the TV's address typed (this one is an example). Only if it says that more than one LG TV answers, or that none does while the TV is on. The address is on the TV: Settings > Network, the connection in use, advanced settings. Only home addresses are accepted. |
+| `python -u webos.py --plain` | Only after it stopped with `this TV answers only on port 3000`: accepts a link without TLS. The key then crosses the home network in clear. |
+| `python -u webos.py --again` | Ignores the saved key, so the TV shows "Allow?" once more. |
+| `python -u webos.py --forget` | Deletes the key and the TV's address from this computer. Does not contact the TV. |
+| `python test_webos.py` | The self-check, against a fake TV on this computer. Ends with `all checks passed`. Needs no TV and no network. |
+
+The flags can be combined with an address, for example `python -u webos.py 192.168.1.50 --plain`.
+
+## 5. What it does, step by step
+
+1. **Prints the Python version.** Its `ssl` and `json` are what reads the TV's answers.
+2. **Finds the TV** (when no address is typed): one UPnP question to the home network, with a reach of one hop, so it never passes the router. Only answers that say LG or webOS, from a home address, count. Exactly one must answer.
+3. **Connects** on port 3001 with TLS. If only port 3000 answers it stops and explains, unless `--plain` was given.
+4. **Asks the TV what it is** (`hello`): system and version. The TV says them to anyone. Its own id comes in the same answer and is dropped.
+5. **Decides about the saved key.** It is sent only to the address and port that gave it, and over TLS only to the same certificate. Otherwise it is kept back.
+6. **Asks to pair** with the small request: no LG signature, one permission, the note on the screen. If the TV refuses that or does not answer within 8 seconds, it says so and asks again with LG's standard signed request, which carries wide permissions.
+7. **Waits for OK on the TV**, 60 seconds at most.
+8. **Saves** the key and where it came from (two small files, next section).
+9. **Proves the link**: reads the software version if the TV allows it, and shows the note "SGA SecRemote connected" on the TV.
+10. **Says how to clean up.**
+
+It changes no setting on the TV.
+
+## 6. What you see
+
+A successful first run looks like this (values are examples):
+
+```text
+Python 3.13.1
+Looking for an LG TV on this network...
+Found one, address ending in .50.
+Connected on port 3001 (TLS).
+TV system: {"deviceOS": "webOS", "deviceOSVersion": "4.1.0", "deviceOSReleaseVersion": "3.0.0"}
+Look at the TV: press OK on 'Allow' with the TV's remote (within 60 seconds).
+Permissions asked: only the note on the screen.
+New client key saved in webos_key.txt (owner-only). The TV's certificate is remembered.
+OK: first connection done. A note 'SGA SecRemote connected' should be on the TV now.
+When the experiment is over: python webos.py --forget   and, on the TV, LG Connect Apps: Off.
+```
 
 The output never holds the key, and of an address only its last number: it can be shared when asking for help.
 
-## Security review (2026-12-24)
+| It says | Meaning, and what to do |
+| --- | --- |
+| `OK: first connection done.` | Connected. |
+| `Saved client key accepted: the TV asked nothing.` | A later run: the key from the first time still works. |
+| `Permissions asked: only the note on the screen.` | The TV took the small request: the key it gave can do one thing. |
+| `The TV does not take the small request ...` | It then sends LG's standard signed request, which carries wide permissions, and says so. |
+| `The saved key is kept back: ...` | The TV has another address, port or certificate than when it gave the key. The key is not sent; the TV asks "Allow?" again. |
+| `NOT CONNECTED: no LG TV answers on this network.` | The TV is off or not connected, or the computer cannot see the home network (guest Wi-Fi, a VPN that hides it). |
+| `NOT CONNECTED: more than one LG TV answers` | Run it with the address of the one you want. |
+| `NOT CONNECTED: no usable answer on 3001 or 3000.` | Followed by what it saw and one sentence on what to do. `open`: something listens. `closed`: a device is there and refuses. `silent`: no answer at all. |
+| `NOT CONNECTED: this TV answers only on port 3000 ...` | The TV has no TLS port. Nothing was sent. `--plain` accepts a link in clear. |
+| `NOT CONNECTED: only a home address is accepted` | The address typed is a name or a public address. It only talks to 192.168.x.x, 10.x.x.x and 172.16-31.x.x. |
+| `NOT CONNECTED: the TV said: 403 ...` | "Allow?" was refused on the TV. Run again and press OK. |
+| `NOT CONNECTED: timed out` | Nobody pressed OK within 60 seconds. |
+
+## 7. What it leaves on the computer
+
+Two text files next to `webos.py`, never committed (the repository's `.gitignore` is an allowlist), readable by the owner only on Linux and macOS; on Windows they have the rights of the folder.
+
+| File | Holds | Example |
+| --- | --- | --- |
+| `webos_key.txt` | The client key the TV gave. **A secret**: with it, a device on the same network can do to the TV whatever the pairing allowed. | 32 letters and digits |
+| `tv_webos.txt` | Where the key came from: address and port, which request gave it (`small` or `signed`), and the certificate pin. | `192.168.1.50:3001 small 9f2c...` |
+
+Nothing else: no service, no startup entry, no firewall change, no package.
+
+## 8. What goes over the network
+
+| From the computer | To | Why |
+| --- | --- | --- |
+| UDP 1900, multicast 239.255.255.250, one hop | the home network | Find the TV (only when no address is typed, and when a connection fails). |
+| TCP 3001, TLS | the TV | The pairing and the messages. |
+| TCP 3000, no TLS | the TV | Only with `--plain`. Without it, at most a connection that is opened and closed at once, to see whether the port is there. |
+| HTTPS to github.com | GitHub | Only `git clone` and `git pull`. The script itself never contacts the internet. |
+
+## 9. Where things are in the code
+
+| In `webos.py` | Does |
+| --- | --- |
+| `at_home`, `HOME` | The only addresses it talks to. |
+| `find` | The UPnP question and the reading of the answers. |
+| `WS` | A small WebSocket client: handshake, limits on size and time, the certificate pin. |
+| `connect`, `PLAIN_STOP` | TLS first; the plain port only with `--plain`. |
+| `hello`, `register`, `SMALL`, `MANIFEST` | What is asked to the TV, and with which permissions. |
+| `saved`, `pair`, `forget` | The rule on when the saved key is sent, the whole first connection, the clean-up. |
+| `diagnose`, `advice` | What it says when it cannot connect. |
+
+`test_webos.py` holds one case for each line of the tables in section 10.
+
+## 10. Security review (2026-12-24)
 Asked by the owner before trying it on a TV that is not his. `webos.py` was read line by line as if the TV, or something pretending to be it, were hostile.
 
 **Found and fixed**
@@ -80,7 +177,7 @@ Asked by the owner before trying it on a TV that is not his. `webos.py` was read
 | The saved key was sent to whatever answered: a false UPnP answer "I am an LG TV", or another device at the TV's old address, would have received it. | The key goes back only to the address and port that gave it, and over TLS only to the same certificate (its SHA-256 is remembered). Otherwise it is kept back and the TV asks again. |
 | A key first given over TLS could later be sent on the plain port. | Never: another port counts as another place. |
 | A name or a public address could be typed, and the pairing request would have left the home. | Only home addresses are accepted, typed or found. |
-| It asked the TV for 27 permissions (sound, power, apps, input) and used one. | It asks for the one it uses, the note on the screen. The list LG signed cannot be shortened, see below. |
+| It asked the TV for 27 permissions (sound, power, apps, input) and used one. | It asks for the one it uses, the note on the screen, and first without LG's signed request at all (see "The key can be powerful" below). |
 | The TV's words were printed as they came: escape sequences could redraw the terminal. | Control characters are replaced and the text is cut. |
 | A message announced as huge, headers that never end, or bytes sent one by one could keep it busy or fill the memory. | Limits: 16 KB of headers, 1 MB a message, 60 seconds in all for the prompt. |
 | A "key" of any shape was written to the key file. | Only letters and digits, 8 to 128. |
@@ -99,5 +196,11 @@ It also reads the TV's system and version before pairing (the TV says them to an
 
 No third-party package is used, so there is no dependency to check for known flaws; what remains is Python itself (its `ssl` and `json` read what the TV sends), so run it on a Python version that still gets security fixes. The first line it prints is that version.
 
-## Undo
-Delete the folder `~/tv-remote-lg`. On the TV, Settings > Network > LG Connect Apps: Off closes the door this uses. Nothing else was changed.
+## 11. Undo
+
+1. `cd ~/tv-remote-lg && python -u webos.py --forget` deletes the key and the TV's address.
+2. Delete the folder `~/tv-remote-lg`.
+3. On the TV: Settings > Network > LG Connect Apps: Off. This closes the door the script used.
+4. If a VPN setting was changed for this (NordVPN: Stay invisible on LAN), put it back.
+
+Nothing else was changed, on the computer or on the TV. The TV keeps the pairing in its memory; without the key, and with LG Connect Apps off, it is of no use to anyone.
