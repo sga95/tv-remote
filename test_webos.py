@@ -10,6 +10,7 @@ _spec = importlib.util.spec_from_file_location("webos", os.path.join(os.path.dir
 webos = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(webos)
 real_find = webos.find
+webos.QUICK, webos.HELLO = 0.6, 0.4  # the fake TV answers at once: no need to wait as long as for a real one
 
 # Home addresses only: names, public addresses, IPv6 and the loopback address are refused before anything is sent.
 for good in ("192.168.0.34", "10.1.2.3", "172.16.0.1", "172.31.255.254"):
@@ -45,12 +46,26 @@ def read_frame(f):
     return json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(f.read(n))))
 
 
-def fake_tv(srv, how):
-    c, _ = srv.accept()
+def fake_tv(srv, how, times=1):
+    srv.settimeout(3)  # a visit that never comes (the client gave up before) is not waited for long
+    for _ in range(times):
+        try:
+            c, _ = srv.accept()
+        except OSError:
+            return
+        c.settimeout(None)
+        one_visit(c, how)
+
+
+def one_visit(c, how):
     f = c.makefile("rb")
     head = b""
     while not head.endswith(b"\r\n\r\n"):
-        head += f.read(1)
+        one = f.read(1)
+        if not one:  # a visitor that only knocked (a port probe) and left
+            c.close()
+            return
+        head += one
     key = [l.split(b": ")[1] for l in head.split(b"\r\n") if l.lower().startswith(b"sec-websocket-key")][0]
     accept = base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
     if how == "not a websocket":
@@ -65,10 +80,20 @@ def fake_tv(srv, how):
         c.close()
         return
     reg = read_frame(f)
+    if reg.get("type") == "hello":  # asked before any pairing: the TV says what it is, and its own id
+        if how != "old":
+            c.sendall(frame({"type": "hello", "id": reg["id"], "payload": {"deviceOS": "webOS", "deviceOSVersion": "4.1.0",
+                             "deviceOSReleaseVersion": "3.0.0\x1b[1m", "deviceUUID": "11111111-2222-3333-4444-555555555555"}}))
+        reg = read_frame(f)
     SEEN.append(reg)
     with contextlib.suppress(OSError):
         if how == "refuse":
+            c.sendall(frame({"type": "response", "id": "register_0", "payload": {"pairingType": "PROMPT", "returnValue": True}}))
             c.sendall(frame({"type": "error", "id": "register_0", "error": "403 User denied access\x1b[2J" + "!" * 900}))
+        elif how in ("wants signed", "old") and "signed" not in reg["payload"]["manifest"]:
+            c.sendall(frame({"type": "error", "id": "register_0", "error": "401 insufficient permissions"}))
+        elif how == "mute" and "signed" not in reg["payload"]["manifest"]:
+            f.read(1)  # an unsigned request is simply not answered
         elif how == "huge":
             c.sendall(bytes([0x81, 127]) + struct.pack(">Q", 1 << 40))
         elif how == "bad key":
@@ -92,20 +117,21 @@ def fake_tv(srv, how):
     c.close()
 
 
-def run(how="", again=False):
+def run(how="", again=False, times=1, plain=True):
     srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind(("127.0.0.1", 0))
-    srv.listen(1)
+    srv.listen(2)
     webos.PORTS = ((srv.getsockname()[1], False),)
-    t = threading.Thread(target=fake_tv, args=(srv, how), daemon=True)
+    t = threading.Thread(target=fake_tv, args=(srv, how, times), daemon=True)
     t.start()
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out):
-            webos.pair("127.0.0.1", again)
+            webos.pair("127.0.0.1", again, plain)
     finally:
-        t.join(5)
         srv.close()
+        t.join(5)
     return out.getvalue()
 
 
@@ -113,7 +139,7 @@ def fails(how, word, again=True):
     """The fake TV misbehaves: pair() must end in an error that holds this word, and leave the saved key alone."""
     before = open(webos.KEY_FILE).read()
     try:
-        run(how, again)
+        run(how, again, times=2)  # twice: what goes wrong before any prompt is tried once more with LG's standard request
         raise AssertionError(how + ": must not look like a success")
     except (OSError, ValueError) as e:
         assert word in str(e), (how, str(e))
@@ -135,19 +161,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert KEY not in said and "127.0.0.1" not in said, "neither the key nor the address is printed"
     assert "in clear" in said, "a link without TLS is called that"
     reg = SEEN[0]["payload"]
-    assert SEEN[0]["type"] == "register" and reg["pairingType"] == "PROMPT" and "client-key" not in reg and reg["manifest"]["signatures"]
-    assert reg["manifest"]["permissions"] == ["WRITE_NOTIFICATION_TOAST"], "only the permission the first connection uses is asked for"
+    assert SEEN[0]["type"] == "register" and reg["pairingType"] == "PROMPT" and "client-key" not in reg
+    assert reg["manifest"] == {"manifestVersion": 1, "appVersion": "1.1", "permissions": ["WRITE_NOTIFICATION_TOAST"]}, "first the small request: nothing signed, one permission"
+    assert "only the note on the screen" in said and open(webos.TV_FILE).read().split()[1] == "small"
     assert SEEN[-1]["uri"] == "ssap://system.notifications/createToast"
+    assert '"deviceOSReleaseVersion": "3.0.0?[1m"' in said and "11111111" not in said, "the TV's system is shown clean, its own id never"
+    assert "--forget" in said, "it ends by saying how to clean up"
 
     # Second time, same address and port: the saved key is sent, the TV asks nothing.
-    port = int(open(webos.TV_FILE).read().split(":")[1])
+    port = int(open(webos.TV_FILE).read().split()[0].split(":")[1])
     def again_on_same_port():
         srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); srv.bind(("127.0.0.1", port)); srv.listen(1)
         webos.PORTS = ((port, False),)
         t = threading.Thread(target=fake_tv, args=(srv, ""), daemon=True); t.start()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            webos.pair("127.0.0.1")
+            webos.pair("127.0.0.1", plain=True)
         t.join(5); srv.close()
         return out.getvalue()
     del SEEN[:]
@@ -167,14 +196,36 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "client-key" not in SEEN[0]["payload"] and "kept back" in said, said
     # ... another certificate than the one remembered:
     webos.PORTS = ((port, False),)
-    webos.write_private(webos.TV_FILE, f"127.0.0.1:{port} " + "ab" * 32)
+    webos.write_private(webos.TV_FILE, f"127.0.0.1:{port} small " + "ab" * 32)
     del SEEN[:]
     said = again_on_same_port()
     assert "client-key" not in SEEN[0]["payload"] and "another certificate" in said, said
     # A key file that does not hold a key (edited, damaged) is not sent at all.
     webos.write_private(webos.KEY_FILE, "not a key\n../x")
-    assert webos.saved() == ("", "", "")
+    assert webos.saved() == ("", "", "", "")
     webos.write_private(webos.KEY_FILE, KEY)
+
+    # A TV that does not take the small request: said in words, then LG's standard one is sent on a new connection.
+    for how in ("wants signed", "mute", "old"):  # refused at once; not answered at all; and a TV that does not know "hello" either
+        del SEEN[:]
+        said = run(how, again=True, times=2)
+        assert "signed" not in SEEN[0]["payload"]["manifest"] and SEEN[1]["payload"]["manifest"]["signatures"], how
+        assert SEEN[1]["payload"]["manifest"]["permissions"] == ["WRITE_NOTIFICATION_TOAST"], "also there, nothing more is added to what LG signed"
+        assert "does not take the small request" in said and "wide" in said and "OK: first connection done" in said, (how, said)
+        assert open(webos.TV_FILE).read().split()[1] == "signed"
+    # ... and the next time the same request that gave the key is used, with the key.
+    port = int(open(webos.TV_FILE).read().split()[0].split(":")[1])
+    del SEEN[:]
+    said = again_on_same_port()
+    assert SEEN[0]["payload"]["client-key"] == KEY and "signatures" in SEEN[0]["payload"]["manifest"] and "the TV asked nothing" in said, said
+
+    # The port without TLS is used only when the owner says so. Without --plain: nothing is sent, and the reason is given.
+    del SEEN[:]
+    try:
+        run(times=0, plain=False)
+        raise AssertionError("the plain port must not be used unasked")
+    except OSError as e:
+        assert "--plain" in str(e) and "in clear" in str(e) and not SEEN, str(e)
 
     # --again: the saved key is not sent, the TV asks again.
     del SEEN[:]
@@ -197,10 +248,17 @@ with tempfile.TemporaryDirectory() as tmp:
     webos.PORTS = ((closed, False),)
     webos.find = lambda *a, **k: []
     try:
-        webos.pair("127.0.0.1")
+        webos.pair("127.0.0.1", plain=True)
         raise AssertionError("no TV must not look like a success")
     except OSError as e:
         assert f"{closed} closed" in str(e) and "LG Connect Apps" in str(e) and "127.0.0.1" not in str(e), str(e)
+
+    # --forget: both files go, and saying it twice is not an error.
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        webos.forget(); webos.forget()
+    assert not os.path.exists(webos.KEY_FILE) and not os.path.exists(webos.TV_FILE)
+    assert "webos_key.txt, tv_webos.txt" in out.getvalue() and "Nothing to delete" in out.getvalue() and "LG Connect Apps: Off" in out.getvalue()
 
 # What answers at an address: a listening port is open, a port nobody holds is closed.
 s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(1)

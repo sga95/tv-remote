@@ -13,6 +13,11 @@ Care taken, because the key lets its holder drive the TV: it only talks to home 
 only to the same certificate; what the TV sends is size-limited, time-limited and never shown raw. The security
 review, with what stays open, is in docs/lg-webos.md.
 
+It connects with TLS (port 3001). A TV that only answers on the plain port is not spoken to unless you say so:
+python webos.py --plain. It first asks the TV for one permission only, the note on the screen, without LG's signed
+request; only if the TV does not take that, it says so and sends LG's standard request, which carries wider permissions.
+python webos.py --forget  deletes the key and the TV's address from this computer.
+
 Only the first connection is here: the buttons of the remote still speak adb. Standard library only. It changes
 nothing on the TV. It never prints the key, and of an address only its last number, so its output can be shared when
 asking for help. When it cannot connect it says why: what answers at that address, and whether an LG TV answers at all.
@@ -24,6 +29,7 @@ KEY_FILE = os.path.join(D, "webos_key.txt")
 TV_FILE = os.path.join(D, "tv_webos.txt")
 PORTS = ((3001, True), (3000, False))  # TLS first; webOS 3 sets that never got the TLS port answer only on 3000
 WAIT = 60  # seconds to press OK on the TV
+QUICK, HELLO = 8, 4  # seconds a TV gets to say it is showing the prompt, and to say what it is
 MAX_HEAD, MAX_FRAME = 16384, 1 << 20  # the most a TV may send as answer headers and as one message: more is refused
 KEY_OK = re.compile(r"[0-9A-Za-z]{8,128}")  # a client key as TVs give it (32 hex letters): nothing else is saved
 # The only addresses this ever talks to. Written out rather than asked to the ipaddress module, whose "is_private"
@@ -62,6 +68,7 @@ SIGNATURE = ("eyJhbGdvcml0aG0iOiJSU0EtU0hBMjU2Iiwia2V5SWQiOiJ0ZXN0LXNpZ25pbmctY2
              "28qvIlpMT0YNY+n/FaOHE73uLrS/g7swl3/qH/BGFG2Hu4RlL48eb3lLKqTt2xKHdCs6Cd4RMfJPYnzgvI4BNrFUKsjkcu+WD4OO2A"
              "27Pq1n50cMchmcaXadJhGrOqH5YmHdOCj5NSHzJYrsW0HPlpuAx/ECMeIZYDh6RMqaFM2DXzdKX9NmmyqzJ3o/0lkk/N97gfVRLW5h"
              "A29yeAwaCViZNCP8iC9aO0q9fQojoa7NQnAtw==")
+SMALL = {"manifestVersion": 1, "appVersion": "1.1", "permissions": ["WRITE_NOTIFICATION_TOAST"]}  # asked first: nothing signed, one permission
 MANIFEST = {
     "appVersion": "1.1", "manifestVersion": 1,
     # Only what the first connection uses: the note on the TV. Other remotes ask here for 27 permissions (sound,
@@ -77,6 +84,16 @@ MANIFEST = {
                         "CONTROL_POWER", "READ_CURRENT_CHANNEL", "READ_RUNNING_APPS", "READ_UPDATE_INFO",
                         "UPDATE_FROM_REMOTE_APP", "READ_LGE_TV_INPUT_EVENTS", "READ_TV_CURRENT_TIME"],
         "serial": "2f930e2d2cfe083771f68e4fe7bb07", "vendorId": "com.lge"}}
+
+
+MANIFESTS = {"small": SMALL, "signed": MANIFEST}
+PLAIN_STOP = ("this TV answers only on port 3000, where nothing is encrypted{why}. The key it gives would cross the home "
+              "network in clear: someone already on that Wi-Fi who listens could take it and drive the TV. Nothing was "
+              "sent. To accept that on a home network you trust, run again with --plain.")
+
+
+class Unasked(OSError):
+    """The TV turned the request down, or said nothing, before it ever showed "Allow?" on its screen."""
 
 
 class WS:
@@ -263,10 +280,14 @@ def diagnose(host, why=""):
             advice(states, same, found, host, why)]
 
 
-def connect(host):
-    """Open the first port that answers: (WS, port, tls)."""
+def connect(host, plain=False):
+    """Open the first port that answers: (WS, port, tls). The port without TLS only if the owner said so (plain)."""
     why = ""
     for port, tls in PORTS:
+        if not tls and not plain:
+            if port_state(host, port) == "open":
+                raise OSError(PLAIN_STOP.format(why=" (the TLS port: " + clean(why, 60) + ")" if why else ""))
+            continue
         try:
             return WS(host, port, tls), port, tls
         except (OSError, ValueError) as e:  # ssl errors are OSError too
@@ -274,23 +295,82 @@ def connect(host):
     raise OSError("no usable answer on 3001 or 3000.\n" + "\n".join(diagnose(host, why)))
 
 
+def hello(ws):
+    """What the TV says about itself before any pairing: its system and version. {} if it does not say."""
+    ws.wait(HELLO)
+    try:
+        ws.send({"type": "hello", "id": "hello_0"})
+        m = ws.recv()
+    except (OSError, ValueError):
+        return {}
+    body = m.get("payload") if isinstance(m.get("payload"), dict) else {}
+    # deviceUUID is in the answer too: it names this one TV, so it is never kept or shown
+    return {k: clean(body[k], 40) for k in ("deviceOS", "deviceOSVersion", "deviceOSReleaseVersion") if k in body}
+
+
+def register(ws, key, kind):
+    """Ask the TV to let this computer in, with the saved key or by its "Allow?" prompt. Returns the TV's key.
+    Unasked: the TV said no, or nothing, before showing any prompt (so nobody refused anything on the screen)."""
+    payload = {"forcePairing": False, "pairingType": "PROMPT", "manifest": MANIFESTS[kind]}
+    if key:
+        payload["client-key"] = key
+    ws.wait(QUICK)  # a TV answers at once that it is showing the prompt; the long wait starts only then
+    prompted = False
+    try:
+        ws.send({"type": "register", "id": "register_0", "payload": payload})
+        while True:
+            m = ws.recv()
+            if m.get("id") not in ("register_0", None):
+                continue
+            body = m.get("payload") if isinstance(m.get("payload"), dict) else {}
+            if m.get("type") == "error":
+                raise OSError("the TV said: " + clean(m.get("error")))
+            if body.get("pairingType") == "PROMPT" and not prompted:
+                prompted = True
+                ws.wait(WAIT)
+                print(f"Look at the TV: press OK on 'Allow' with the TV's remote (within {WAIT} seconds).", flush=True)
+            if m.get("type") == "registered":
+                new = body.get("client-key")
+                if not isinstance(new, str) or not KEY_OK.fullmatch(new):
+                    raise ValueError("the TV gave a key that does not look like one: nothing was saved")
+                return new
+    except OSError as e:
+        if prompted or isinstance(e, Unasked):
+            raise
+        raise Unasked(str(e)) from None
+
+
 def saved():
-    """What the last successful pairing left: (key, "address:port", certificate pin). Empty strings if none."""
+    """What the last successful pairing left: (key, "address:port", which request, certificate pin). Empty if none."""
     try:
         key = open(KEY_FILE).read().strip()
-        where, _, pin = open(TV_FILE).read().strip().partition(" ")
+        where, kind, pin = (open(TV_FILE).read().split() + ["", "", ""])[:3]
     except OSError:
-        return "", "", ""
-    return (key, where, pin) if KEY_OK.fullmatch(key) else ("", "", "")
+        return "", "", "", ""
+    return (key, where, kind, pin) if KEY_OK.fullmatch(key) and kind in MANIFESTS else ("", "", "", "")
 
 
-def pair(host, again=False):
+def forget():
+    """Delete the key and the TV's address from this computer. The TV is not touched."""
+    gone = [os.path.basename(f) for f in (KEY_FILE, TV_FILE) if os.path.exists(f)]
+    for f in (KEY_FILE, TV_FILE):
+        if os.path.exists(f):
+            os.remove(f)
+    print(("Deleted from this computer: " + ", ".join(gone) + ".") if gone else "Nothing to delete: no key is saved here.")
+    print("The TV still remembers the pairing, but the key that used it no longer exists here. "
+          "To close the door on the TV: Settings > Network > LG Connect Apps: Off.")
+
+
+def pair(host, again=False, plain=False):
     if not at_home(host):
         raise OSError("only a home address is accepted (192.168.x.x, 10.x.x.x, 172.16-31.x.x): "
                       "this never talks to the internet.")
-    key, where, pin = ("", "", "") if again else saved()
-    ws, port, tls = connect(host)
+    key, where, kind, pin = ("", "", "", "") if again else saved()
+    ws, port, tls = connect(host, plain)
     print(f"Connected on port {port} ({'TLS' if tls else 'plain, no TLS: the key crosses the home network in clear'}).", flush=True)
+    about = hello(ws)
+    if about:
+        print("TV system:", json.dumps(about), flush=True)
     # The saved key goes back only where it came from: same address, same port, and over TLS the same certificate.
     # So something that only claims to be the TV (a false UPnP answer, a taken-over address) is not handed the key,
     # and a key first given over TLS is never sent in clear.
@@ -298,29 +378,26 @@ def pair(host, again=False):
         print("The saved key is kept back: " + ("this is not the address and port that gave it" if where != f"{host}:{port}"
               else "the TV shows another certificate than last time") + ". Asking the TV again.", flush=True)
         key = ""
-    payload = {"forcePairing": False, "pairingType": "PROMPT", "manifest": MANIFEST}
-    if key:
-        payload["client-key"] = key
-    ws.send({"type": "register", "id": "register_0", "payload": payload})
-    ws.wait(WAIT)
-    while True:
-        m = ws.recv()
-        body = m.get("payload") if isinstance(m.get("payload"), dict) else {}
-        if m.get("type") == "error":
-            raise OSError("the TV said: " + clean(m.get("error")))
-        if body.get("pairingType") == "PROMPT":
-            print(f"Look at the TV: press OK on 'Allow' with the TV's remote (within {WAIT} seconds).", flush=True)
-        if m.get("type") == "registered":
-            new = body.get("client-key")
-            if not isinstance(new, str) or not KEY_OK.fullmatch(new):
-                raise OSError("the TV gave a key that does not look like one: nothing was saved")
+    kinds = [kind] if key else ["small", "signed"]
+    for n, kind in enumerate(kinds):
+        try:
+            new = register(ws, key, kind)
             break
+        except Unasked as e:
+            ws.close()
+            if n + 1 == len(kinds):
+                raise OSError(str(e)) from None
+            print(f"The TV does not take the small request ({clean(e, 60)}). Asking again with LG's standard one, "
+                  "which carries wider permissions.", flush=True)
+            ws = WS(host, port, tls)
+    print("Permissions asked: " + ("only the note on the screen." if kind == "small" else
+          "LG's standard signed set (wide: it includes power, text input and settings)."), flush=True)
     if new != key:
         write_private(KEY_FILE, new)
-        print("New client key saved in webos_key.txt (owner-only).")
+        print("New client key saved in webos_key.txt (owner-only)." + (" The TV's certificate is remembered." if tls else ""))
     else:
         print("Saved client key accepted: the TV asked nothing.")
-    write_private(TV_FILE, f"{host}:{port} {ws.pin}".strip())
+    write_private(TV_FILE, f"{host}:{port} {kind} {ws.pin}".strip())
     ws.wait(10)
     info = {}
     for n, uri in enumerate(("ssap://com.webos.service.update/getCurrentSWInformation", "ssap://system/getSystemInfo")):
@@ -338,14 +415,20 @@ def pair(host, again=False):
         pass
     ws.close()
     shown = {k: clean(info[k], 60) for k in ("modelName", "model_name", "product_name", "major_ver", "minor_ver", "sdkVersion") if k in info}
-    print("TV:", json.dumps(shown) if shown else "connected (it did not say its version)")
+    if shown:
+        print("TV:", json.dumps(shown))
     print("OK: first connection done. A note 'SGA SecRemote connected' should be on the TV now.")
+    print("When the experiment is over: python webos.py --forget   and, on the TV, LG Connect Apps: Off.")
 
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    if len(args) > 1:
-        sys.exit("Usage: python webos.py [TV address] [--again]")
+    flags = {a for a in sys.argv[1:] if a.startswith("--")}
+    if len(args) > 1 or flags - {"--again", "--plain", "--forget"}:
+        sys.exit("Usage: python webos.py [TV address] [--again] [--plain]   or   python webos.py --forget")
+    if "--forget" in flags:
+        forget()
+        sys.exit(0)
     print("Python " + sys.version.split()[0], flush=True)  # for the record: its ssl and json are what reads the TV
     if not args:
         print("Looking for an LG TV on this network...", flush=True)
@@ -359,6 +442,6 @@ if __name__ == "__main__":
         print(f"Found one, address ending in {last(tvs[0])}.", flush=True)
         args = tvs
     try:
-        pair(args[0], "--again" in sys.argv)
+        pair(args[0], "--again" in flags, "--plain" in flags)
     except (OSError, ValueError) as e:
         sys.exit(f"NOT CONNECTED: {e}")
