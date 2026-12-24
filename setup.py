@@ -571,7 +571,7 @@ def show_qr(text):
         print("   \x1b[30;107m" + line + "\x1b[0m", flush=True)
 
 
-def pair():
+def pair(starting=False):
     """python setup.py --pair : a QR code that pairs one phone, once, within 10 minutes.
     The code holds a new random pairing secret. Only its SHA-256 and its end time are saved (pair.txt, readable by this user
     only); the remote takes it once and then forgets it. A photo of the code taken later opens nothing."""
@@ -603,6 +603,8 @@ def pair():
     say("")
     say("   This code works ONCE, for 10 minutes. Whoever scans it first gets in: show it only to your own phone,")
     say(f"   and do not take a photo or screenshot of it. Used or too late? Run  {PY} setup.py --pair  again.")
+    if starting:  # the caller starts the remote right after this
+        return
     try:
         socket.create_connection((me, PORT), 2).close()
     except OSError:
@@ -610,18 +612,38 @@ def pair():
 
 
 def lg():
-    """python setup.py --lg : for an LG TV (no adb), after  python webos.py --remote  connected to it once.
-    Only what the remote itself needs: the certificate and the two secrets. Nothing is asked of the TV."""
+    """python setup.py --lg : everything for an LG TV (no adb), in one go, after  python webos.py  connected to it once.
+    It asks the TV for the key the whole remote uses (keys, apps, volume level, typing: the TV shows "Allow?" once),
+    makes the certificate and the two secrets, shows the QR code for the phone and starts the remote.
+    Safe to run again: a key, certificate or secret that is there is kept."""
     tv = read("tv_webos.txt").split(" ")[0]
     if not tv or read("tv.txt"):
         sys.exit("tv.txt is here: this folder is set up for an Android TV." if read("tv.txt") else
-                 f"No LG TV yet. In front of the TV, run  {PY} webos.py --remote  once, then this again.")
-    say("SGA SecRemote: setup for an LG TV (experiment: the keys only)\n")
-    cert = step_cert(tv.rsplit(":", 1)[0])
+                 f"No LG TV yet. In front of the TV, run  {PY} webos.py  once, then this again.")
+    say("SGA SecRemote: setup for an LG TV\n")
+    say("A. The TV's key for the whole remote (keys, apps, volume level, typing)")
+    import webos  # next to this file; only an LG setup needs it
+    host = tv.rsplit(":", 1)[0]
+    if webos.saved()[2] in ("full", "signedfull"):
+        say("   already there: kept")
+    else:
+        try:
+            webos.Keys(host, want="full").close()
+        except (OSError, ValueError) as e:
+            say(f"   The TV did not give it: {webos.clean(e)}")
+            say("   The remote starts with the keys only. Run this again to ask the TV once more.")
+    cert = step_cert(host)
     step_secrets()
     if not cert:
         sys.exit("\nThe certificate is missing: fix that first, the remote will not start without it.")
-    say(f"\nDone. Start it:  {PY} remote_fast.py   (leave that window open), then in a second window pair the phone:  {PY} setup.py --pair")
+    if webos.saved()[2] not in ("keys", "signedkeys", "full", "signedfull"):
+        sys.exit(f"\nThe TV gave no key for the buttons yet. In front of the TV, run  {PY} webos.py --remote  once, then this again.")
+    pair(starting=True)
+    say("\nStarting the remote. Leave this window open: closing it (or Ctrl+C) stops the remote.\n")
+    try:
+        sys.exit(subprocess.run([sys.executable, path("remote_fast.py")], cwd=D).returncode)
+    except KeyboardInterrupt:
+        say("\nThe remote stopped.")
 
 
 def main():

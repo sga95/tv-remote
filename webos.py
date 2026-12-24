@@ -19,7 +19,8 @@ python webos.py --plain. It first asks the TV for one permission only, the note 
 request; only if the TV does not take that, it says so and sends LG's standard request, which carries wider permissions.
 python webos.py --forget  deletes the key and the TV's address from this computer.
 
-Only the first connection and that test page are here: the real remote (remote_fast.py) still speaks adb only. Standard library only. It changes
+The first connection and that test page are here, and the link the real remote (remote_fast.py) uses for an LG TV:
+Keys, CALLS, FLAWS. --remote --all asks the TV for the wider key that remote uses for apps, volume level and text. Standard library only. It changes
 nothing on the TV. It never prints the key, and of an address only its last number, so its output can be shared when
 asking for help. When it cannot connect it says why: what answers at that address, and whether an LG TV answers at all.
 python webos.py --remote  goes one step further, as a test: after the TV allowed it, ten buttons (arrows, OK, back,
@@ -96,13 +97,26 @@ MANIFEST = {
 # For the buttons (python webos.py --remote): what the TV asks for before it gives its "pointer" socket, where remotes
 # send key presses. Still no power, no apps, no settings, no text. First unsigned, then inside LG's signed request.
 KEYS = ["WRITE_NOTIFICATION_TOAST", "CONTROL_MOUSE_AND_KEYBOARD", "CONTROL_INPUT_JOYSTICK"]
+# For the whole remote (python webos.py --remote --all): the keys, and what the TV's own calls need to list and open
+# the installed apps, read the volume level and type text in a search field. Still no power call and no settings.
+FULL = KEYS + ["READ_INSTALLED_APPS", "LAUNCH", "CONTROL_AUDIO", "CONTROL_INPUT_TEXT"]
 MANIFESTS = {"small": SMALL, "signed": MANIFEST, "keys": dict(SMALL, permissions=KEYS),
-             "signedkeys": dict(MANIFEST, permissions=KEYS)}
+             "signedkeys": dict(MANIFEST, permissions=KEYS), "full": dict(SMALL, permissions=FULL),
+             "signedfull": dict(MANIFEST, permissions=FULL)}
+# The only calls made to the TV besides the key presses, by name. Nothing else can be asked of it from the remote.
+CALLS = {"volume": "ssap://audio/getVolume", "apps": "ssap://com.webos.applicationManager/listLaunchPoints",
+         "launch": "ssap://system.launcher/launch", "text": "ssap://com.webos.service.ime/insertText",
+         "delete": "ssap://com.webos.service.ime/deleteCharacters", "enter": "ssap://com.webos.service.ime/sendEnterKey",
+         "note": "ssap://system.notifications/createToast"}
 ASKED = {"small": "only the note on the screen.",
          "signed": "LG's standard signed set (wide: it includes power, text input and settings).",
          "keys": "the note on the screen and the buttons of a remote (pointer and keys). No power, apps or settings.",
          "signedkeys": "the buttons of a remote, inside LG's standard signed set (wide: it includes power, text "
-                       "input and settings)."}
+                       "input and settings).",
+         "full": "the note, the buttons of a remote, the list of installed apps and opening one, the volume level, "
+                 "typing text. No power call, no settings.",
+         "signedfull": "the buttons, apps, volume and text, inside LG's standard signed set (wide: it includes power "
+                       "and settings)."}
 # The only buttons the page can press: label -> the name the TV knows. Anything else is refused before the TV.
 BUTTONS = {"up": "UP", "down": "DOWN", "left": "LEFT", "right": "RIGHT", "ok": "ENTER", "back": "BACK", "home": "HOME",
            "vol+": "VOLUMEUP", "vol-": "VOLUMEDOWN", "mute": "MUTE"}
@@ -555,10 +569,10 @@ def pair(host, again=False, plain=False):
     print("When the experiment is over: python webos.py --forget   and, on the TV, LG Connect Apps: Off.")
 
 
-def ask(ws, uri, name):
+def ask(ws, uri, name, payload=None):
     """One request to the TV and its answer's payload. A refusal is an OSError with the TV's words, shown clean."""
     ws.wait(10)
-    ws.send({"type": "request", "id": name, "uri": uri})
+    ws.send({"type": "request", "id": name, "uri": uri, **({} if payload is None else {"payload": payload})})
     while True:
         m = ws.recv()
         if m.get("id") != name:
@@ -572,22 +586,24 @@ def ask(ws, uri, name):
 class Keys:
     """The link the buttons go through: the TV's pointer socket, opened after the TV let this computer in."""
 
-    def __init__(self, host, again=False, plain=False, prompt=True):
-        self.host, self.plain, self.prompt, self.main, self.sock = host, plain, prompt, None, None
+    def __init__(self, host, again=False, plain=False, prompt=True, want="keys"):
+        """want: "keys" for the buttons only, "full" for the buttons and the calls of CALLS (a wider request)."""
+        self.host, self.plain, self.prompt, self.want, self.main, self.sock, self.n = host, plain, prompt, want, None, None, 0
         self.facts = {}  # what the TV says about itself: system, versions, model; the port and the request that gave the key
         self.open(again)
 
     def open(self, again=False):
         wide = False
+        usable = ("full", "signedfull") if self.want == "full" else ("keys", "signedkeys", "full", "signedfull")
         while True:
-            fresh = ("signedkeys",) if wide else ("keys", "signedkeys")
-            ws, port, tls = enter(self.host, again or wide, self.plain, fresh, ("keys", "signedkeys"), self.prompt)
+            fresh = ("signed" + self.want,) if wide else (self.want, "signed" + self.want)
+            ws, port, tls = enter(self.host, again or wide, self.plain, fresh, usable, self.prompt)
             try:
                 where = urlsplit(str(ask(ws, "ssap://com.webos.service.networkinput/getPointerInputSocket", "sock").get("socketPath", "")))
                 break
             except OSError as e:
                 ws.close()
-                if wide or not self.prompt or (saved()[2] != "keys"):
+                if wide or not self.prompt or saved()[2].startswith("signed"):
                     raise
                 print(f"The TV does not give the buttons to the small request ({clean(e, 60)}). Asking again with "
                       "LG's standard one, which carries wider permissions.", flush=True)
@@ -627,6 +643,20 @@ class Keys:
             self.close()
             self.open()
             self.sock.send(line)
+
+    def call(self, what, payload=None):
+        """One of CALLS, by its name, and the TV's answer. A refusal by the TV is an OSError that starts with
+        "the TV said". A link that dropped is opened again once, with the saved key."""
+        self.n += 1
+        try:
+            self.main.tend()
+            return ask(self.main, CALLS[what], f"c{self.n}", payload)
+        except (OSError, ValueError) as e:
+            if str(e).startswith("the TV said"):
+                raise
+            self.close()
+            self.open()
+            return ask(self.main, CALLS[what], f"c{self.n}", payload)
 
     def close(self):
         for w in (self.sock, self.main):
@@ -717,8 +747,8 @@ def serve(keys, port=8770):
     return srv, f"http://127.0.0.1:{srv.server_address[1]}/{word}/"
 
 
-def remote(host, again=False, plain=False):
-    keys = Keys(host, again, plain)
+def remote(host, again=False, plain=False, want="keys"):
+    keys = Keys(host, again, plain, want=want)
     srv, url = serve(keys)
     print("Buttons ready. Open this page in the browser of THIS computer (it answers no other device):\n  " + url, flush=True)
     print("To stop: Ctrl+C here. When the experiment is over: python webos.py --forget   and, on the TV, LG Connect Apps: Off.", flush=True)
@@ -738,8 +768,8 @@ def remote(host, again=False, plain=False):
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
-    if len(args) > 1 or flags - {"--again", "--plain", "--forget", "--remote"}:
-        sys.exit("Usage: python webos.py [TV address] [--again] [--plain] [--remote]   or   python webos.py --forget")
+    if len(args) > 1 or flags - {"--again", "--plain", "--forget", "--remote", "--all"} or ("--all" in flags and "--remote" not in flags):
+        sys.exit("Usage: python webos.py [TV address] [--again] [--plain] [--remote [--all]]   or   python webos.py --forget")
     if "--forget" in flags:
         forget()
         sys.exit(0)
@@ -771,6 +801,9 @@ if __name__ == "__main__":
         print(f"Found one, address ending in {last(tvs[0])} ({how}).", flush=True)
         args = tvs
     try:
-        (remote if "--remote" in flags else pair)(args[0], "--again" in flags, "--plain" in flags)
+        if "--remote" in flags:
+            remote(args[0], "--again" in flags, "--plain" in flags, "full" if "--all" in flags else "keys")
+        else:
+            pair(args[0], "--again" in flags, "--plain" in flags)
     except (OSError, ValueError) as e:
         sys.exit(f"NOT CONNECTED: {e}")

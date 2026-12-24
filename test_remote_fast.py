@@ -1348,8 +1348,8 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     class FakeKeys:  # stands in for the link to the TV: records the key names, can be made to fail
         sent, fail, opened = [], False, []
 
-        def __init__(self, host, prompt=True):
-            FakeKeys.opened.append((host, prompt))
+        def __init__(self, host, prompt=True, want="keys"):
+            FakeKeys.opened.append((host, prompt) if want == "keys" else (host, prompt, want))
             self.facts = {"deviceOS": "webOS", "deviceOSReleaseVersion": "3.4.3", "modelName": "FAKE-LG", "major_ver": "05",
                           "minor_ver": "30.50", "port": 3001, "tls": True, "kind": "keys"}
 
@@ -1357,6 +1357,19 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
             if FakeKeys.fail:
                 raise OSError("gone")
             FakeKeys.sent.append(name)
+
+        def call(self, what, payload=None):
+            if FakeKeys.fail:
+                raise OSError("gone")
+            FakeKeys.sent.append((what, payload))
+            if what == "volume":
+                return {"volume": 12, "muted": False}
+            if what == "apps":
+                return {"launchPoints": [{"id": "netflix", "title": "Netflix"}, {"id": "com.x.tv", "title": "Zeta\x1b[2J"},
+                                         {"id": "bad id;rm", "title": "x"}, "junk", {"id": 5}]}
+            if what == "text" and payload["text"] == "no":
+                raise OSError("the TV said: 401 insufficient permissions")
+            return {"returnValue": True}
 
         def close(self):
             pass
@@ -1388,7 +1401,7 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
         return f.out[0]
 
     assert lg_ask("GET", "") == 200 and b"<html class=lg>" in LF.body and b"<html class=lg>" not in ns["page"](TOKEN).encode()
-    assert b".lg .apps" in LF.body and b"<div class=adb><h2>Song" in LF.body, "what an LG cannot do is hidden by one class"
+    assert b".lg:not(.ca) .apps" in LF.body and b"<div class=adb><h2>Song" in LF.body, "what an LG cannot do is hidden by one class"
     assert lg_ask("POST", "key/OK") == 200 and FakeKeys.sent == ["ENTER"] and FakeKeys.opened == [("192.0.2.9", False)], "one key, the TV never made to ask"
     assert lg_ask("POST", "vol/up/3") == 200 and FakeKeys.sent[1:] == ["VOLUMEUP"] * 3
     assert lg_ask("POST", "jump/Left") == 200 and FakeKeys.sent[4:] == ["LEFT"] * 5
@@ -1403,6 +1416,7 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     assert lg_ask("GET", "tv") == 200
     about = _json.loads(LF.body)
     assert about["brand"] == "LG" and about["model"] == "FAKE-LG" and about["webos"] == "3.4.3" and about["apps"] == [] and "sdk" in about
+    assert about["can"] == {"apps": False, "vol": False, "kb": False} and about["lgapps"] == [], "the first key: keys only, the TV is asked nothing more"
     assert lg_ask("GET", "health") == 200
     h = _json.loads(LF.body)
     assert h["lg"] and len(h["flaws"]) == 5 and {f["state"] for f in h["flaws"]} == {"untested"}, "webOS 3: no flaw confirmed on it, none called safe"
@@ -1417,6 +1431,65 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     FakeKeys.fail = False
     assert lg_ask("POST", "key/OK") == 200 and len(FakeKeys.opened) == 2, "the next tap opens the link again"
     assert lg_ask("GET", "stats") == 200 and b"LG link open" in LF.body
+    # The wider key (python webos.py --remote --all): apps from the TV's own list, the volume level, typing.
+    kind[0] = "full"
+    assert lg_ask("GET", "tv") == 200
+    about = _json.loads(LF.body)
+    assert about["can"] == {"apps": True, "vol": True, "kb": True} and about["apps"] == ["Netflix"]
+    assert about["lgapps"] == [["netflix", "Netflix"], ["com.x.tv", "Zeta?[2J"]], "the TV's list, control characters taken out; an id that is not an id is left out"
+    assert lg_ask("GET", "vol") == 200 and _json.loads(LF.body) == {"v": 12, "max": 100}
+    assert lg_ask("POST", "app/Netflix") == 200 and FakeKeys.sent[-1] == ("launch", {"id": "netflix"})
+    assert lg_ask("POST", "lgapp/com.x.tv") == 200 and FakeKeys.sent[-1] == ("launch", {"id": "com.x.tv"})
+    n = len(FakeKeys.sent)
+    for refused in ("app/Prime", "lgapp/not.listed", "lgapp/bad%20id%3Brm", "type/a%3Bb", "del/99", "snd/Night", "find/abc"):
+        assert lg_ask("POST", refused) == 404, refused
+    assert len(FakeKeys.sent) == n, "an app the TV did not list, or text with a sign in it, is never sent"
+    assert lg_ask("POST", "type/star%20wars") == 200 and FakeKeys.sent[-1] == ("text", {"text": "star wars", "replace": 0})
+    assert lg_ask("POST", "del/3") == 200 and FakeKeys.sent[-1] == ("delete", {"count": 3})
+    assert lg_ask("POST", "key/Enter") == 200 and FakeKeys.sent[-1] == ("enter", None)
+    assert lg_ask("POST", "type/no") == 503 and lns["_lg"] is not None, "a refusal by the TV is not answered ok, and the link stays"
     assert not [t for t in tried[before:] if t[0].startswith(("subprocess.", "os."))], "no adb, no program at all, on the LG way in"
+    # A phone paired by the QR code is also told on the TV's own screen, and the request does not wait for the TV.
+    lns["lg_note"]("SGA SecRemote: a phone was paired")
+    for _ in range(100):
+        if FakeKeys.sent[-1] == ("note", {"message": "SGA SecRemote: a phone was paired"}):
+            break
+        _time.sleep(0.02)
+    assert FakeKeys.sent[-1] == ("note", {"message": "SGA SecRemote: a phone was paired"})
+    assert 'lg_note("SGA SecRemote: a phone was paired")' in open(lpath, encoding="utf-8").read().split('ev("phone paired with the QR code", ip)')[1][:200]
+    # setup.py --lg: one command. It asks the TV for the wider key (once: a key that is there is kept), makes the
+    # certificate and the secrets, shows the QR code and starts the remote; with the keys-only key it still starts.
+    shutil.copy(os.path.join(here, "setup.py"), lgdir)
+    spath = os.path.join(lgdir, "setup.py")
+    sl = {"__name__": "setup_lg", "__file__": spath}
+    exec(compile(open(spath, encoding="utf-8").read(), spath, "exec"), sl)
+    did = []
+    sl["step_cert"] = lambda host: did.append(("cert", host)) or True
+    sl["step_secrets"] = lambda: did.append("secrets")
+    sl["pair"] = lambda starting=False: did.append(("pair", starting))
+    sl["subprocess"] = type("S", (), {"run": staticmethod(lambda cmd, **k: did.append(os.path.basename(cmd[1])) or type("R", (), {"returncode": 0}))})
+    def setup_lg():
+        del did[:], FakeKeys.opened[:]
+        old_argv, sys.argv = sys.argv, ["setup.py", "--lg"]
+        old, sys.stdout = sys.stdout, io.StringIO()
+        try:
+            sl["main"]()
+        except SystemExit as e:
+            return e.code, sys.stdout.getvalue()
+        finally:
+            sys.stdout, sys.argv = old, old_argv
+    kind[0] = "keys"
+    code, out = setup_lg()
+    assert code == 0 and FakeKeys.opened == [("192.0.2.9", True, "full")], "the TV is asked for the wider key, by a person in front of it"
+    assert did == [("cert", "192.0.2.9"), "secrets", ("pair", True), "remote_fast.py"], did
+    kind[0] = "full"
+    code, out = setup_lg()
+    assert code == 0 and not FakeKeys.opened and "already there: kept" in out and did[-1] == "remote_fast.py", "run again: the TV is not asked twice"
+    kind[0] = "small"
+    code, out = setup_lg()
+    assert "webos.py --remote" in str(code) and "remote_fast.py" not in did, "no key for the buttons: it says what to run, and starts nothing"
+    open(os.path.join(lgdir, "tv.txt"), "w").write("192.0.2.20:5555")
+    code, out = setup_lg()
+    assert "Android TV" in str(code) and not did, "a folder set up for an Android TV is left alone"
     del sys.modules["webos"]
 print("all checks passed")

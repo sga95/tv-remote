@@ -2,7 +2,7 @@
 
 A guide for someone who knows computers and networks but has never seen this project. It explains what the thing is, how it talks to the TV, every command and what each one does, what it leaves on the computer, and how to undo it.
 
-An experiment on a branch, in no release. **The first connection works, and a test page with ten buttons on the computer itself. Since the same day the real remote (the phone page, `remote_fast.py`) presses the keys of an LG too, with everything that needs adb switched off (section 4.5); that last part passed its checks against a stand-in TV and is not tried on a real set yet.** Tried on one real set on 2026-12-24, an LG of 2016 with webOS 3.4.3: it connected on port 3001 with TLS and accepted the small request, with one permission. The same day the test page pressed buttons on that set: the TV gave the pointer and key permissions to the unsigned request too, so LG's signed one was never sent.
+An experiment on a branch, in no release. **The first connection works, and a test page with ten buttons on the computer itself. Since the same day the real remote (the phone page, `remote_fast.py`) runs for an LG too: the keys, and with a wider key the installed apps, the volume level and typing, with everything that needs adb switched off (section 4.5). That last part passed its checks against a stand-in TV and is not tried on a real set yet; whether webOS 3 gives the wider key is not known.** Tried on one real set on 2026-12-24, an LG of 2016 with webOS 3.4.3: it connected on port 3001 with TLS and accepted the small request, with one permission. The same day the test page pressed buttons on that set: the TV gave the pointer and key permissions to the unsigned request too, so LG's signed one was never sent.
 
 ## 1. What this is
 
@@ -108,29 +108,27 @@ The page answers this computer only: it listens on 127.0.0.1, not on the network
 
 If the TV keeps the buttons from the small request it says `The TV does not give the buttons to the small request ...` and asks again with LG's standard signed one, which carries wide permissions (section 10).
 
-### 4.5 The real remote, on the phone (keys only)
+### 4.5 The real remote, on the phone
 
-After 4.4 worked once (the TV gave the key for the buttons), the remote itself can use that key. In the same folder, with no `tv.txt` in it:
-
-```bash
-cd ~/tv-remote-lg && git pull && .venv/Scripts/python setup.py --lg && .venv/Scripts/python -u remote_fast.py
-```
-
-and, in a second terminal, to pair the phone with a QR code:
+One command, in front of the TV, with the phone at hand. In the same folder, with no `tv.txt` in it, after 4.1 connected once:
 
 ```bash
-cd ~/tv-remote-lg && .venv/Scripts/python setup.py --pair
+cd ~/tv-remote-lg && git pull && python -m venv .venv && .venv/Scripts/python -u setup.py --lg
 ```
 
-| Part | What it does |
-|---|---|
-| `setup.py --lg` | Makes what the remote needs and an LG setup lacks: the TLS certificate for this computer's address (needs `openssl`; Git for Windows brings it) and the two secrets. Asks nothing of the TV. Safe to run again. |
-| `remote_fast.py` | The remote. Finding no `tv.txt` and a `tv_webos.txt`, it runs for the LG: it opens the link with the saved key and serves the phone page on port 8765 of the home network. Leave the window open. Windows may ask once to let Python through the firewall: allow it on private networks. |
-| `setup.py --pair` | A QR code for the phone, valid once, for 10 minutes. The phone's browser warns about the certificate, as explained on the screen. |
+What happens, in order:
+
+1. **The TV shows "Allow?" once more: press OK on the TV's remote.** The key so far was given for the note and the buttons; the whole remote also asks for the list of installed apps and opening one, the volume level, and typing text (`READ_INSTALLED_APPS`, `LAUNCH`, `CONTROL_AUDIO`, `CONTROL_INPUT_TEXT`), still without LG's signed request and still without power or settings. If the TV says no, the remote starts with the keys only.
+2. It makes the TLS certificate for this computer's address (needs `openssl`; Git for Windows brings it) and the two secrets. What is there already is kept.
+3. It shows a QR code: point the phone's camera at it. The code works once, for 10 minutes. The phone's browser warns about the certificate, as explained on the screen.
+4. It starts the remote. Leave the window open; Ctrl+C stops it. Windows may ask once to let Python through the firewall: allow it on private networks.
+5. When the phone is paired, the TV shows a short note, "SGA SecRemote: a phone was paired". Each later pairing shows it too, so one the owner did not make does not pass unseen.
+
+Later starts: the same command. It asks the TV nothing more, shows a new code (not needed for a phone already paired) and starts the remote. `setup.py --pair` in a second terminal gives a code for one more phone; `python webos.py --remote --all` asks the TV for the wider key without starting anything.
 
 The computer must stay on while the remote is used. A Raspberry Pi in its place is a later step.
 
-**What works on an LG, and what is off.** The remote was written for Android TV, through adb. An LG gives it one thing: the keys of a remote.
+**What works on an LG, and what is off.** The remote was written for Android TV, through adb. An LG gives it the keys of a remote and a few calls of its own service.
 
 | On the page | On an LG |
 |---|---|
@@ -138,13 +136,16 @@ The computer must stay on while the remote is used. A Raspberry Pi in its place 
 | Vol+, Vol-, Mute, Ch+, Ch-, the number pad, Input | Work (Input opens the TV's list of inputs). |
 | Standby | Works: it is the TV's power key. A TV switched off this way does not answer the network: it is switched on with its own remote. |
 | Flick to jump 5 | Works: the same arrow five times. |
+| The volume bar | With the wider key: shows the TV's level. |
+| Keyboard | With the wider key: types into the field that is open on the TV (a search box), deletes, sends Enter. Letters, digits and spaces only, as on Android. |
+| App buttons, "Apps on the TV" | With the wider key: the four app buttons the TV has installed, and a list of everything the TV says it can open. Only an app the TV listed can be asked for. |
+| Removing an app | Not possible: the TV's remote service has no call for it. It is done on the TV (hold OK on the app in the home bar). |
 | Play/Pause, Language | Greyed out. The TV has separate Play and Pause keys and does not say which is due; in most apps OK does it. |
-| Keyboard, the volume bar | Greyed out: typing text and reading the volume level need permissions this remote does not ask for. |
-| App buttons, Sound | Hidden. |
+| Sound | Hidden. |
 | Song, Privacy, Security, Optimize TV, Clean restart, Turn off completely | Hidden: they read or change Android through adb. |
 | Known flaws | Shows the LG's own: model, webOS version and firmware as the TV states them, how the remote is let in, and the known flaws of the service it uses (section 10), each marked "confirmed on this generation" or "not tried on this version". Nothing is tried on the TV. |
 
-The server refuses the same things the page hides: a request for an app, text or a setting gets 404 and nothing is sent to the TV. The remote never makes the TV show its "Allow?" question: without a saved key for the buttons the page says to run `webos.py --remote` once, in front of the TV.
+With the keys-only key the volume bar, the keyboard and the apps stay off, as before. The server refuses the same things the page hides: a request for something the key does not cover, an app the TV did not list, or a setting gets 404 and nothing is sent to the TV. The remote itself never makes the TV show its "Allow?" question: that is done by `setup.py --lg` or `webos.py`, by a person in front of the TV.
 
 ## 5. What it does, step by step
 
@@ -234,10 +235,11 @@ Nothing else: no service, no startup entry, no firewall change, no package.
 | `saved`, `pair`, `forget` | The rule on when the saved key is sent, the whole first connection, the clean-up. |
 | `enter` | Connect and be let in: what `pair` and the buttons share. |
 | `Keys`, `BUTTONS`, `ask` | The pointer socket and the ten buttons it may press. |
+| `FULL`, `CALLS`, `Keys.call` | The wider request (`--remote --all`) and the only calls that can be made with it: volume level, app list, open an app, text, the note. |
 | `serve`, `PAGE`, `remote` | The test page on 127.0.0.1. |
 | `FLAWS`, `flaws`, `report` | The known flaws of the TV's service and how they are compared with the version the TV states. |
-| in `remote_fast.py`: `WEBOS`, `LG_KEYS`, `lg`, `lg_presses`, `lg_profile`, `lg_health` | The real remote on an LG: when it is used, the keys it may press, the link, and what the page is told. |
-| in `setup.py`: `lg` | `setup.py --lg`: certificate and secrets, no adb. |
+| in `remote_fast.py`: `WEBOS`, `LG_KEYS`, `lg`, `lg_presses`, `lg_call`, `lg_do`, `lg_note`, `lg_profile`, `lg_health` | The real remote on an LG: when it is used, the keys it may press, the link, the calls, the note on the TV when a phone is paired, and what the page is told. |
+| in `setup.py`: `lg` | `setup.py --lg`: the wider key, certificate, secrets, QR code and start, no adb. |
 | `diagnose`, `advice` | What it says when it cannot connect. |
 
 `test_webos.py` holds one case for each line of the tables in section 10.
@@ -281,6 +283,8 @@ No third-party package is used, so there is no dependency to check for known fla
 - The page can now press the power key and the numbers, behind the same gate as for Android: TLS, a secret in the address, a paired phone.
 - **The cost of leaving it on.** A remote that is always ready needs LG Connect Apps always on, and that is the door the known flaws are in. On webOS 3 none of them is confirmed and none is excluded. On a TV that gets no more updates this is the main thing to weigh, more than anything in this script.
 - After each connection the script prints, and the page shows, the known flaws next to the version the TV states. It is a comparison of version numbers: nothing is tried on the TV.
+- **The wider key (`setup.py --lg`, `webos.py --remote --all`).** Four more permissions, asked unsigned: read the installed apps, open one, the volume, text input. Still not in it: power (the Standby button is the remote's own power key), settings, alerts. With it a paired phone can type into whatever field is open on the TV and open any app the TV lists; the server passes only letters, digits and spaces, only app ids the TV itself listed, and only the calls named in `CALLS`. Whether webOS 3 gives these to an unsigned request is not known; if it does not, `setup.py --lg` says so and the TV is asked with LG's signed request, which is wide (above).
+- **A note on the TV at each pairing.** When a phone is paired by the QR code the TV shows "SGA SecRemote: a phone was paired": the people in the room see a pairing they did not make.
 
 ## 11. Privacy on the TV itself
 

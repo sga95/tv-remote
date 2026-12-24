@@ -61,7 +61,8 @@ def fake_tv(srv, how, times=1):
         except OSError:
             return
         c.settimeout(None)
-        one_visit(c, how)
+        with contextlib.suppress(ValueError):  # a client that leaves mid-visit (it was told to stop) ends the visit
+            one_visit(c, how)
 
 
 def one_visit(c, how):
@@ -122,6 +123,7 @@ def one_visit(c, how):
                 with contextlib.suppress(OSError, ValueError):  # stays open, as a TV does, and says what it is when asked
                     while True:
                         q = read_frame(f)
+                        SEEN.append(q)
                         c.sendall(frame({"type": "response", "id": q["id"], "payload": {"modelName": "FAKE-TV\x1b[2J", "deviceUUID": "1"}}))
         elif how == "huge":
             c.sendall(bytes([0x81, 127]) + struct.pack(">Q", 1 << 40))
@@ -385,6 +387,37 @@ with tempfile.TemporaryDirectory() as tmp:
         raise AssertionError("a socket elsewhere must not be followed")
     except OSError as e:
         assert "not its own" in str(e), str(e)
+    srv.close()
+    for t in ts:
+        t.join(5)
+
+    # The wider request (--remote --all): asked afresh and unsigned, power and settings still not in it; a call goes
+    # by its name in CALLS and nothing else can be asked; what the TV says about itself is kept, cleaned.
+    del SEEN[:]
+    srv, ts = tv("buttons", 2)
+    with contextlib.redirect_stdout(io.StringIO()):
+        keys = webos.Keys("127.0.0.1", again=True, plain=True, want="full")
+        got = keys.call("launch", {"id": "netflix"})
+    assert SEEN[0]["payload"]["manifest"] == {"manifestVersion": 1, "appVersion": "1.1", "permissions": webos.FULL}
+    assert not {"CONTROL_POWER", "WRITE_SETTINGS", "WRITE_NOTIFICATION_ALERT"} & set(webos.FULL) and open(webos.TV_FILE).read().split()[1] == "full"
+    assert SEEN[-1]["uri"] == "ssap://system.launcher/launch" and SEEN[-1]["payload"] == {"id": "netflix"} and got["modelName"].startswith("FAKE-TV")
+    assert keys.facts["modelName"] == "FAKE-TV?[2J" and keys.facts["kind"] == "full" and "deviceUUID" not in keys.facts
+    try:
+        keys.call("ssap://system/turnOff")
+        raise AssertionError("only the names of CALLS")
+    except KeyError:
+        pass
+    keys.close(); srv.close()
+    for t in ts:
+        t.join(5)
+    # A program nobody sits at (the real remote) never makes the TV ask: without a key this TV takes, it stops.
+    srv, ts = tv("buttons", 1)  # another port: the saved key is kept back
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            webos.Keys("127.0.0.1", plain=True, prompt=False)
+        raise AssertionError("no key, no question on the TV")
+    except OSError as e:
+        assert "no saved key" in str(e), str(e)
     srv.close()
     for t in ts:
         t.join(5)
