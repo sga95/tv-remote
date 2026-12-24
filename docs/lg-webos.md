@@ -140,6 +140,8 @@ It stops a remote or test page that still runs (on Windows it ends the Python pr
 
 Later starts: the same command. It asks the TV nothing more, shows a new code (not needed for a phone already paired) and starts the remote. `setup.py --pair` in a second terminal gives a code for one more phone; `python webos.py --remote --all` asks the TV for the wider key without starting anything.
 
+**When the router gives the TV another address** (seen after the TV was unplugged for a minute): the remote follows it by itself. If nobody answers at the saved address, it looks for LG TVs on the home network and opens a TLS connection to each; only the one that shows the same certificate as when it gave the key gets the key, and its new address is saved. The TLS handshake proves the device holds that certificate's private key, so another device at any address is never handed the key, and the TV asks nothing again. The first press after a move takes some seconds. A key given without TLS (`--plain`) is never followed: run `python webos.py` again. Checked against stand-ins only, not on a real TV.
+
 The computer must stay on while the remote is used. A Raspberry Pi in its place is a later step.
 
 ### 4.6 Remove an app, by keys (not tried on a real TV)

@@ -503,6 +503,31 @@ def forget():
           "To close the door on the TV: Settings > Network > LG Connect Apps: Off.")
 
 
+def follow(host):
+    """The TV's address now, when it no longer answers at host, where its key was given (the router gave it another
+    one); "" if it is not found. Only a TV that shows, in a TLS handshake, the same certificate as when it gave the
+    key is followed: the handshake proves it holds that certificate's private key, so a device that merely sits on
+    the network is never handed the key. A key given without TLS has no certificate and is never followed."""
+    key, where, kind, pin = saved()
+    old, _, port = where.rpartition(":")
+    if not key or not pin or not port.isdigit():
+        return ""
+    if old != host:  # already followed (by another run): the address on file is the one to try
+        return old
+    for a in [a for a in find() if a != host] or [a for a in look(own_networks())[0] if a != host]:
+        try:
+            ws = WS(a, int(port), True)
+        except (OSError, ValueError):
+            continue
+        same = ws.pin == pin
+        ws.close()
+        if same:
+            write_private(TV_FILE, f"{a}:{port} {kind} {pin}")
+            note("The TV has a new address, ending in " + last(a) + ": same certificate as before, followed.", flush=True)
+            return a
+    return ""
+
+
 def enter(host, again=False, plain=False, fresh=("small", "signed"), usable=None, prompt=True):
     """Connect and be let in, with the saved key or by the TV's prompt. Returns (ws, port, tls).
     fresh: the requests to try, in order, when the TV has to be asked; usable: the requests whose saved key will do
@@ -603,11 +628,18 @@ class Keys:
         self.open(again)
 
     def open(self, again=False):
-        wide = False
+        wide = moved = False
         usable = ("full", "signedfull") if self.want == "full" else ("keys", "signedkeys", "full", "signedfull")
         while True:
             fresh = ("signed" + self.want,) if wide else (self.want, "signed" + self.want)
-            ws, port, tls = enter(self.host, again or wide, self.plain, fresh, usable, self.prompt)
+            try:
+                ws, port, tls = enter(self.host, again or wide, self.plain, fresh, usable, self.prompt)
+            except OSError as e:  # nobody at the saved address: has the router moved the TV?
+                new = "" if again or moved or not str(e).startswith("no usable answer") else follow(self.host)
+                if not new:
+                    raise
+                self.host, moved = new, True
+                continue
             try:
                 where = urlsplit(str(ask(ws, "ssap://com.webos.service.networkinput/getPointerInputSocket", "sock").get("socketPath", "")))
                 break

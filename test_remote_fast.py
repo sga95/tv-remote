@@ -1358,10 +1358,11 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     wb = importlib.util.module_from_spec(spec); spec.loader.exec_module(wb)
 
     class FakeKeys:  # stands in for the link to the TV: records the key names, can be made to fail
-        sent, fail, opened, front = [], False, [], "com.x.tv"
+        sent, fail, opened, front, at = [], False, [], "com.x.tv", ""
 
         def __init__(self, host, prompt=True, want="keys"):
             FakeKeys.opened.append((host, prompt) if want == "keys" else (host, prompt, want))
+            self.host = FakeKeys.at or host  # the address the link ended on: another one when webos followed the TV
             self.facts = {"deviceOS": "webOS", "deviceOSReleaseVersion": "3.4.3", "modelName": "FAKE-LG", "major_ver": "05",
                           "minor_ver": "30.50", "port": 3001, "tls": True, "kind": "keys"}
 
@@ -1468,6 +1469,9 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
         assert lg_ask("POST", "lgclose/front") == 503 and FakeKeys.sent[n:] == [("foreground", None)], odd + ": the TV's home or a made-up id is never closed"
     FakeKeys.front = "com.x.tv"
     assert lg_ask("POST", "lgclose/other") == 404
+    FakeKeys.at, lns["_lg"] = "192.0.2.77", None  # the router moved the TV and webos followed it: the remote uses the new address
+    assert lg_ask("POST", "key/OK") == 200 and lns["TV"] == "192.0.2.77:3001", lns["TV"]
+    FakeKeys.at = ""
     assert lg_ask("POST", "type/no") == 503 and lns["_lg"] is not None, "a refusal by the TV is not answered ok, and the link stays"
     assert not [t for t in tried[before:] if t[0].startswith(("subprocess.", "os."))], "no adb, no program at all, on the LG way in"
     # A phone paired by the QR code is also told on the TV's own screen, and the request does not wait for the TV.

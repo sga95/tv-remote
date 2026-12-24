@@ -474,6 +474,31 @@ for server, home, expected in ((b"WebOS/4.1.0 UPnP/1.0 webOSTV/1.0", True, ["127
     t.join(2); u.close()
     webos.HOME = saved_home
 
+# A TV whose address changed is followed only to the device that shows the certificate it had when it gave the key.
+with tempfile.TemporaryDirectory() as tmp:
+    kept = webos.KEY_FILE, webos.TV_FILE, webos.WS, webos.find, webos.look
+    webos.KEY_FILE, webos.TV_FILE = os.path.join(tmp, "k"), os.path.join(tmp, "t")
+
+    class Shown:  # stands in for a TLS handshake: 192.168.1.34 shows the TV's certificate, any other address its own
+        def __init__(self, host, port, tls, path="/"):
+            assert tls and port == 3001, "a TV is looked for only over TLS, on the port that gave the key"
+            self.pin = "PIN" if host == "192.168.1.34" else "OTHER"
+
+        def close(self):
+            pass
+
+    webos.WS, webos.look = Shown, (lambda mine, wait=2.5: ([], 0))
+    webos.write_private(webos.KEY_FILE, KEY)
+    webos.write_private(webos.TV_FILE, "192.168.1.24:3001 full PIN")
+    webos.find = lambda: ["192.168.1.24", "192.168.1.99"]
+    assert webos.follow("192.168.1.24") == "" and "1.24:3001" in open(webos.TV_FILE).read(), "another certificate: not followed, nothing rewritten"
+    webos.find = lambda: ["192.168.1.99", "192.168.1.34"]
+    assert webos.follow("192.168.1.24") == "192.168.1.34" and open(webos.TV_FILE).read().split() == ["192.168.1.34:3001", "full", "PIN"]
+    assert webos.follow("192.168.1.24") == "192.168.1.34", "a second run takes the address on file"
+    webos.write_private(webos.TV_FILE, "192.168.1.24:3000 full")
+    assert webos.follow("192.168.1.24") == "", "a key given without TLS has no certificate: never followed"
+    webos.KEY_FILE, webos.TV_FILE, webos.WS, webos.find, webos.look = kept
+
 # Standard library only, nothing that downloads or starts programs, no dynamic code.
 src = open(webos.__file__, encoding="utf-8").read()
 assert not any(w in src for w in ("urllib.request", "urlopen", "subprocess", "os.system", "http.client", "eval(", "exec(", "pickle", "shell")), "webos.py only talks to the TV"

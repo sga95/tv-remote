@@ -839,13 +839,12 @@ def lg(names, tap=False):
         ST["dropped"] += 1
         return False
     try:
-        if _lg is None:
-            ST["restarts"] += 1
-            _lg = webos.Keys(TV.rpartition(":")[0], prompt=False)
+        lg_open()
         for n, name in enumerate(names):
             if n:
                 time.sleep(0.03)  # the same key several times (volume, jump): a breath between presses
             _lg.send(name)
+        lg_moved()
     except (OSError, ValueError) as e:
         if _lg:
             _lg.close()
@@ -861,6 +860,24 @@ def lg(names, tap=False):
         ST["ms_sum"] += ms
         ST["ms_max"] = max(ST["ms_max"], ms)
     return True
+
+
+def lg_open():
+    """The link to the LG TV, opened with the saved key if it is closed."""
+    global _lg
+    if _lg is None:
+        ST["restarts"] += 1
+        _lg = webos.Keys(TV.rpartition(":")[0], prompt=False)
+    return _lg
+
+
+def lg_moved():
+    """After the link was used: if the TV had moved, webos followed it (same certificate only) while opening the
+    link, and the new address is the one this program uses from then on."""
+    global TV
+    if _lg.host != TV.rpartition(":")[0]:
+        ev("the LG TV has a new address: same certificate, followed", _lg.host)
+        TV = _lg.host + ":" + TV.rpartition(":")[2]
 
 
 def lg_presses(kind, name):
@@ -881,10 +898,12 @@ def lg_call(what, payload=None, tap=False):
     if not _lock.acquire(timeout=1 if tap else 5):
         return None
     try:
-        if _lg is None:
-            ST["restarts"] += 1
-            _lg = webos.Keys(TV.rpartition(":")[0], prompt=False)
-        return _lg.call(what, payload)
+        lg_open()
+        try:
+            return _lg.call(what, payload)
+        finally:
+            if _lg:
+                lg_moved()
     except (OSError, ValueError) as e:
         if not str(e).startswith("the TV said"):  # not a refusal: the link is gone
             if _lg:
