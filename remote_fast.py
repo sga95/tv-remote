@@ -56,6 +56,7 @@ WEBOS = "" if TV else _cfg("tv_webos.txt").split(" ")[0]
 if WEBOS:
     import webos
     TV = WEBOS
+    webos.QUIET = True  # the link's own remarks stay out of the remote's window
 if not TV:
     sys.exit("tv.txt is missing: put the TV address and port in it, for example 192.168.1.50:5555")
 if ":" not in TV:
@@ -2815,8 +2816,17 @@ if __name__ == "__main__":
             break
         except OSError:  # no network yet (started at logon, before Wi-Fi): wait, since stopping here would never recover
             time.sleep(5)
-    print(connected, f"\nOpen on phone: https://{ip}:{PORT}/{TOKEN}\nOwner panel (remote + status): https://{ip}:{PORT}/{ADMIN}", flush=True)
-    if not DEVS:
+    if WEBOS:  # an LG TV: one short block to read, the same shape as the setup's screen above it
+        f = lg_facts()
+        print(f"\n   REMOTE ON      {('LG ' + str(f.get('modelName', 'TV'))).strip()}, webOS {f.get('deviceOSReleaseVersion', '?')}" if f
+              else "\n   REMOTE ON      the TV does not answer yet (is it on, with LG Connect Apps on?): tried again on the first tap")
+        print(f"   Phone          https://{ip}:{PORT}/{TOKEN}\n   Owner panel    https://{ip}:{PORT}/{ADMIN}")
+        print("   Paired phones  " + (str(len(DEVS)) if DEVS else "none yet: scan the square above"))
+        print("   Stop           close this window, or press Ctrl+C\n")
+        print("   The two links are secrets: never photograph or share them.\n", flush=True)
+    else:
+        print(connected, f"\nOpen on phone: https://{ip}:{PORT}/{TOKEN}\nOwner panel (remote + status): https://{ip}:{PORT}/{ADMIN}", flush=True)
+    if not DEVS and not WEBOS:
         print("No phone is paired yet. Easiest: in a second window, in this folder, run  python setup.py --pair  and point the "
               "phone's camera at the code (python3 on macOS and Linux).", flush=True)
     if sys.platform == "win32":  # the watch reads tasklist and netstat, which exist on Windows only
@@ -2831,5 +2841,6 @@ if __name__ == "__main__":
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(cert, key)
     srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)  # see H.setup
-    print("TLS on: use https://", flush=True)
+    if not WEBOS:
+        print("TLS on: use https://", flush=True)
     srv.serve_forever()

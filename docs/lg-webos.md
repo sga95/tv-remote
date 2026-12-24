@@ -126,6 +126,18 @@ What happens, in order:
 4. It starts the remote. Leave the window open; Ctrl+C stops it. Windows may ask once to let Python through the firewall: allow it on private networks.
 5. When the phone is paired, the TV shows a short note, "SGA SecRemote: a phone was paired". Each later pairing shows it too, so one the owner did not make does not pass unseen.
 
+**Stop it, and check that it is off.** Closing the window or Ctrl+C stops the remote. To be sure nothing of it is left running:
+
+```bash
+sh lg.sh stop
+```
+
+It stops a remote or test page that still runs (on Windows it ends the Python process that listens on the remote's port, and no other program), then checks that nothing answers on ports 8765 and 8770 of this computer, lists the files the setup left, and says what only a person can undo (LG Connect Apps on the TV, the phone's bookmark, the Windows firewall permission). It ends with `ALL OFF.` or with `NOT ALL OFF` and the lines marked `STILL`. `sh lg.sh off` does the same and also deletes the TV's key, the secrets, the certificate and the paired phones: the next start asks the TV again.
+
+**By double-click, on Windows.** In the folder: `lg-start.cmd` starts the remote in a window of its own (close the window to stop it; it then runs the same check), `lg-stop.cmd` runs the check alone. They install nothing, start nothing at logon and need no administrator rights; a shortcut to them can be put on the desktop. This is not a Windows service on purpose: a service would keep the remote, and with it LG Connect Apps on the TV, always on.
+
+**What the window shows.** One short screen: what is ready (TV key, certificate, secrets), the QR code with its link written out below it, then the remote's block (the TV, the two links, how to stop). The two links are secrets: the window is not to be photographed.
+
 Later starts: the same command. It asks the TV nothing more, shows a new code (not needed for a phone already paired) and starts the remote. `setup.py --pair` in a second terminal gives a code for one more phone; `python webos.py --remote --all` asks the TV for the wider key without starting anything.
 
 The computer must stay on while the remote is used. A Raspberry Pi in its place is a later step.
@@ -241,7 +253,8 @@ Nothing else: no service, no startup entry, no firewall change, no package.
 | `serve`, `PAGE`, `remote` | The test page on 127.0.0.1. |
 | `FLAWS`, `flaws`, `report` | The known flaws of the TV's service and how they are compared with the version the TV states. |
 | in `remote_fast.py`: `WEBOS`, `LG_KEYS`, `lg`, `lg_presses`, `lg_call`, `lg_do`, `lg_note`, `lg_profile`, `lg_health` | The real remote on an LG: when it is used, the keys it may press, the link, the calls, the note on the TV when a phone is paired, and what the page is told. |
-| `lg.sh` | The short command: update, virtual environment, `setup.py --lg`. |
+| `lg.sh`, `lg-start.cmd`, `lg-stop.cmd` | The short command (update, virtual environment, `setup.py --lg`; `stop` and `off`), and start and stop by double-click on Windows. |
+| in `setup.py`: `lg_off`, `answering`, `listeners` | `--lg-stop` and `--lg-off`: stop, check the ports, delete, report. |
 | in `setup.py`: `lg` | `setup.py --lg`: the wider key, certificate, secrets, QR code and start, no adb. |
 | `diagnose`, `advice` | What it says when it cannot connect. |
 
@@ -305,7 +318,7 @@ Asked by the owner: switch off the microphone and whatever else collects data. W
 
 ## 12. Undo
 
-1. Stop `remote_fast.py` if it runs (Ctrl+C). `cd ~/tv-remote-lg && .venv/Scripts/python -u webos.py --forget` deletes the key and the TV's address.
+1. `cd ~/tv-remote-lg && sh lg.sh off` stops the remote if it runs, checks that nothing of it answers any more, and deletes the key, the TV's address, the secrets, the certificate and the paired phones. (Only the first connection was made: `.venv/Scripts/python -u webos.py --forget` deletes the key and the address.)
 2. Delete the folder `~/tv-remote-lg` (the virtual environment goes with it).
 3. On the TV: Settings > Network > LG Connect Apps: Off. This closes the door the script used.
 4. If a VPN setting was changed for this (NordVPN: Stay invisible on LAN), put it back.

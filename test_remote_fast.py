@@ -1494,7 +1494,7 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     assert did == [("cert", "192.0.2.9"), "secrets", ("pair", True), "remote_fast.py"], did
     kind[0] = "full"
     code, out = setup_lg()
-    assert code == 0 and not FakeKeys.opened and "already there: kept" in out and did[-1] == "remote_fast.py", "run again: the TV is not asked twice"
+    assert code == 0 and not FakeKeys.opened and "LOOK AT THE TV" not in out and "TV key" in out and did[-1] == "remote_fast.py", "run again: the TV is not asked twice"
     kind[0] = "small"
     code, out = setup_lg()
     assert "webos.py --remote" in str(code) and "remote_fast.py" not in did, "no key for the buttons: it says what to run, and starts nothing"

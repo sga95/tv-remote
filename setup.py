@@ -15,7 +15,7 @@ python setup.py --check  does not change anything: it looks at everything that c
 python setup.py --pair   shows a one-time QR code that pairs one more phone (valid once, for 10 minutes).
 Works the same on Windows, macOS and Linux.
 Standard library only. It does not change firewall, startup or system settings: it prints the commands for you to run."""
-import ipaddress, hashlib, json, os, re, secrets, shutil, socket, ssl, subprocess, sys, tempfile, time
+import contextlib, io, ipaddress, hashlib, json, os, re, secrets, shutil, socket, ssl, subprocess, sys, tempfile, time
 
 D = os.path.dirname(os.path.abspath(__file__))  # the folder this script is in: every file is read and written here
 # Word list for the secrets: words are far easier to read and type than random letters. The list has 139 different
@@ -556,9 +556,9 @@ def qr_lines(m, quiet=4):
     return ["".join(chars[(get(y, x), get(y + 1, x))] for x in range(size)) for y in range(0, size, 2)]
 
 
-def show_qr(text):
-    """Print the QR code black on white, whatever the colours of the terminal."""
-    if os.name == "nt":  # let the Windows console understand colour codes (Windows 10 and later)
+def colours():
+    """Let the Windows console understand colour codes (Windows 10 and later). Elsewhere there is nothing to do."""
+    if os.name == "nt":
         try:
             import ctypes
             k = ctypes.windll.kernel32
@@ -567,6 +567,24 @@ def show_qr(text):
                 k.SetConsoleMode(h, mode.value | 4)
         except (OSError, AttributeError):
             pass
+
+
+def tint(text, code):
+    """Text in a colour (ANSI code) on a terminal; plain when the output goes to a file."""
+    return f"\x1b[{code}m{text}\x1b[0m" if sys.stdout.isatty() or os.environ.get("TERM") else text
+
+
+RULE = "   " + "-" * 64
+
+
+def row(ok, label, text):
+    """One line of a status list: a mark, a label, what is so."""
+    say("   " + (tint("[ok]", "32") if ok else tint("[!!]", "1;33")) + f"  {label:<13}{text}")
+
+
+def show_qr(text):
+    """Print the QR code black on white, whatever the colours of the terminal."""
+    colours()
     try:
         "█".encode(sys.stdout.encoding or "utf-8")
     except UnicodeEncodeError:  # Git Bash on Windows, before Python 3.15: the window reads UTF-8, Python writes cp1252 and stops
@@ -590,6 +608,20 @@ def pair(starting=False):
     fd = os.open(path("pair.txt"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(f"{hashlib.sha256(code.encode()).hexdigest()} {int(time.time()) + PAIR_SECONDS}\n")
+    if starting:  # the caller shows its own screen and starts the remote right after: the short form
+        url, fp = f"https://{me}:{PORT}/{code}", cert_fingerprint()
+        say("\n   " + tint("PAIR A PHONE", "1") + "   (a phone already paired just opens its bookmark)")
+        say("   Point the phone's camera at this square. Same Wi-Fi as the TV.\n")
+        show_qr(url)
+        say("\n   No camera? Type this into the phone's browser:")
+        say("      " + tint(url, "1;36"))
+        say('\n   The browser says "not private": expected, this computer made its own certificate.')
+        say('      iPhone: Show Details, then "visit this website"      Android: Advanced, then Proceed')
+        if fp:
+            say("   Certificate fingerprint, to compare before you accept:")
+            say("      " + fp[:47] + "\n      " + fp[48:])
+        say("   The code works once, for 10 minutes. Do not photograph this window.")
+        return
     say("\nPair your phone: point its camera at this square\n")
     show_qr(f"https://{me}:{PORT}/{code}")
     say(f"\n   No camera? Type this into the phone's browser:  https://{me}:{PORT}/{code}")
@@ -607,8 +639,6 @@ def pair(starting=False):
     say("")
     say("   This code works ONCE, for 10 minutes. Whoever scans it first gets in: show it only to your own phone,")
     say(f"   and do not take a photo or screenshot of it. Used or too late? Run  {PY} setup.py --pair  again.")
-    if starting:  # the caller starts the remote right after this
-        return
     try:
         socket.create_connection((me, PORT), 2).close()
     except OSError:
@@ -619,38 +649,55 @@ def lg():
     """python setup.py --lg : everything for an LG TV (no adb), in one go, after  python webos.py  connected to it once.
     It asks the TV for the key the whole remote uses (keys, apps, volume level, typing: the TV shows "Allow?" once),
     makes the certificate and the two secrets, shows the QR code for the phone and starts the remote.
-    Safe to run again: a key, certificate or secret that is there is kept."""
+    Safe to run again: a key, certificate or secret that is there is kept. One short screen: what is ready, the code
+    and its link, then what the remote says."""
     tv = read("tv_webos.txt").split(" ")[0]
     if not tv or read("tv.txt"):
         sys.exit("tv.txt is here: this folder is set up for an Android TV." if read("tv.txt") else
                  f"No LG TV yet. In front of the TV, run  {PY} webos.py  once, then this again.")
-    say("SGA SecRemote: setup for an LG TV\n")
-    say("A. The TV's key for the whole remote (keys, apps, volume level, typing)")
     import webos  # next to this file; only an LG setup needs it
+    webos.QUIET = True  # this screen says it in its own words
+    colours()
+    say("\n   " + tint("SGA SecRemote", "1") + "   remote for an LG TV")
+    say(RULE)
     host = tv.rsplit(":", 1)[0]
     if webos.saved()[2] in ("full", "signedfull"):
-        say("   already there: kept")
+        row(True, "TV key", "keys, apps, volume level, typing")
     else:
+        say("   " + tint(">>>   LOOK AT THE TV: press OK with the TV's own remote (60 seconds).", "1;33"))
+        say("         Nothing to press on this computer.")
         try:
             webos.Keys(host, want="full").close()
+            row(True, "TV key", "keys, apps, volume level, typing")
         except KeyboardInterrupt:
             sys.exit("\nStopped while waiting for the TV. Nothing changed. Run it again, then press OK on the TV with the TV's "
                      "own remote when it asks: on this computer there is nothing to press.")
         except (OSError, ValueError) as e:
-            say(f"   The TV did not give it: {webos.clean(e)}")
-            say("   The remote starts with the keys only. Run this again to ask the TV once more.")
-    cert = step_cert(host)
-    step_secrets()
+            row(False, "TV key", "keys only. The TV did not give apps, volume level and typing:")
+            say(f"         {webos.clean(e)}")
+            say("         Start this again to ask the TV once more.")
+    if os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem")) and cert_ip(openssl_bin()) not in ("", lan_ip(host)):
+        cert = step_cert(host)  # this computer's address changed: the step asks its question in full
+    else:
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            cert = step_cert(host)
+        row(cert, "Certificate", "ready" if cert else "missing:")
+        if not cert:
+            say(said.getvalue().rstrip())
+    with contextlib.redirect_stdout(io.StringIO()):
+        step_secrets()
+    row(True, "Secrets", "ready")
     if not cert:
         sys.exit("\nThe certificate is missing: fix that first, the remote will not start without it.")
     if webos.saved()[2] not in ("keys", "signedkeys", "full", "signedfull"):
         sys.exit(f"\nThe TV gave no key for the buttons yet. In front of the TV, run  {PY} webos.py --remote  once, then this again.")
     pair(starting=True)
-    say("\nStarting the remote. Leave this window open: closing it (or Ctrl+C) stops the remote.\n")
+    say(RULE)
     try:
         sys.exit(subprocess.run([sys.executable, path("remote_fast.py")], cwd=D).returncode)
     except KeyboardInterrupt:
-        say("\nThe remote stopped.")
+        say("\n   The remote stopped.")
 
 
 WIN = os.name == "nt"

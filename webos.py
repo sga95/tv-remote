@@ -33,6 +33,15 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import unquote, urlsplit
 
 D = os.path.dirname(os.path.abspath(__file__))
+QUIET = False  # True: enter() and register() say nothing but a refusal (a program with its own screen sets it)
+
+
+def note(*a, **k):
+    """A line for the person at the terminal, unless QUIET."""
+    if not QUIET:
+        print(*a, **k)
+
+
 KEY_FILE = os.path.join(D, "webos_key.txt")
 TV_FILE = os.path.join(D, "tv_webos.txt")
 PORTS = ((3001, True), (3000, False))  # TLS first; webOS 3 sets that never got the TLS port answer only on 3000
@@ -460,7 +469,7 @@ def register(ws, key, kind):
             if body.get("pairingType") == "PROMPT" and not prompted:
                 prompted = True
                 ws.wait(WAIT)
-                print(f"Look at the TV: press OK on 'Allow' with the TV's remote (within {WAIT} seconds).", flush=True)
+                note(f"Look at the TV: press OK on 'Allow' with the TV's remote (within {WAIT} seconds).", flush=True)
             if m.get("type") == "registered":
                 new = body.get("client-key")
                 if not isinstance(new, str) or not KEY_OK.fullmatch(new):
@@ -502,21 +511,21 @@ def enter(host, again=False, plain=False, fresh=("small", "signed"), usable=None
                       "this never talks to the internet.")
     key, where, kind, pin = ("", "", "", "") if again else saved()
     ws, port, tls = connect(host, plain)
-    print(f"Connected on port {port} ({'TLS' if tls else 'plain, no TLS: the key crosses the home network in clear'}).", flush=True)
+    note(f"Connected on port {port} ({'TLS' if tls else 'plain, no TLS: the key crosses the home network in clear'}).", flush=True)
     about = hello(ws)
     if about:
-        print("TV system:", json.dumps(about), flush=True)
+        note("TV system:", json.dumps(about), flush=True)
         for line in report(about.get("deviceOSReleaseVersion", "")):
-            print(line, flush=True)
+            note(line, flush=True)
     # The saved key goes back only where it came from: same address, same port, and over TLS the same certificate.
     # So something that only claims to be the TV (a false UPnP answer, a taken-over address) is not handed the key,
     # and a key first given over TLS is never sent in clear.
     if key and (where != f"{host}:{port}" or pin != ws.pin):
-        print("The saved key is kept back: " + ("this is not the address and port that gave it" if where != f"{host}:{port}"
+        note("The saved key is kept back: " + ("this is not the address and port that gave it" if where != f"{host}:{port}"
               else "the TV shows another certificate than last time") + ". Asking the TV again.", flush=True)
         key = ""
     if key and usable and kind not in usable:
-        print("The saved key was given for less than this needs: the TV will ask again.", flush=True)
+        note("The saved key was given for less than this needs: the TV will ask again.", flush=True)
         key = ""
     if not key and not prompt:
         ws.close()
@@ -533,12 +542,12 @@ def enter(host, again=False, plain=False, fresh=("small", "signed"), usable=None
             print(f"The TV does not take the small request ({clean(e, 60)}). Asking again with LG's standard one, "
                   "which carries wider permissions.", flush=True)
             ws = WS(host, port, tls)
-    print("Permissions asked: " + ASKED[kind], flush=True)
+    note("Permissions asked: " + ASKED[kind], flush=True)
     if new != key:
         write_private(KEY_FILE, new)
-        print("New client key saved in webos_key.txt (owner-only)." + (" The TV's certificate is remembered." if tls else ""))
+        note("New client key saved in webos_key.txt (owner-only)." + (" The TV's certificate is remembered." if tls else ""))
     else:
-        print("Saved client key accepted: the TV asked nothing.")
+        note("Saved client key accepted: the TV asked nothing.")
     write_private(TV_FILE, f"{host}:{port} {kind} {ws.pin}".strip())
     ws.about, ws.kind = about, kind
     return ws, port, tls
