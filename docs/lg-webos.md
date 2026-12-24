@@ -5,7 +5,8 @@ Copy-and-paste commands for the first connection to an LG webOS TV. An experimen
 ## Before
 1. TV on and connected to the home network (on the TV: Settings > Network).
 2. On the TV: Settings > Network > LG Connect Apps: On.
-3. The computer on the same network as the TV: not a guest Wi-Fi, no VPN.
+3. The computer on the same network as the TV, not a guest Wi-Fi.
+4. A VPN on the computer can stay on, if it lets the home network through. NordVPN on Windows: profile icon > Settings > VPN connection > Stay invisible on LAN: Off. The link to the TV never leaves the home network, so it does not pass through the VPN and is not exposed to the internet either way.
 
 ## First time: download and connect
 In Git Bash (or any shell with git and Python):

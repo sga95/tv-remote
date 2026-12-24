@@ -12,7 +12,7 @@ Only the first connection is here: the buttons of the remote still speak adb. St
 nothing on the TV. It never prints the key, and of an address only its last number, so its output can be shared when
 asking for help. When it cannot connect it says why: what answers at that address, and whether an LG TV answers at all.
 python webos.py --again  forgets the saved key and asks the TV again. Copy-and-paste commands: docs/lg-webos.md."""
-import base64, json, os, secrets, socket, ssl, struct, sys, time
+import base64, ipaddress, json, os, secrets, socket, ssl, struct, sys, time
 
 D = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = os.path.join(D, "webos_key.txt")
@@ -20,6 +20,8 @@ TV_FILE = os.path.join(D, "tv_webos.txt")
 PORTS = ((3001, True), (3000, False))  # TLS first; webOS 3 sets that never got the TLS port answer only on 3000
 WAIT = 60  # seconds to press OK on the TV
 SSDP = ("239.255.255.250", 1900)  # where UPnP devices of the home network listen
+# The VPN can stay on: the link to the TV never leaves the home network, the VPN only has to let that through.
+VPN_HINT = "a VPN on this computer must allow the local network (NordVPN: Settings > VPN connection > Stay invisible on LAN: Off)"
 
 # The pairing manifest every open-source webOS remote sends (LG's own test signature, public since 2014).
 # Copied from aiowebostv (Apache-2.0), aiowebostv/handshake.py. Without it newer firmware refuses the prompt.
@@ -123,10 +125,24 @@ def home_address(toward=SSDP[0]):
 def find(group=SSDP, seconds=2.5):
     """LG TVs that answer UPnP on the home network: a sorted list of addresses. TTL 1: it never passes the router."""
     found = set()
+    ask = b'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n'
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
-        s.sendto(b'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n', group)
+        s.sendto(ask, group)
+        # A VPN on this computer takes the question for itself: ask again from each of this computer's own home
+        # addresses (192.168.x, 10.x, 172.16-31.x), so it also leaves on the Wi-Fi or the cable.
+        try:
+            mine = {a for a in socket.gethostbyname_ex(socket.gethostname())[2] if ipaddress.ip_address(a).is_private
+                    and not ipaddress.ip_address(a).is_loopback and not ipaddress.ip_address(a).is_link_local}
+        except (OSError, ValueError):
+            mine = set()
+        for a in sorted(mine):
+            try:
+                s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(a))
+                s.sendto(ask, group)
+            except OSError:
+                pass
         stop = time.monotonic() + seconds
         while time.monotonic() < stop:
             s.settimeout(max(stop - time.monotonic(), 0.01))
@@ -170,9 +186,10 @@ def advice(states, same_range, found, host):
         return "The TV is there but its service is off. On the TV: Settings > Network > LG Connect Apps: On."
     if not same_range:
         return ("This computer and that address are on different networks. Put both on the same Wi-Fi "
-                "(not a guest network) and switch off any VPN on this computer.")
+                "(not a guest network); " + VPN_HINT + ".")
     return ("Nothing answers at that address and no LG TV answers on this network. The TV is off, or not connected "
-            "(on the TV: Settings > Network), or this computer is on another network (guest Wi-Fi, extender, VPN).")
+            "(on the TV: Settings > Network), or this computer cannot see the home network: guest Wi-Fi, or "
+            + VPN_HINT + ".")
 
 
 def diagnose(host):
@@ -250,7 +267,8 @@ if __name__ == "__main__":
         tvs = find()
         if len(tvs) != 1:
             sys.exit("NOT CONNECTED: " + ("no LG TV answers on this network. Is the TV on and connected (on the TV: "
-                     "Settings > Network), and this computer on the same Wi-Fi, not a guest network, no VPN?" if not tvs else
+                     "Settings > Network), and this computer on the same Wi-Fi, not a guest network? Also: " + VPN_HINT + "."
+                     if not tvs else
                      "more than one LG TV answers (addresses ending in " + ", ".join(last(a) for a in tvs)
                      + "): run again with the address of the one you want."))
         print(f"Found one, address ending in {last(tvs[0])}.", flush=True)
