@@ -567,6 +567,10 @@ def show_qr(text):
                 k.SetConsoleMode(h, mode.value | 4)
         except (OSError, AttributeError):
             pass
+    try:
+        "█".encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:  # Git Bash on Windows, before Python 3.15: the window reads UTF-8, Python writes cp1252 and stops
+        sys.stdout.reconfigure(encoding="utf-8")
     for line in qr_lines(qr_matrix(text)):
         print("   \x1b[30;107m" + line + "\x1b[0m", flush=True)
 

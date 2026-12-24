@@ -1,0 +1,13 @@
+#!/bin/sh
+# The remote for an LG TV, in one short line to type:  sh lg.sh
+# It gets the latest version, makes the virtual environment the first time, and runs  setup.py --lg  in it.
+# After  python webos.py  connected to the TV once. Guide: docs/lg-webos.md, section 4.5.
+cd "$(dirname "$0")" || exit 1
+git pull --ff-only || echo "No update (no internet?): going on with the version that is here."
+venv_python() { for p in .venv/Scripts/python.exe .venv/bin/python; do [ -x "$p" ] && echo "$p" && return; done; }
+if [ -z "$(venv_python)" ]; then
+  for p in python python3 py; do "$p" -m venv .venv 2>/dev/null && break; done
+fi
+py=$(venv_python)
+[ -n "$py" ] || { echo "Python 3 not found: install it from python.org, then run this again."; exit 1; }
+exec "$py" -u setup.py --lg

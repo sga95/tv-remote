@@ -113,8 +113,10 @@ If the TV keeps the buttons from the small request it says `The TV does not give
 One command, in front of the TV, with the phone at hand. In the same folder, with no `tv.txt` in it, after 4.1 connected once:
 
 ```bash
-cd ~/tv-remote-lg && git pull && python -m venv .venv && .venv/Scripts/python -u setup.py --lg
+cd ~/tv-remote-lg && sh lg.sh
 ```
+
+`lg.sh` gets the latest version, makes the virtual environment if it is missing, and runs `setup.py --lg` in it. By hand, the same is `git pull`, `python -m venv .venv`, `.venv/Scripts/python -u setup.py --lg` (on Mac and Linux `.venv/bin/python`).
 
 What happens, in order:
 
@@ -239,6 +241,7 @@ Nothing else: no service, no startup entry, no firewall change, no package.
 | `serve`, `PAGE`, `remote` | The test page on 127.0.0.1. |
 | `FLAWS`, `flaws`, `report` | The known flaws of the TV's service and how they are compared with the version the TV states. |
 | in `remote_fast.py`: `WEBOS`, `LG_KEYS`, `lg`, `lg_presses`, `lg_call`, `lg_do`, `lg_note`, `lg_profile`, `lg_health` | The real remote on an LG: when it is used, the keys it may press, the link, the calls, the note on the TV when a phone is paired, and what the page is told. |
+| `lg.sh` | The short command: update, virtual environment, `setup.py --lg`. |
 | in `setup.py`: `lg` | `setup.py --lg`: the wider key, certificate, secrets, QR code and start, no adb. |
 | `diagnose`, `advice` | What it says when it cannot connect. |
 

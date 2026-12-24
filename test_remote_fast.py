@@ -1260,6 +1260,16 @@ assert st["cert_fingerprint"]() == fp and "\n        %s\n        %s\n" % (fp[:47
 assert "compare the SHA-256 fingerprint in the browser's certificate details" in out.getvalue()
 open(os.path.join(st_dir, "cert.pem"), "w").write("x")
 assert st["cert_fingerprint"]() == "", "no certificate in cert.pem: no fingerprint"
+# The QR code in a window whose text encoding has no block characters (Git Bash on Windows, before Python 3.15).
+raw = io.BytesIO()
+win = io.TextIOWrapper(raw, encoding="cp1252")
+old, sys.stdout = sys.stdout, win
+try:
+    st["show_qr"]("https://192.0.2.10:8765/abc")
+    sys.stdout.flush()
+finally:
+    sys.stdout = old
+assert "█" in raw.getvalue().decode("utf-8"), "the code is printed, not a UnicodeEncodeError"
 # setup.py --install (from install.cmd): the all-in-one way, no question about the way, and it starts nothing itself.
 done = []
 for step in ("step_verify", "step_secrets", "step_test"):

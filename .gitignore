@@ -16,6 +16,7 @@
 !cve_data.json
 !virtual_tv.py
 !webos.py
+!lg.sh
 !test_webos.py
 !tvs/
 !tvs/*.json
