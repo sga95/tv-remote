@@ -729,6 +729,18 @@ def desktop_dir():
     return d if os.path.isdir(d) else ""
 
 
+def desktop_refresh(d):
+    """Tell Windows that this folder's files changed, so the Desktop shows what is there now: without it an icon of a
+    file that was replaced or deleted can stay drawn, and Windows then says it no longer exists and cannot delete it."""
+    if os.name != "nt" or not d:
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SHChangeNotify(0x00001000, 0x1005, ctypes.c_wchar_p(d), None)  # SHCNE_UPDATEDIR, by path, done before returning
+    except (OSError, AttributeError):
+        pass
+
+
 def lg_desktop():
     """python setup.py --lg-desktop : two shortcuts on the Windows Desktop, with the remote's icons, that start
     lg-start.cmd and lg-stop.cmd of this folder, so nobody has to find the folder. Where Windows will not make a
@@ -757,11 +769,13 @@ def lg_desktop():
                      "a shortcut to lg-start.cmd and lg-stop.cmd by hand.")
         with open(cmd, "wb") as f:
             f.write(data)
+    desktop_refresh(d)
     say("On the Desktop now:")
     say(f"   {DESK[0][0]}   (the TV with its eye closed)  double-click to start the remote; close its window to stop it")
     say(f"   {DESK[1][0]}    (the TV with its eye open)    double-click to switch it off and check that everything is off")
     if plain:
         say("Windows did not make the shortcuts, so they are plain files without the icons. They work the same.")
+    say("An icon that is still drawn but \"no longer exists\": click an empty spot of the Desktop and press F5.")
     say("They start the files of this folder:  " + D)
     say(f"To remove them: delete them, or  {PY} setup.py --lg-off  (sh lg.sh off), which also deletes keys and secrets.")
 
@@ -833,6 +847,7 @@ def lg_off(delete):
             except OSError as e:
                 say(f"   could not delete {f}: {e}")
         still = [f for f in here if os.path.exists(where[f])]
+        desktop_refresh(desk)
         bad += len(still)
         say("   deleted: " + (", ".join(f for f in here if f not in still) or "nothing was there"))
         say("   STILL HERE  " + ", ".join(still) if still else "   OK  checked: the TV's key, the secrets, the certificate and the paired phones are gone")
