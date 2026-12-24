@@ -2,7 +2,7 @@
 
 A guide for someone who knows computers and networks but has never seen this project. It explains what the thing is, how it talks to the TV, every command and what each one does, what it leaves on the computer, and how to undo it.
 
-An experiment on a branch, in no release. **The first connection works, and a test page with ten buttons on the computer itself. The real remote (the phone page, `remote_fast.py`) does not drive an LG yet.** Tried on one real set on 2026-12-24, an LG of 2016 with webOS 3.4.3: it connected on port 3001 with TLS and accepted the small request, with one permission.
+An experiment on a branch, in no release. **The first connection works, and a test page with ten buttons on the computer itself. The real remote (the phone page, `remote_fast.py`) does not drive an LG yet.** Tried on one real set on 2026-12-24, an LG of 2016 with webOS 3.4.3: it connected on port 3001 with TLS and accepted the small request, with one permission. The same day the test page pressed buttons on that set (the owner's word; which of the two requests the TV took for the buttons is not written down yet).
 
 ## 1. What this is
 
