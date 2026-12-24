@@ -653,9 +653,102 @@ def lg():
         say("\nThe remote stopped.")
 
 
+WIN = os.name == "nt"
+LG_PORTS = (PORT, 8770)  # the remote, and the test page of  webos.py --remote
+# What an LG setup leaves in this folder: the TV's key and address, the two secrets, the certificate, a pairing code,
+# the paired phones, the record of alerts.
+LG_LEFT = ("webos_key.txt", "tv_webos.txt", "token.txt", "admin.txt", "cert.pem", "key.pem", "cert.pem.old", "key.pem.old",
+           "pair.txt", "device.txt", "alerts.txt")
+
+
+def answering(ports=LG_PORTS):
+    """The (address, port) pairs of this computer where something accepts a connection: the remote listens on the
+    home-network address, the test page on 127.0.0.1."""
+    mine = {"127.0.0.1"}
+    try:
+        mine.update(socket.gethostbyname_ex(socket.gethostname())[2])
+    except OSError:
+        pass
+    found = []
+    for a in sorted(mine):
+        for p in ports:
+            try:
+                socket.create_connection((a, p), 0.5).close()
+                found.append((a, p))
+            except OSError:
+                pass
+    return found
+
+
+def listeners(ports=LG_PORTS):
+    """Windows: {process id: (port, program name)} of what listens on these ports, from netstat and tasklist."""
+    found = {}
+    for line in run(["netstat", "-ano", "-p", "tcp"]).stdout.splitlines():
+        col = line.split()  # protocol, local address:port, remote address:port, state, process id
+        if len(col) == 5 and col[2].endswith(":0") and col[1].rsplit(":", 1)[-1] in map(str, ports) and col[4].isdigit():
+            name = run(["tasklist", "/FI", "PID eq " + col[4], "/FO", "CSV", "/NH"]).stdout.strip().split('","')[0].strip('"')
+            found[col[4]] = (int(col[1].rsplit(":", 1)[-1]), name)
+    return found
+
+
+def lg_off(delete):
+    """python setup.py --lg-stop : stop the remote and the test page if one is still running, and check that nothing of
+    them answers on this computer any more. python setup.py --lg-off : the same, and delete what the setup left in this
+    folder (LG_LEFT). Both end by saying what is checked, what is left, and what only a person can undo."""
+    if read("tv.txt"):
+        sys.exit("tv.txt is here: this folder is set up for an Android TV. Nothing was touched.")
+    say("SGA SecRemote: switching off (LG setup)\n")
+    bad = 0
+    say("1. Programs")
+    if not answering():
+        say("   OK  nothing was running")
+    elif WIN:
+        for pid, (port, name) in sorted(listeners().items()):
+            if name.lower().startswith("python"):
+                run(["taskkill", "/PID", pid, "/T", "/F"])
+                say(f"   stopped: {name}, process {pid}, which was listening on port {port}")
+            else:
+                say(f"   NOT stopped: port {port} is held by {name or 'another program'} (process {pid}), which is not this remote")
+        time.sleep(1)
+    left = answering()
+    for a, p in left:
+        bad += 1
+        say(f"   STILL ON  something answers on port {p}. Go to the window where it runs and press Ctrl+C, or close that window; then run this again.")
+    if not left:
+        say(f"   OK  checked: nothing answers on ports {LG_PORTS[0]} and {LG_PORTS[1]} of this computer")
+    say("2. Files in this folder")
+    here = [f for f in LG_LEFT if os.path.exists(path(f))]
+    if delete:
+        for f in here:
+            try:
+                os.remove(path(f))
+            except OSError as e:
+                say(f"   could not delete {f}: {e}")
+        still = [f for f in here if os.path.exists(path(f))]
+        bad += len(still)
+        say("   deleted: " + (", ".join(f for f in here if f not in still) or "nothing was there"))
+        say("   STILL HERE  " + ", ".join(still) if still else "   OK  checked: the TV's key, the secrets, the certificate and the paired phones are gone")
+    elif here:
+        say("   kept: " + ", ".join(here))
+        say(f"   They hold the TV's key, the secrets and the certificate. To delete them too:  {PY} setup.py --lg-off  (or  sh lg.sh off)")
+    else:
+        say("   OK  nothing of the setup is here")
+    say("3. Not on this computer's side, to do by hand")
+    say("   - TV: Settings, Network, LG Connect Apps: off. That closes the door this remote used.")
+    say("   - Phone: delete the bookmark of the remote.")
+    if WIN:
+        say("   - Windows: if the firewall asked about Python and you allowed it, that permission is still in the firewall's list of allowed apps.")
+    if delete:
+        say("   - This folder now holds only the program and .venv: delete the folder to remove those too.")
+    say("\n" + ("ALL OFF." if not bad else "NOT ALL OFF: see the lines marked STILL above."))
+    sys.exit(1 if bad else 0)
+
+
 def main():
     if "--check" in sys.argv:
         return check()
+    if "--lg-stop" in sys.argv or "--lg-off" in sys.argv:
+        return lg_off("--lg-off" in sys.argv)
     if "--lg" in sys.argv:
         return lg()
     if "--pair" in sys.argv:

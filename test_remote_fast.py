@@ -1503,7 +1503,57 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     code, out = setup_lg()
     FakeKeys.__init__ = real_init
     assert "press OK on the TV" in str(code) and not did, "Ctrl+C while the TV asks: one plain sentence, no traceback, nothing started"
+    # setup.py --lg-stop and --lg-off: stop what still runs, check that nothing answers, say what is left; off deletes it.
+    for f in sl["LG_LEFT"]:
+        open(os.path.join(lgdir, f), "w").write("x")
+    up, ran = [[("192.0.2.5", 8765)]], []
+
+    def fake_run(cmd, **k):
+        ran.append(cmd)
+        out = ""
+        if cmd[0] == "netstat":
+            out = ("  TCP    192.0.2.5:8765    0.0.0.0:0    LISTENING    4242\n  TCP    127.0.0.1:8770    0.0.0.0:0    LISTENING    77\n"
+                   "  TCP    192.0.2.5:8765    192.0.2.9:50000    ESTABLISHED    4242\n  TCP    0.0.0.0:445    0.0.0.0:0    LISTENING    4\n")
+        if cmd[0] == "tasklist":
+            out = '"python.exe","4242","Console","1","30.000 K"\n' if cmd[2].endswith(" 4242") else '"other.exe","77","Console","1","9 K"\n'
+        if cmd[0] == "taskkill":
+            up[0] = []
+        return type("R", (), {"stdout": out, "stderr": "", "returncode": 0})
+
+    sl["run"], sl["answering"], sl["WIN"] = fake_run, (lambda ports=None: list(up[0])), True
+    sl["time"] = type("T", (), {"sleep": staticmethod(lambda s: None), "time": staticmethod(_time.time)})
+
+    def setup_off(flag):
+        old_argv, sys.argv = sys.argv, ["setup.py", flag]
+        old, sys.stdout = sys.stdout, io.StringIO()
+        try:
+            sl["main"]()
+        except SystemExit as e:
+            return e.code, sys.stdout.getvalue()
+        finally:
+            sys.stdout, sys.argv = old, old_argv
+
+    code, out = setup_off("--lg-stop")
+    assert code == 0 and ["taskkill", "/PID", "4242", "/T", "/F"] in ran, out
+    assert not [c for c in ran if c[0] == "taskkill" and c[2] != "4242"], "only the Python that listens on the remote's port is stopped"
+    assert "NOT stopped: port 8770 is held by other.exe" in out and "ALL OFF." in out and "kept: webos_key.txt" in out
+    assert all(os.path.exists(os.path.join(lgdir, f)) for f in sl["LG_LEFT"]), "stop deletes nothing"
+    up[0], sl["WIN"] = [("192.0.2.5", 8765)], False
+    code, out = setup_off("--lg-stop")
+    assert code == 1 and "STILL ON" in out and "NOT ALL OFF" in out, "something still answers: it says so and ends with an error"
+    up[0] = []
+    code, out = setup_off("--lg-off")
+    assert code == 0 and "ALL OFF." in out and not [f for f in sl["LG_LEFT"] if os.path.exists(os.path.join(lgdir, f))], "off deletes key, secrets, certificate"
+    assert os.path.exists(os.path.join(lgdir, "setup.py")) and "192.0.2" not in out, "the program stays, and no address is printed"
+    for name, runs in (("lg-start.cmd", ["setup.py --lg", "setup.py --lg-stop"]), ("lg-stop.cmd", ["setup.py --lg-stop"])):
+        raw = open(os.path.join(here, name), "rb").read()
+        assert raw.count(b"\r\n") == raw.count(b"\n") and raw.decode("ascii"), name + ": ASCII, Windows line ends"
+        assert re.findall(r'python\.exe" -u (setup\.py[^\r]*)', raw.decode("ascii")) == runs, name + " runs the setup and nothing else"
+        assert not re.search(r"schtasks|reg add|powershell|curl|netsh|runas", raw.decode("ascii"), re.I), name + ": nothing installed, nothing at logon"
     open(os.path.join(lgdir, "tv.txt"), "w").write("192.0.2.20:5555")
+    code, out = setup_off("--lg-off")
+    assert "Android TV" in str(code), "an Android folder is never switched off this way"
+    open(os.path.join(lgdir, "tv_webos.txt"), "w").write("192.0.2.9:3001 keys pin")
     code, out = setup_lg()
     assert "Android TV" in str(code) and not did, "a folder set up for an Android TV is left alone"
     del sys.modules["webos"]

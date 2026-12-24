@@ -17,6 +17,8 @@
 !virtual_tv.py
 !webos.py
 !lg.sh
+!lg-start.cmd
+!lg-stop.cmd
 !test_webos.py
 !tvs/
 !tvs/*.json
