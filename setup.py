@@ -633,6 +633,9 @@ def lg():
     else:
         try:
             webos.Keys(host, want="full").close()
+        except KeyboardInterrupt:
+            sys.exit("\nStopped while waiting for the TV. Nothing changed. Run it again, then press OK on the TV with the TV's "
+                     "own remote when it asks: on this computer there is nothing to press.")
         except (OSError, ValueError) as e:
             say(f"   The TV did not give it: {webos.clean(e)}")
             say("   The remote starts with the keys only. Run this again to ask the TV once more.")

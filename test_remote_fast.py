@@ -1498,6 +1498,11 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     kind[0] = "small"
     code, out = setup_lg()
     assert "webos.py --remote" in str(code) and "remote_fast.py" not in did, "no key for the buttons: it says what to run, and starts nothing"
+    kind[0], real_init = "keys", FakeKeys.__init__
+    FakeKeys.__init__ = lambda self, host, prompt=True, want="keys": (_ for _ in ()).throw(KeyboardInterrupt())
+    code, out = setup_lg()
+    FakeKeys.__init__ = real_init
+    assert "press OK on the TV" in str(code) and not did, "Ctrl+C while the TV asks: one plain sentence, no traceback, nothing started"
     open(os.path.join(lgdir, "tv.txt"), "w").write("192.0.2.20:5555")
     code, out = setup_lg()
     assert "Android TV" in str(code) and not did, "a folder set up for an Android TV is left alone"
