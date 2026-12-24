@@ -142,6 +142,18 @@ Later starts: the same command. It asks the TV nothing more, shows a new code (n
 
 The computer must stay on while the remote is used. A Raspberry Pi in its place is a later step.
 
+### 4.6 Remove an app, by keys (not tried on a real TV)
+
+The page has a section "Remove an app, by keys". It does what a person does with the TV's own remote, one visible step at a time, and nothing else: only the keys of the table above (Home, arrows, OK, Back), no call to the TV's services, no setting changed, and the TV's own question is not bypassed. The steps, for the launcher of webOS 3:
+
+1. Home: the launcher bar shows along the bottom.
+2. Move along the bar to the app to remove.
+3. Open the bar's edit mode (the pencil at its end) and press OK.
+4. The apps show a mark for removal: move to the app and press OK.
+5. The TV asks its own question. Read it on the TV. The phone then asks "Press OK on the TV now?"; only after yes does it send the last OK. "No" sends Back.
+
+The names of the icons are those of webOS 3 guides, not checked on the set; each step says what the TV should show, and Stop is always there. A long press of OK cannot be sent (the pointer socket only takes single presses), so the way through the edit mode is used. Per-app permissions: this is the TV's own settings menu, not something the remote can reach; whether webOS 3 has such a menu for apps is not known, and nothing is looked for outside the menus.
+
 **What works on an LG, and what is off.** The remote was written for Android TV, through adb. An LG gives it the keys of a remote and a few calls of its own service.
 
 | On the page | On an LG |
@@ -153,7 +165,7 @@ The computer must stay on while the remote is used. A Raspberry Pi in its place 
 | The volume bar | With the wider key: shows the TV's level. |
 | Keyboard | With the wider key: types into the field that is open on the TV (a search box), deletes, sends Enter. Letters, digits and spaces only, as on Android. |
 | App buttons, "Apps on the TV" | With the wider key: the four app buttons the TV has installed, and a list of everything the TV says it can open. Only an app the TV listed can be asked for. |
-| Removing an app | Not possible: the TV's remote service has no call for it. It is done on the TV itself, with its own remote. |
+| Removing an app | The TV's remote service has no call for it, so the page presses the keys a person presses (section 4.6). Works with the keys-only key too. Not tried on a real TV. |
 | Play/Pause, Language | Greyed out. The TV has separate Play and Pause keys and does not say which is due; in most apps OK does it. |
 | Sound | Hidden. |
 | Song, Privacy, Security, Optimize TV, Clean restart, Turn off completely | Hidden: they read or change Android through adb. |

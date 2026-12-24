@@ -657,6 +657,8 @@ assert "onpointerdown" not in foot and "b.onpointerdown" not in ns["STATS_JS"], 
 assert "onpointerdown=\"s(" not in ns["page"]("x"), "a sound preset is chosen on click too"
 assert "optimize.disabled = restarting = true" in ns["page"]("x") and "if (restarting) return" in ns["page"]("x") and "el.disabled = true;" in ns["page"]("x"), "Optimize and Clean restart run one at a time"
 assert all(ord(c) < 128 for c in ns["page"]("x", True)), "page is plain ASCII"
+rm = ns["JS"].split("const RM = [")[1].split("rmDraw();\n")[0]
+assert "Remove an app, by keys" in ns["page"]("x", True) and rm.index("confirm(") < rm.index("press('key/OK'); rmi = -1"), "the last key of the removal steps goes only after the question on the phone"
 
 # --- Stays local: the code has no way to call out except adb to the TV (plus two read-only Windows tools for the traffic watch).
 src = open(path, encoding="utf-8").read()

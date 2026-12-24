@@ -1486,6 +1486,7 @@ footer{max-width:440px;margin:0 auto;padding-top:24px;display:grid;gap:12px}
 .lg [aria-label="Language"],.lg [aria-label="Play/Pause"],.lg:not(.cv) #vol,.lg:not(.ck) [aria-label="Keyboard"]{opacity:.25;pointer-events:none}
 /* ca, cv, ck: the TV gave the wider key and answered, so apps, the volume bar and the keyboard are on (see adapt) */
 .lgo{display:none}.lg.ca .lgo{display:contents}
+.lgk{display:none}.lg .lgk{display:block}#rmx button{padding:12px 8px;margin:4px;border-radius:12px;border:1px solid var(--bd);background:#0f0f15;color:var(--tx);font:inherit}
 #lga{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 #lga button{padding:12px 8px;border-radius:12px;border:1px solid var(--bd);background:#0f0f15;color:var(--tx);font:inherit}
 .snd{order:2}
@@ -2324,6 +2325,34 @@ try { left = localStorage.hand == 'l'; saved = localStorage.layout; if (saved ==
 hand(left);
 lay(saved == null ? 'oh' : saved);
 gest(gestures);
+// ---------------------------------------------------------------- Remove an app by keys (LG)
+// The steps a person does with the TV's own remote, one visible step at a time. Only keys of the remote; nothing is
+// asked of the TV's services. The menu names are those of webOS 3 and are not checked on the set: each step says what
+// the TV should show, and the last key, the answer to the TV's own question, is sent only after a confirmation here.
+const RM = [
+  ['Press Home', 'Home', 'The TV shows its launcher bar along the bottom.'],
+  ['Highlight the app', 0, 'Move along the bar until the app to remove is highlighted. Then go on.'],
+  ['Open edit mode', 0, 'Move to the pencil (Edit) at the end of the bar and press OK. If the TV shows no such icon, stop: this TV does it another way.'],
+  ['Mark the app', 0, 'The apps now show a mark for removal. Move to the app and press OK.'],
+  ['Answer the TV', 0, 'The TV asks its own question. Read it on the screen: it must name the app and ask to delete it.']];
+let rmi = -1;
+const rmDraw = () => {
+  const box = document.getElementById('rmx'); box.textContent = '';
+  const say = t => box.append(el('p', '', t));
+  const btn = (t, f) => { const b = el('button', '', t); b.onclick = f; box.append(b); };
+  if (rmi < 0) { say('The same key presses as by hand with the own remote of the TV. The TV keeps its question, and you answer it here. Not checked on every TV: you watch the screen at each step.'); btn('Start', () => { rmi = 0; rmDraw(); }); return; }
+  const [title, key, text] = RM[rmi];
+  say('Step ' + (rmi + 1) + ' of ' + RM.length + ': ' + title + '. ' + text);
+  if (key) btn(title, () => press('key/' + key));
+  else if (rmi < RM.length - 1) [['Left', 'Left'], ['Up', 'Up'], ['Down', 'Down'], ['Right', 'Right'], ['OK', 'OK']].forEach(([t, k]) => btn(t, () => press('key/' + k)));
+  if (rmi < RM.length - 1) btn('Next step', () => { rmi++; rmDraw(); });
+  else {
+    btn('Yes, delete: press OK on the TV', () => { if (confirm('The TV asks to delete the app. Press OK on the TV now?')) { press('key/OK'); rmi = -1; rmDraw(); } });
+    btn('No: press Back', () => { press('key/Back'); rmi = -1; rmDraw(); });
+  }
+  btn('Stop', () => { rmi = -1; rmDraw(); });
+};
+rmDraw();
 // ---------------------------------------------------------------- The TV decides
 // When the page opens it asks the TV what it is and what it has, and offers only that: buttons for the apps that
 // are installed, the sound presets only where their settings exist, the privacy blocks only from Android 12 on.
@@ -2545,8 +2574,8 @@ def page(tok, admin=False, app=""):
         '<span class=sw><button id=btb disabled onclick="secure(\'bt\')">Bluetooth</button><button class=q onclick="help(\'btb\',this)" aria-label="What Bluetooth does">?</button></span></section>'
         '<p class=hlp hidden></p></div>'
         '<h2>Known flaws</h2><div id=cvt>Asking the TV...</div>'
-        '<div class=lgo><h2>Apps on the TV</h2><div id=lga></div><p>Tap one to open it. Removing an app is done on the TV '
-        'itself: its remote service has no call for it.</p></div>'
+        '<div class=lgk><h2>Remove an app, by keys</h2><div id=rmx></div></div>'
+        '<div class=lgo><h2>Apps on the TV</h2><div id=lga></div><p>Tap one to open it. The TV has no call to remove one: the section above presses the keys for it.</p></div>'
         '<div class=adb><h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
         '<section class="sw act"><button id=tunebtn disabled onclick="tune(this)">Optimize now</button><button class=q onclick="help(\'tunebtn\',this)" aria-label="What Optimize now does">?</button></section><p class=hlp hidden></p>'
         '<section class="sw act"><button id=rst onclick="restart(this)">Clean restart</button><button class=q onclick="help(\'rst\',this)" aria-label="What Clean restart does">?</button></section><p class=hlp hidden></p>'
