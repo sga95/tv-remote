@@ -2,7 +2,7 @@
 
 A guide for someone who knows computers and networks but has never seen this project. It explains what the thing is, how it talks to the TV, every command and what each one does, what it leaves on the computer, and how to undo it.
 
-An experiment on a branch, in no release. **Only the first connection works: no button of the remote drives an LG yet.** Tried on one real set on 2026-12-24, an LG of 2016 with webOS 3.4.3: it connected on port 3001 with TLS and accepted the small request, with one permission.
+An experiment on a branch, in no release. **The first connection works, and a test page with ten buttons on the computer itself. The real remote (the phone page, `remote_fast.py`) does not drive an LG yet.** Tried on one real set on 2026-12-24, an LG of 2016 with webOS 3.4.3: it connected on port 3001 with TLS and accepted the small request, with one permission.
 
 ## 1. What this is
 
@@ -78,11 +78,30 @@ To know exactly which version you are running: `git log -1 --format=%H` prints t
 | `python -u webos.py` | Normal. Finds the TV by itself. |
 | `python -u webos.py 192.168.1.50` | With the TV's address typed (this one is an example). Only if it says that more than one candidate answers. The address is on the TV: Settings > Network, the connection in use, advanced settings. Only home addresses are accepted. |
 | `python -u webos.py --plain` | Only after it stopped with `this TV answers only on port 3000`: accepts a link without TLS. The key then crosses the home network in clear. |
+| `python -u webos.py --remote` | After the first connection worked: ten buttons (arrows, OK, back, home, volume, mute) on a page in this computer's browser. See 4.4. |
 | `python -u webos.py --again` | Ignores the saved key, so the TV shows "Allow?" once more. |
 | `python -u webos.py --forget` | Deletes the key and the TV's address from this computer. Does not contact the TV. |
 | `python test_webos.py` | The self-check, against a fake TV on this computer. Ends with `all checks passed`. Needs no TV and no network. |
 
 The flags can be combined with an address, for example `python -u webos.py 192.168.1.50 --plain`.
+
+### 4.4 The buttons, from this computer (test)
+
+```bash
+cd ~/tv-remote-lg && git pull && python -u webos.py --remote
+```
+
+What happens:
+
+1. It goes back to the TV that gave the key (or looks for it, as in 4.1).
+2. The key from the first connection was given for the note on the screen only, so the TV shows "Allow?" once more: press OK on the TV's remote. This time it asks for the buttons too (`CONTROL_MOUSE_AND_KEYBOARD`, `CONTROL_INPUT_JOYSTICK`), still without LG's signed request. No power, no apps, no settings, no text.
+3. It asks the TV for its "pointer" socket, where every remote app sends key presses, and opens it only if it is on the TV itself (same address, port and certificate).
+4. It prints an address like `http://127.0.0.1:8770/<random word>/` and opens it in the browser. Click the buttons, or use the keyboard: arrows, Enter, Backspace (back), H (home), + and - (volume), M (mute).
+5. Ctrl+C in the terminal stops it.
+
+The page answers this computer only: it listens on 127.0.0.1, not on the network, behind a random word that changes at every start. It can press the ten buttons and nothing else. A phone cannot open it, on purpose: this is a test of the link, not the remote.
+
+If the TV keeps the buttons from the small request it says `The TV does not give the buttons to the small request ...` and asks again with LG's standard signed one, which carries wide permissions (section 10).
 
 ## 5. What it does, step by step
 
@@ -154,6 +173,8 @@ Nothing else: no service, no startup entry, no firewall change, no package.
 | UDP 1900, multicast 239.255.255.250, one hop | the home network | Find the TV (only when no address is typed, and when a connection fails). |
 | TCP 3001 and 3000, opened and closed at once | each of the 254 addresses of the computer's own range | Only when the TV did not answer UPnP, or a connection failed: find the TV by its port and count the devices that answer. A computer with more than one home range (a VPN, a virtual machine) has each tried, three at most. |
 | TCP 3001, TLS | the TV | The pairing and the messages. |
+| TCP 3001, TLS, a second connection | the TV | Only with `--remote`: the pointer socket, for the key presses. |
+| TCP 8770 on 127.0.0.1 | this computer's own browser | Only with `--remote`: the test page. Not reachable from the network. |
 | TCP 3000, no TLS | the TV | Only with `--plain`. Without it, at most a connection that is opened and closed at once, to see whether the port is there. |
 | HTTPS to github.com | GitHub | Only `git clone` and `git pull`. The script itself never contacts the internet. |
 
@@ -168,6 +189,9 @@ Nothing else: no service, no startup entry, no firewall change, no package.
 | `connect`, `PLAIN_STOP` | TLS first; the plain port only with `--plain`. |
 | `hello`, `register`, `SMALL`, `MANIFEST` | What is asked to the TV, and with which permissions. |
 | `saved`, `pair`, `forget` | The rule on when the saved key is sent, the whole first connection, the clean-up. |
+| `enter` | Connect and be let in: what `pair` and the buttons share. |
+| `Keys`, `BUTTONS`, `ask` | The pointer socket and the ten buttons it may press. |
+| `serve`, `PAGE`, `remote` | The test page on 127.0.0.1. |
 | `diagnose`, `advice` | What it says when it cannot connect. |
 
 `test_webos.py` holds one case for each line of the tables in section 10.
@@ -198,6 +222,8 @@ Asked by the owner before trying it on a TV that is not his. `webos.py` was read
 **So, on a TV that gets no updates:** switch LG Connect Apps on for the time it is used and off afterwards, and run `python webos.py --forget` when the experiment is over. What would close this door for good is not in a script: a network of its own for the TV, where only the computer that runs the remote can reach ports 3000 and 3001 (a guest network does not do it, since the remote must reach the TV). That is a design of its own, not built here.
 
 **Finding the TV by its port (added later the same day).** When the TV does not answer UPnP, the script tries ports 3001 and 3000 at the 254 addresses of the computer's own range (of each of its ranges, three at most, when it has a VPN or a virtual machine: it cannot tell them apart). It is a small port sweep of one's own home network: do it only on a network that is yours or whose owner agrees. A device found this way is not known to be the TV, and the output says so; it gets a pairing request with one permission and never a saved key, because a key only goes back to the address, port and certificate that gave it.
+
+**The buttons (`--remote`, added later the same day).** More is asked of the TV than for the note: the permissions for pointer and keys, which let the holder of the key press any button of a remote, the power button included, even if this page offers only ten and no power. The key is still bound to address, port and certificate. The pointer socket's address comes from the TV: it is followed only on the TV itself and with the same certificate. The page is a small web server, so the usual care applies: it listens on 127.0.0.1 only, needs a random word of 128 bits in the address, checks the `Host` line (a site that points its own name at 127.0.0.1 is refused) and `Sec-Fetch-Site` (another site's page cannot press), takes ten fixed names and nothing typed, and sends a strict Content-Security-Policy. Other programs and users of the same computer could reach the port; they would still need the random word, which is printed in the terminal and held by the browser.
 
 It also reads the TV's system and version before pairing (the TV says them to anyone who asks), so the output shows which webOS the known flaws have to be compared with. The TV's own id comes in the same answer and is never kept or shown.
 

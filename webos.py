@@ -19,12 +19,17 @@ python webos.py --plain. It first asks the TV for one permission only, the note 
 request; only if the TV does not take that, it says so and sends LG's standard request, which carries wider permissions.
 python webos.py --forget  deletes the key and the TV's address from this computer.
 
-Only the first connection is here: the buttons of the remote still speak adb. Standard library only. It changes
+Only the first connection and that test page are here: the real remote (remote_fast.py) still speaks adb only. Standard library only. It changes
 nothing on the TV. It never prints the key, and of an address only its last number, so its output can be shared when
 asking for help. When it cannot connect it says why: what answers at that address, and whether an LG TV answers at all.
-python webos.py --again  forgets the saved key and asks the TV again. Copy-and-paste commands: docs/lg-webos.md."""
-import base64, hashlib, ipaddress, json, os, re, secrets, socket, ssl, struct, sys, time
+python webos.py --remote  goes one step further, as a test: after the TV allowed it, ten buttons (arrows, OK, back,
+home, volume, mute) on a page that only this computer can open. python webos.py --again  forgets the saved key and
+asks the TV again. Copy-and-paste commands: docs/lg-webos.md."""
+import base64, hashlib, ipaddress, json, os, re, secrets, select, socket, ssl, struct, sys, time
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import unquote, urlsplit
 
 D = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = os.path.join(D, "webos_key.txt")
@@ -88,7 +93,19 @@ MANIFEST = {
         "serial": "2f930e2d2cfe083771f68e4fe7bb07", "vendorId": "com.lge"}}
 
 
-MANIFESTS = {"small": SMALL, "signed": MANIFEST}
+# For the buttons (python webos.py --remote): what the TV asks for before it gives its "pointer" socket, where remotes
+# send key presses. Still no power, no apps, no settings, no text. First unsigned, then inside LG's signed request.
+KEYS = ["WRITE_NOTIFICATION_TOAST", "CONTROL_MOUSE_AND_KEYBOARD", "CONTROL_INPUT_JOYSTICK"]
+MANIFESTS = {"small": SMALL, "signed": MANIFEST, "keys": dict(SMALL, permissions=KEYS),
+             "signedkeys": dict(MANIFEST, permissions=KEYS)}
+ASKED = {"small": "only the note on the screen.",
+         "signed": "LG's standard signed set (wide: it includes power, text input and settings).",
+         "keys": "the note on the screen and the buttons of a remote (pointer and keys). No power, apps or settings.",
+         "signedkeys": "the buttons of a remote, inside LG's standard signed set (wide: it includes power, text "
+                       "input and settings)."}
+# The only buttons the page can press: label -> the name the TV knows. Anything else is refused before the TV.
+BUTTONS = {"up": "UP", "down": "DOWN", "left": "LEFT", "right": "RIGHT", "ok": "ENTER", "back": "BACK", "home": "HOME",
+           "vol+": "VOLUMEUP", "vol-": "VOLUMEDOWN", "mute": "MUTE"}
 PLAIN_STOP = ("this TV answers only on port 3000, where nothing is encrypted{why}. The key it gives would cross the home "
               "network in clear: someone already on that Wi-Fi who listens could take it and drive the TV. Nothing was "
               "sent. To accept that on a home network you trust, run again with --plain.")
@@ -101,7 +118,7 @@ class Unasked(OSError):
 class WS:
     """The smallest WebSocket client the TV needs: text frames only, one request at a time."""
 
-    def __init__(self, host, port, tls, timeout=5):
+    def __init__(self, host, port, tls, timeout=5, path="/"):
         s = socket.create_connection((host, port), timeout=timeout)
         self.pin = ""  # SHA-256 of the TV's certificate, "" on the plain port
         if tls:
@@ -113,7 +130,7 @@ class WS:
             self.pin = hashlib.sha256(s.getpeercert(binary_form=True)).hexdigest()
         self.s, self.buf, self.until = s, b"", time.monotonic() + timeout
         key = base64.b64encode(secrets.token_bytes(16)).decode()
-        s.sendall(f"GET / HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        s.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                   f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
         while b"\r\n\r\n" not in self.buf:
             if len(self.buf) > MAX_HEAD:
@@ -147,16 +164,24 @@ class WS:
         out, self.buf = self.buf[:n], self.buf[n:]
         return out
 
-    def send(self, obj):
-        data = json.dumps(obj).encode()
+    def send(self, obj, op=0x81):
+        """A JSON message, or (bytes) the plain lines the TV's pointer socket takes."""
+        data = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
         n = len(data)
-        head = bytes([0x81]) + (bytes([0x80 | n]) if n < 126 else bytes([0xFE]) + struct.pack(">H", n) if n < 65536
+        head = bytes([op]) + (bytes([0x80 | n]) if n < 126 else bytes([0xFE]) + struct.pack(">H", n) if n < 65536
                                 else bytes([0xFF]) + struct.pack(">Q", n))
         mask = secrets.token_bytes(4)
         self.s.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
 
-    def recv(self):
-        """The next message, as a dict. Anything else (too long, not JSON, not an object) is an error, never trusted."""
+    def tend(self):
+        """Between two key presses: read what the TV sent meanwhile and answer its "still there?". OSError if it left."""
+        while self.buf or (self.pin and self.s.pending()) or select.select([self.s], [], [], 0)[0]:
+            self.wait(3)
+            self.recv(once=True)
+
+    def recv(self, once=False):
+        """The next message, as a dict. Anything else (too long, not JSON, not an object) is an error, never trusted.
+        once: read one frame only and return None if it was not a whole message (tend)."""
         text, parts = False, b""
         while True:
             b0, b1 = self._take(2)
@@ -171,6 +196,10 @@ class WS:
             op = b0 & 0x0F
             if op == 8:
                 raise OSError("the TV closed the connection")
+            if op == 9 and n < 126:
+                self.send(data, 0x8A)  # the TV asks "still there?": answered, or it hangs up after a while
+            if once:
+                return None
             if op == 1 or (op == 0 and text):  # a text message, or the next piece of one sent in pieces
                 text, parts = True, parts + data
                 if b0 & 0x80:  # the last piece
@@ -181,7 +210,7 @@ class WS:
                     if not isinstance(m, dict):
                         raise ValueError("the TV sent something that is not a message")
                     return m
-            # ping (9), pong (10), binary (2): ignored, the TV does not need an answer within one minute
+            # pong (10), binary (2): ignored
 
     def close(self):
         self.s.close()
@@ -404,7 +433,10 @@ def forget():
           "To close the door on the TV: Settings > Network > LG Connect Apps: Off.")
 
 
-def pair(host, again=False, plain=False):
+def enter(host, again=False, plain=False, fresh=("small", "signed"), usable=None):
+    """Connect and be let in, with the saved key or by the TV's prompt. Returns (ws, port, tls).
+    fresh: the requests to try, in order, when the TV has to be asked; usable: the requests whose saved key will do
+    (None: any)."""
     if not at_home(host):
         raise OSError("only a home address is accepted (192.168.x.x, 10.x.x.x, 172.16-31.x.x): "
                       "this never talks to the internet.")
@@ -421,7 +453,10 @@ def pair(host, again=False, plain=False):
         print("The saved key is kept back: " + ("this is not the address and port that gave it" if where != f"{host}:{port}"
               else "the TV shows another certificate than last time") + ". Asking the TV again.", flush=True)
         key = ""
-    kinds = [kind] if key else ["small", "signed"]
+    if key and usable and kind not in usable:
+        print("The saved key was given for less than this needs: the TV will ask again.", flush=True)
+        key = ""
+    kinds = [kind] if key else list(fresh)
     for n, kind in enumerate(kinds):
         try:
             new = register(ws, key, kind)
@@ -433,14 +468,18 @@ def pair(host, again=False, plain=False):
             print(f"The TV does not take the small request ({clean(e, 60)}). Asking again with LG's standard one, "
                   "which carries wider permissions.", flush=True)
             ws = WS(host, port, tls)
-    print("Permissions asked: " + ("only the note on the screen." if kind == "small" else
-          "LG's standard signed set (wide: it includes power, text input and settings)."), flush=True)
+    print("Permissions asked: " + ASKED[kind], flush=True)
     if new != key:
         write_private(KEY_FILE, new)
         print("New client key saved in webos_key.txt (owner-only)." + (" The TV's certificate is remembered." if tls else ""))
     else:
         print("Saved client key accepted: the TV asked nothing.")
     write_private(TV_FILE, f"{host}:{port} {kind} {ws.pin}".strip())
+    return ws, port, tls
+
+
+def pair(host, again=False, plain=False):
+    ws, port, tls = enter(host, again, plain)
     ws.wait(10)
     info = {}
     for n, uri in enumerate(("ssap://com.webos.service.update/getCurrentSWInformation", "ssap://system/getSystemInfo")):
@@ -464,15 +503,185 @@ def pair(host, again=False, plain=False):
     print("When the experiment is over: python webos.py --forget   and, on the TV, LG Connect Apps: Off.")
 
 
+def ask(ws, uri, name):
+    """One request to the TV and its answer's payload. A refusal is an OSError with the TV's words, shown clean."""
+    ws.wait(10)
+    ws.send({"type": "request", "id": name, "uri": uri})
+    while True:
+        m = ws.recv()
+        if m.get("id") != name:
+            continue
+        body = m.get("payload") if isinstance(m.get("payload"), dict) else {}
+        if m.get("type") == "error" or body.get("returnValue") is False:
+            raise OSError("the TV said: " + clean(m.get("error") or body.get("errorText") or "no"))
+        return body
+
+
+class Keys:
+    """The link the buttons go through: the TV's pointer socket, opened after the TV let this computer in."""
+
+    def __init__(self, host, again=False, plain=False):
+        self.host, self.plain, self.main, self.sock = host, plain, None, None
+        self.open(again)
+
+    def open(self, again=False):
+        wide = False
+        while True:
+            fresh = ("signedkeys",) if wide else ("keys", "signedkeys")
+            ws, port, tls = enter(self.host, again or wide, self.plain, fresh, ("keys", "signedkeys"))
+            try:
+                where = urlsplit(str(ask(ws, "ssap://com.webos.service.networkinput/getPointerInputSocket", "sock").get("socketPath", "")))
+                break
+            except OSError as e:
+                ws.close()
+                if wide or (saved()[2] != "keys"):
+                    raise
+                print(f"The TV does not give the buttons to the small request ({clean(e, 60)}). Asking again with "
+                      "LG's standard one, which carries wider permissions.", flush=True)
+                wide = True
+        # The TV says where its pointer socket is. It is followed only if it is on the TV itself, same address, same
+        # port, same encryption: a made-up answer cannot send the key presses anywhere else.
+        if (where.scheme, where.hostname, where.port) != ("wss" if tls else "ws", self.host, port) or not where.path.startswith("/"):
+            ws.close()
+            raise OSError("the TV points to a socket that is not its own: not followed")
+        sock = WS(self.host, port, tls, path=where.path + ("?" + where.query if where.query else ""))
+        if sock.pin != ws.pin:
+            ws.close()
+            sock.close()
+            raise OSError("the pointer socket shows another certificate than the TV: not used")
+        self.main, self.sock = ws, sock
+
+    def press(self, label):
+        """Press one of BUTTONS. If the link dropped (TV in standby, Wi-Fi), it is opened again once, with the saved key."""
+        line = f"type:button\nname:{BUTTONS[label]}\n\n".encode()
+        try:
+            self.main.tend()
+            self.sock.tend()
+            self.sock.send(line)
+        except (OSError, ValueError):
+            self.close()
+            self.open()
+            self.sock.send(line)
+
+    def close(self):
+        for w in (self.sock, self.main):
+            if w:
+                try:
+                    w.close()
+                except OSError:
+                    pass
+
+
+PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SGA SecRemote: LG test</title>
+<style>body{font:16px system-ui,sans-serif;background:#111;color:#eee;text-align:center;margin:2em}
+div{display:grid;grid-template-columns:repeat(3,5.5em);gap:.6em;justify-content:center;margin:1.2em}
+button{font:inherit;padding:1.1em 0;border-radius:.7em;border:1px solid #555;background:#222;color:#eee;cursor:pointer}
+button:active{background:#444}p{color:#aaa;max-width:32em;margin:1em auto}#s{min-height:1.4em;color:#f88}</style>
+<h1>LG test remote</h1><p>Experiment: ten buttons, this computer only. Arrow keys, Enter, Backspace (back),
+H (home), + and - (volume), M (mute) work too.</p>
+<div><span></span><button data-k="up">&#9650;</button><span></span>
+<button data-k="left">&#9664;</button><button data-k="ok">OK</button><button data-k="right">&#9654;</button>
+<span></span><button data-k="down">&#9660;</button><span></span></div>
+<div><button data-k="back">Back</button><button data-k="home">Home</button><button data-k="mute">Mute</button>
+<button data-k="vol-">Vol -</button><span></span><button data-k="vol+">Vol +</button></div><p id="s"></p>
+<script>
+const s=document.getElementById("s");
+async function press(k){try{const r=await fetch("key/"+encodeURIComponent(k),{method:"POST"});
+s.textContent=r.ok?"":await r.text()}catch(e){s.textContent="This computer no longer answers: is webos.py still running?"}}
+document.querySelectorAll("button").forEach(b=>b.onclick=()=>press(b.dataset.k));
+const K={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",Enter:"ok",Backspace:"back",h:"home",H:"home","+":"vol+","-":"vol-",m:"mute",M:"mute"};
+document.onkeydown=e=>{if(K[e.key]){e.preventDefault();press(K[e.key])}};
+</script>"""
+
+
+def serve(keys, port=8770):
+    """The page with the buttons, for this computer only: it listens on 127.0.0.1, behind a random word in the address,
+    and presses nothing that is not in BUTTONS. Returns (server, address of the page)."""
+    word = secrets.token_urlsafe(16)
+
+    class Page(BaseHTTPRequestHandler):
+        def answer(self, code, text, kind="text/plain"):
+            data = text.encode()
+            self.send_response(code)
+            for k, v in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(data))),
+                         ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
+                         ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                                                     "connect-src 'self'; frame-ancestors 'none'")):
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def mine(self):
+            """Only a request typed for this very page: the right name in Host (another site's name pointed here is
+            refused) and the random word."""
+            ok = self.headers.get("Host", "") == f"127.0.0.1:{self.server.server_address[1]}" and self.path.startswith(f"/{word}/")
+            if not ok:
+                self.answer(404, "not here")
+            return ok
+
+        def do_GET(self):
+            if self.mine():
+                self.answer(200, PAGE, "text/html") if self.path == f"/{word}/" else self.answer(404, "not here")
+
+        def do_POST(self):
+            if not self.mine():
+                return
+            what, _, label = self.path[len(word) + 2:].partition("/")
+            label = unquote(label)
+            # Sec-Fetch-Site: a browser says where the request was written; another site's page is not "same-origin"
+            if what == "key" and label in BUTTONS and self.headers.get("Sec-Fetch-Site", "same-origin") == "same-origin":
+                try:
+                    keys.press(label)
+                    self.answer(200, "ok")
+                except (OSError, ValueError) as e:
+                    self.answer(502, "The TV did not take it: " + clean(e))
+            else:
+                self.answer(404, "not a button")
+
+        def log_message(self, *a):  # nothing is written about who asked what
+            pass
+
+    for p in (port, 0):  # the usual port, or any free one
+        try:
+            srv = HTTPServer(("127.0.0.1", p), Page)
+            break
+        except OSError:
+            if p == 0:
+                raise
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}/{word}/"
+
+
+def remote(host, again=False, plain=False):
+    keys = Keys(host, again, plain)
+    srv, url = serve(keys)
+    print("Buttons ready. Open this page in the browser of THIS computer (it answers no other device):\n  " + url, flush=True)
+    print("To stop: Ctrl+C here. When the experiment is over: python webos.py --forget   and, on the TV, LG Connect Apps: Off.", flush=True)
+    try:
+        webbrowser.open(url)
+    except Exception:  # no browser to open: the address is printed above
+        pass
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("Stopped.")
+    finally:
+        srv.server_close()
+        keys.close()
+
+
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
-    if len(args) > 1 or flags - {"--again", "--plain", "--forget"}:
-        sys.exit("Usage: python webos.py [TV address] [--again] [--plain]   or   python webos.py --forget")
+    if len(args) > 1 or flags - {"--again", "--plain", "--forget", "--remote"}:
+        sys.exit("Usage: python webos.py [TV address] [--again] [--plain] [--remote]   or   python webos.py --forget")
     if "--forget" in flags:
         forget()
         sys.exit(0)
     print("Python " + sys.version.split()[0], flush=True)  # for the record: its ssl and json are what reads the TV
+    known = saved()[1].rsplit(":", 1)[0]
+    if not args and "--remote" in flags and known and port_state(known, int(saved()[1].rsplit(":", 1)[1])) == "open":
+        args = [known]  # the TV that gave the key still answers where it was: no need to look for it
     if not args:
         print("Looking for an LG TV on this network...", flush=True)
         tvs = find()
@@ -497,6 +706,6 @@ if __name__ == "__main__":
         print(f"Found one, address ending in {last(tvs[0])} ({how}).", flush=True)
         args = tvs
     try:
-        pair(args[0], "--again" in flags, "--plain" in flags)
+        (remote if "--remote" in flags else pair)(args[0], "--again" in flags, "--plain" in flags)
     except (OSError, ValueError) as e:
         sys.exit(f"NOT CONNECTED: {e}")

@@ -4,6 +4,7 @@ The fake TV speaks plain WebSocket: it shows the prompt, gives a client key, ans
 It can also misbehave, as something that only pretends to be the TV would: each such case must end in a plain error.
 No real TV, no network beyond 127.0.0.1, files only in a temporary folder."""
 import base64, contextlib, hashlib, importlib.util, io, ipaddress, json, os, socket, stat, struct, tempfile, threading
+import http.client
 
 # Loaded by its path, as test_remote_fast.py does: that test allows only standard-library names after "import".
 _spec = importlib.util.spec_from_file_location("webos", os.path.join(os.path.dirname(os.path.abspath(__file__)), "webos.py"))
@@ -29,6 +30,8 @@ assert webos.clean("ok\x1b[2J\x07\r\nmore\u202e") == "ok?[2J???more?" and len(we
 
 KEY = "0123456789abcdef0123456789abcdef"
 SEEN = []  # what the fake TV received, in order
+PRESSED = []  # the key presses it received on its pointer socket
+PONGS = []  # the answers to its pings
 
 
 def frame(obj, op=0x81):
@@ -37,13 +40,17 @@ def frame(obj, op=0x81):
     return head + data
 
 
-def read_frame(f):
+def read_frame(f, raw=False):
     b0, b1 = f.read(2)
     n = b1 & 0x7F
     n = struct.unpack(">H", f.read(2))[0] if n == 126 else struct.unpack(">Q", f.read(8))[0] if n == 127 else n
     assert b1 & 0x80, "a client must mask its frames"
     mask = f.read(4)
-    return json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(f.read(n))))
+    data = bytes(b ^ mask[i % 4] for i, b in enumerate(f.read(n)))
+    if b0 & 0x0F == 0x0A:  # the client's answer to a ping
+        PONGS.append(data)
+        return read_frame(f, raw)
+    return data if raw else json.loads(data)
 
 
 def fake_tv(srv, how, times=1):
@@ -79,6 +86,12 @@ def one_visit(c, how):
     if how == "not a websocket":
         c.close()
         return
+    if b"pointer.sock" in head:  # the second socket, where the key presses go: plain lines, not JSON
+        with contextlib.suppress(OSError, ValueError):
+            for _ in range(2 if how == "drops" else 99):
+                PRESSED.append(read_frame(f, raw=True).decode())
+        c.close()
+        return
     reg = read_frame(f)
     if reg.get("type") == "hello":  # asked before any pairing: the TV says what it is, and its own id
         if how != "old":
@@ -94,6 +107,19 @@ def one_visit(c, how):
             c.sendall(frame({"type": "error", "id": "register_0", "error": "401 insufficient permissions"}))
         elif how == "mute" and "signed" not in reg["payload"]["manifest"]:
             f.read(1)  # an unsigned request is simply not answered
+        elif how in ("buttons", "drops", "elsewhere", "no buttons"):
+            if reg["payload"].get("client-key") != KEY:
+                c.sendall(frame({"type": "response", "id": "register_0", "payload": {"pairingType": "PROMPT", "returnValue": True}}))
+            c.sendall(frame({"type": "registered", "id": "register_0", "payload": {"client-key": KEY}}))
+            q = read_frame(f)
+            SEEN.append(q)
+            port = c.getsockname()[1]
+            if how == "no buttons" and "signed" not in reg["payload"]["manifest"]:
+                c.sendall(frame({"type": "error", "id": q["id"], "error": "401 insufficient permissions\x1b[2J"}))
+            else:
+                path = "ws://192.168.7.7:3000/x" if how == "elsewhere" else f"ws://127.0.0.1:{port}/resources/abc/netinput.pointer.sock"
+                c.sendall(frame({"type": "response", "id": q["id"], "payload": {"returnValue": True, "socketPath": path}}))
+                f.read(1)  # stays open, as a TV does, until the client leaves
         elif how == "huge":
             c.sendall(bytes([0x81, 127]) + struct.pack(">Q", 1 << 40))
         elif how == "bad key":
@@ -167,6 +193,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert SEEN[-1]["uri"] == "ssap://system.notifications/createToast"
     assert '"deviceOSReleaseVersion": "3.0.0?[1m"' in said and "11111111" not in said, "the TV's system is shown clean, its own id never"
     assert "--forget" in said, "it ends by saying how to clean up"
+    assert PONGS == [b""], "the TV's ping in between was answered"
 
     # Second time, same address and port: the saved key is sent, the TV asks nothing.
     port = int(open(webos.TV_FILE).read().split()[0].split(":")[1])
@@ -253,6 +280,113 @@ with tempfile.TemporaryDirectory() as tmp:
     except OSError as e:
         assert f"{closed} closed" in str(e) and "LG Connect Apps" in str(e) and "127.0.0.1" not in str(e), str(e)
 
+    # The buttons (--remote). A key given for the note alone is not enough: the TV is asked again, for the buttons only,
+    # nothing signed; the pointer socket is opened where the TV says, and a press arrives as the line a remote sends.
+    def tv(how, times):
+        srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); srv.bind(("127.0.0.1", 0)); srv.listen(4)
+        webos.PORTS = ((srv.getsockname()[1], False),)
+        ts = [threading.Thread(target=fake_tv, args=(srv, how, 1), daemon=True) for _ in range(times)]
+        for t in ts:
+            t.start()
+        return srv, ts
+    run()  # leaves a key of the "small" kind
+    del SEEN[:], PRESSED[:]
+    srv, ts = tv("buttons", 2)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        keys = webos.Keys("127.0.0.1", plain=True)
+    said = out.getvalue()
+    assert "client-key" not in SEEN[0]["payload"] and "press OK" in said, "asked again: the old key was for less (and for another port)"
+    assert SEEN[0]["payload"]["manifest"] == {"manifestVersion": 1, "appVersion": "1.1", "permissions": webos.KEYS}, "unsigned, three permissions"
+    assert not {"CONTROL_POWER", "WRITE_SETTINGS", "LAUNCH", "CONTROL_INPUT_TEXT"} & set(webos.KEYS)
+    assert "buttons of a remote" in said and open(webos.TV_FILE).read().split()[1] == "keys"
+    assert SEEN[1]["uri"] == "ssap://com.webos.service.networkinput/getPointerInputSocket"
+
+    # The page: this computer only, behind its random word; a press goes to the TV, anything else goes nowhere.
+    web, url = webos.serve(keys, 0)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    port, word = web.server_address[1], url.split("/")[3]
+    assert url.startswith("http://127.0.0.1:") and web.server_address[0] == "127.0.0.1" and len(word) >= 20
+    def web_ask(method, path, **headers):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request(method, path, headers=headers)
+        r = c.getresponse()
+        body = r.read().decode()
+        c.close()
+        return r.status, body, r.getheader("Content-Security-Policy") or ""
+    code, page, csp = web_ask("GET", f"/{word}/")
+    assert code == 200 and "LG test remote" in page and "default-src 'none'" in csp and "frame-ancestors 'none'" in csp
+    assert web_ask("POST", f"/{word}/key/up")[0] == 200 and web_ask("POST", f"/{word}/key/vol%2B")[0] == 200
+    for t in range(50):
+        if len(PRESSED) == 2:
+            break
+        threading.Event().wait(0.05)
+    assert PRESSED == ["type:button\nname:UP\n\n", "type:button\nname:VOLUMEUP\n\n"], PRESSED
+    assert web_ask("GET", "/")[0] == 404 and web_ask("POST", "/wrong/key/up")[0] == 404, "without the random word: nothing"
+    assert web_ask("POST", f"/{word}/key/POWER")[0] == 404 and web_ask("POST", f"/{word}/key/up%0Aname:POWER")[0] == 404, "only the ten buttons"
+    assert web_ask("POST", f"/{word}/key/up", Host="evil.example:%d" % port)[0] == 404, "another site's name pointed at this computer"
+    assert web_ask("POST", f"/{word}/key/up", **{"Sec-Fetch-Site": "cross-site"})[0] == 404, "another site's page"
+    assert len(PRESSED) == 2, "none of those reached the TV"
+    web.shutdown(); web.server_close(); keys.close(); srv.close()
+    for t in ts:
+        t.join(5)
+
+    # The link drops (TV in standby): the next press opens it again with the saved key, without a prompt.
+    port = int(open(webos.TV_FILE).read().split()[0].split(":")[1])
+    def tv_at(how, times):
+        srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); srv.bind(("127.0.0.1", port)); srv.listen(4)
+        webos.PORTS = ((port, False),)
+        ts = [threading.Thread(target=fake_tv, args=(srv, how, 1), daemon=True) for _ in range(times)]
+        for t in ts:
+            t.start()
+        return srv, ts
+    del SEEN[:], PRESSED[:]
+    srv, ts = tv_at("buttons", 2)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        keys = webos.Keys("127.0.0.1", plain=True)
+        assert SEEN[0]["payload"]["client-key"] == KEY and "the TV asked nothing" in out.getvalue()
+        keys.sock.close()  # as if the TV had gone
+        ts += [threading.Thread(target=fake_tv, args=(srv, "buttons", 1), daemon=True) for _ in range(2)]
+        for t in ts[2:]:
+            t.start()
+        keys.press("home")
+    for t in range(50):
+        if PRESSED:
+            break
+        threading.Event().wait(0.05)
+    assert PRESSED == ["type:button\nname:HOME\n\n"] and "press OK" not in out.getvalue(), (PRESSED, out.getvalue())
+    keys.close(); srv.close()
+    for t in ts:
+        t.join(5)
+
+    # A TV that registers the small request but keeps the buttons from it: said in words, then LG's signed request.
+    del SEEN[:]
+    srv, ts = tv("no buttons", 3)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        keys = webos.Keys("127.0.0.1", again=True, plain=True)
+    said = out.getvalue()
+    assert "does not give the buttons to the small request (the TV said: 401 insufficient permissions?[2J)" in said and "wide" in said, said
+    assert SEEN[2]["payload"]["manifest"]["signatures"] and SEEN[2]["payload"]["manifest"]["permissions"] == webos.KEYS
+    assert open(webos.TV_FILE).read().split()[1] == "signedkeys"
+    keys.close(); srv.close()
+    for t in ts:
+        t.join(5)
+
+    # A pointer socket that is said to be somewhere else is not followed.
+    srv, ts = tv("elsewhere", 1)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            webos.Keys("127.0.0.1", again=True, plain=True)
+        raise AssertionError("a socket elsewhere must not be followed")
+    except OSError as e:
+        assert "not its own" in str(e), str(e)
+    srv.close()
+    for t in ts:
+        t.join(5)
+    webos.write_private(webos.KEY_FILE, KEY)
+
     # --forget: both files go, and saying it twice is not an error.
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -306,5 +440,5 @@ for server, home, expected in ((b"WebOS/4.1.0 UPnP/1.0 webOSTV/1.0", True, ["127
 
 # Standard library only, nothing that downloads or starts programs, no dynamic code.
 src = open(webos.__file__, encoding="utf-8").read()
-assert not any(w in src for w in ("urllib", "subprocess", "os.system", "http.client", "eval(", "exec(", "pickle", "shell")), "webos.py only talks to the TV"
+assert not any(w in src for w in ("urllib.request", "urlopen", "subprocess", "os.system", "http.client", "eval(", "exec(", "pickle", "shell")), "webos.py only talks to the TV"
 print("all checks passed")
