@@ -87,7 +87,7 @@ The flags can be combined with an address, for example `python -u webos.py 192.1
 ## 5. What it does, step by step
 
 1. **Prints the Python version.** Its `ssl` and `json` are what reads the TV's answers.
-2. **Finds the TV** (when no address is typed): one UPnP question to the home network, with a reach of one hop, so it never passes the router. Only answers that say LG or webOS, from a home address, count. If none comes, it knocks on the TV's two ports at each of the 254 addresses next to the computer's own (a connection opened and closed at once, nothing sent), which also finds a TV that does not announce itself. Exactly one candidate must come out.
+2. **Finds the TV** (when no address is typed): a UPnP question to the home network, up to three times, with a reach of one hop, so it never passes the router. Only answers that say LG or webOS, from a home address, count. If none comes, it knocks on the TV's two ports at each of the 254 addresses next to the computer's own (a connection opened and closed at once, nothing sent), which also finds a TV that does not announce itself. Exactly one candidate must come out.
 3. **Connects** on port 3001 with TLS. If only port 3000 answers it stops and explains, unless `--plain` was given.
 4. **Asks the TV what it is** (`hello`): system and version. The TV says them to anyone. Its own id comes in the same answer and is dropped.
 5. **Decides about the saved key.** It is sent only to the address and port that gave it, and over TLS only to the same certificate. Otherwise it is kept back.
@@ -127,7 +127,7 @@ The output never holds the key, and of an address only its last number: it can b
 | `The saved key is kept back: ...` | The TV has another address, port or certificate than when it gave the key. The key is not sent; the TV asks "Allow?" again. |
 | `No LG TV answers UPnP. Knocking on the TV's ports ...` | Not an error. The TV did not announce itself, so it tries the TV's two ports at each of the 254 addresses of this computer's own range. Some seconds. |
 | `Found one ... (found by its open port, not by name: it may be another device)` | One device has the TV's port open. It goes on: if it is not the TV, the pairing simply fails. No saved key is sent to it (section 10). |
-| `NOT CONNECTED: no LG TV on this network. N other device(s) answer here ...` | The computer sees the home network and the TV is not on it. On the TV, Settings > Network: is it connected, to this same network, with an address it got by itself? Then LG Connect Apps: On. |
+| `NOT CONNECTED: no LG TV found on this network. N other device(s) answer here ...` | The computer sees the home network but no TV service. Either LG Connect Apps is off on the TV, or the TV is not on this network: on the TV, Settings > Network, is it connected, to this same network, with an address it got by itself? |
 | `NOT CONNECTED: no LG TV answers on this network, and no other device either.` | The computer sees nobody: guest Wi-Fi, a VPN that hides the home network, or the TV and everything else are off. |
 | `NOT CONNECTED: more than one candidate` | More than one device answers as the TV. Run it with the address of the one you want. |
 | `NOT CONNECTED: no usable answer on 3001 or 3000.` | Followed by what it saw and one sentence on what to do. `open`: something listens. `closed`: a device is there and refuses. `silent`: no answer at all. |

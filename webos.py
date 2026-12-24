@@ -199,8 +199,18 @@ def home_address(toward=SSDP[0]):
         s.close()
 
 
-def find(group=SSDP, seconds=2.5):
-    """LG TVs that answer UPnP on the home network: a sorted list of addresses. TTL 1: it never passes the router."""
+def find(group=SSDP, seconds=2.5, tries=3):
+    """LG TVs that answer UPnP on the home network: a sorted list of addresses. TTL 1: it never passes the router.
+    Asked up to three times: over Wi-Fi a question or an answer is easily lost, and a real TV answered only now and then."""
+    for _ in range(tries):
+        found = find_once(group, seconds)
+        if found:
+            return found
+    return []
+
+
+def find_once(group, seconds):
+    """One round of the UPnP question."""
     found = set()
     ask = b'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n'
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -291,8 +301,8 @@ def advice(states, same_range, found, host, why="", alive=None):
                 "(not a guest network); " + VPN_HINT + ".")
     if alive:
         return (f"Nothing answers at that address, while {alive} other device(s) on this network do, and none has the "
-                "TV's ports open: this computer sees the home network, the TV is not on it. On the TV: Settings > "
-                "Network, is it connected, and to this same network? Then LG Connect Apps: On.")
+                "TV's ports open: this computer sees the home network. Either the TV has another address or is not "
+                "connected, or its service is off. On the TV: Settings > Network, then LG Connect Apps: On.")
     return ("Nothing answers at that address and no LG TV answers on this network. The TV is off, or not connected "
             "(on the TV: Settings > Network), or this computer cannot see the home network: guest Wi-Fi, or "
             + VPN_HINT + ".")
@@ -475,9 +485,9 @@ if __name__ == "__main__":
             how = "found by its open port, not by name: it may be another device"
         if len(tvs) != 1:
             sys.exit("NOT CONNECTED: " + ((
-                     f"no LG TV on this network. {alive} other device(s) answer here and none has the TV's ports "
-                     "open: this computer sees the home network, the TV is not on it. On the TV: Settings > Network, "
-                     "is it connected, and to this same network? Then LG Connect Apps: On." if alive else
+                     f"no LG TV found on this network. {alive} other device(s) answer here and none has the TV's ports "
+                     "open. Either the TV's service is off (on the TV: Settings > Network > LG Connect Apps: On) or the "
+                     "TV is not on this network (same menu: is it connected, and to this same network?)." if alive else
                      "no LG TV answers on this network, and no other device either. Is the TV on and connected (on "
                      "the TV: Settings > Network), and this computer on the same Wi-Fi, not a guest network? Also: "
                      + VPN_HINT + ".")
