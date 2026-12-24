@@ -932,6 +932,11 @@ def lg_do(kind, name):
         call = ("text", {"text": name, "replace": 0})
     elif kind == "del" and name in DELS:
         call = ("delete", {"count": int(name)})
+    elif kind == "lgclose" and name == "front":  # the app on screen, as the TV names it; never the TV's own home
+        app = (lg_call("foreground", tap=True) or {}).get("appId")
+        if not (isinstance(app, str) and LG_ID.fullmatch(app)) or app == "com.webos.app.home":
+            return False
+        call = ("close", {"id": app})
     return lg_call(*call, tap=True) is not None if call else None
 
 
@@ -2353,6 +2358,7 @@ const rmDraw = () => {
   btn('Stop', () => { rmi = -1; rmDraw(); });
 };
 rmDraw();
+const lgClose = () => { if (confirm('Close the app that is on the TV screen now?')) press('lgclose/front'); };
 // ---------------------------------------------------------------- The TV decides
 // When the page opens it asks the TV what it is and what it has, and offers only that: buttons for the apps that
 // are installed, the sound presets only where their settings exist, the privacy blocks only from Android 12 on.
@@ -2575,7 +2581,7 @@ def page(tok, admin=False, app=""):
         '<p class=hlp hidden></p></div>'
         '<h2>Known flaws</h2><div id=cvt>Asking the TV...</div>'
         '<div class=lgk><h2>Remove an app, by keys</h2><div id=rmx></div></div>'
-        '<div class=lgo><h2>Apps on the TV</h2><div id=lga></div><p>Tap one to open it. The TV has no call to remove one: the section above presses the keys for it.</p></div>'
+        '<div class=lgo><h2>Apps on the TV</h2><div id=lga></div><section class="sw act"><button id=lgcl onclick="lgClose()">Close the app on screen</button></section><p>Tap an app to open it. Closing the app on screen frees its memory; the TV is not restarted. The TV has no call to remove an app: the section above presses the keys for it.</p></div>'
         '<div class=adb><h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
         '<section class="sw act"><button id=tunebtn disabled onclick="tune(this)">Optimize now</button><button class=q onclick="help(\'tunebtn\',this)" aria-label="What Optimize now does">?</button></section><p class=hlp hidden></p>'
         '<section class="sw act"><button id=rst onclick="restart(this)">Clean restart</button><button class=q onclick="help(\'rst\',this)" aria-label="What Clean restart does">?</button></section><p class=hlp hidden></p>'

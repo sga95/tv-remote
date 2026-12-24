@@ -108,7 +108,7 @@ MANIFEST = {
 KEYS = ["WRITE_NOTIFICATION_TOAST", "CONTROL_MOUSE_AND_KEYBOARD", "CONTROL_INPUT_JOYSTICK"]
 # For the whole remote (python webos.py --remote --all): the keys, and what the TV's own calls need to list and open
 # the installed apps, read the volume level and type text in a search field. Still no power call and no settings.
-FULL = KEYS + ["READ_INSTALLED_APPS", "LAUNCH", "CONTROL_AUDIO", "CONTROL_INPUT_TEXT"]
+FULL = KEYS + ["READ_INSTALLED_APPS", "LAUNCH", "CONTROL_AUDIO", "CONTROL_INPUT_TEXT", "READ_RUNNING_APPS", "CLOSE"]
 MANIFESTS = {"small": SMALL, "signed": MANIFEST, "keys": dict(SMALL, permissions=KEYS),
              "signedkeys": dict(MANIFEST, permissions=KEYS), "full": dict(SMALL, permissions=FULL),
              "signedfull": dict(MANIFEST, permissions=FULL)}
@@ -116,14 +116,15 @@ MANIFESTS = {"small": SMALL, "signed": MANIFEST, "keys": dict(SMALL, permissions
 CALLS = {"volume": "ssap://audio/getVolume", "apps": "ssap://com.webos.applicationManager/listLaunchPoints",
          "launch": "ssap://system.launcher/launch", "text": "ssap://com.webos.service.ime/insertText",
          "delete": "ssap://com.webos.service.ime/deleteCharacters", "enter": "ssap://com.webos.service.ime/sendEnterKey",
-         "note": "ssap://system.notifications/createToast"}
+         "note": "ssap://system.notifications/createToast",
+         "foreground": "ssap://com.webos.applicationManager/getForegroundAppInfo", "close": "ssap://system.launcher/close"}
 ASKED = {"small": "only the note on the screen.",
          "signed": "LG's standard signed set (wide: it includes power, text input and settings).",
          "keys": "the note on the screen and the buttons of a remote (pointer and keys). No power, apps or settings.",
          "signedkeys": "the buttons of a remote, inside LG's standard signed set (wide: it includes power, text "
                        "input and settings).",
          "full": "the note, the buttons of a remote, the list of installed apps and opening one, the volume level, "
-                 "typing text. No power call, no settings.",
+                 "typing text, which app is on screen and closing it. No power call, no settings.",
          "signedfull": "the buttons, apps, volume and text, inside LG's standard signed set (wide: it includes power "
                        "and settings)."}
 # The only buttons the page can press: label -> the name the TV knows. Anything else is refused before the TV.

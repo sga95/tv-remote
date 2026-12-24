@@ -1358,7 +1358,7 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     wb = importlib.util.module_from_spec(spec); spec.loader.exec_module(wb)
 
     class FakeKeys:  # stands in for the link to the TV: records the key names, can be made to fail
-        sent, fail, opened = [], False, []
+        sent, fail, opened, front = [], False, [], "com.x.tv"
 
         def __init__(self, host, prompt=True, want="keys"):
             FakeKeys.opened.append((host, prompt) if want == "keys" else (host, prompt, want))
@@ -1379,6 +1379,8 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
             if what == "apps":
                 return {"launchPoints": [{"id": "netflix", "title": "Netflix"}, {"id": "com.x.tv", "title": "Zeta\x1b[2J"},
                                          {"id": "bad id;rm", "title": "x"}, "junk", {"id": 5}]}
+            if what == "foreground":
+                return {"appId": FakeKeys.front}
             if what == "text" and payload["text"] == "no":
                 raise OSError("the TV said: 401 insufficient permissions")
             return {"returnValue": True}
@@ -1459,6 +1461,13 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     assert lg_ask("POST", "type/star%20wars") == 200 and FakeKeys.sent[-1] == ("text", {"text": "star wars", "replace": 0})
     assert lg_ask("POST", "del/3") == 200 and FakeKeys.sent[-1] == ("delete", {"count": 3})
     assert lg_ask("POST", "key/Enter") == 200 and FakeKeys.sent[-1] == ("enter", None)
+    assert lg_ask("POST", "lgclose/front") == 200 and FakeKeys.sent[-1] == ("close", {"id": "com.x.tv"}), "the app on screen is closed, by the id the TV gave"
+    for odd in ("com.webos.app.home", "bad id;rm"):
+        FakeKeys.front = odd
+        n = len(FakeKeys.sent)
+        assert lg_ask("POST", "lgclose/front") == 503 and FakeKeys.sent[n:] == [("foreground", None)], odd + ": the TV's home or a made-up id is never closed"
+    FakeKeys.front = "com.x.tv"
+    assert lg_ask("POST", "lgclose/other") == 404
     assert lg_ask("POST", "type/no") == 503 and lns["_lg"] is not None, "a refusal by the TV is not answered ok, and the link stays"
     assert not [t for t in tried[before:] if t[0].startswith(("subprocess.", "os."))], "no adb, no program at all, on the LG way in"
     # A phone paired by the QR code is also told on the TV's own screen, and the request does not wait for the TV.
