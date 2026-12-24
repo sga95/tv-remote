@@ -2,7 +2,7 @@
 
 A guide for someone who knows computers and networks but has never seen this project. It explains what the thing is, how it talks to the TV, every command and what each one does, what it leaves on the computer, and how to undo it.
 
-An experiment on a branch, in no release. **Only the first connection works: no button of the remote drives an LG yet.**
+An experiment on a branch, in no release. **Only the first connection works: no button of the remote drives an LG yet.** Tried on one real set on 2026-12-24, an LG of 2016 with webOS 3.4.3: it connected on port 3001 with TLS and accepted the small request, with one permission.
 
 ## 1. What this is
 
