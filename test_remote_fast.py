@@ -414,8 +414,12 @@ helps = plain_page.split("const HELP = {\n", 1)[1].split("\n};", 1)[0].splitline
 assert len(helps) == 13 and all(re.fullmatch(r"  \w+: '(?:[^'\\]|\\.)*',?", h) for h in helps), "every help text is a well-formed string"
 # Every switch goes through flip(): it shows that it is working and sends one command however often it is tapped.
 assert not re.search(r"press\('(?:priv|sec|song)/", owner_page), "no switch sends its command around flip()"
-assert owner_page.count("flip({panel: ") == 4 and all("working.has('%s')" % p in plain_page for p in ("pvt", "sct", "sng")), \
+assert owner_page.count("flip({panel: ") == 4 and all(t in plain_page for t in
+    ("if (working.has(panel)) return Promise", "working.has('sng')", "ask('pvt', ", "ask('sct', ", "n == flips[panel] && show(j)")), \
     "privacy, revoke, song and security; no refresh writes over a switch at work"
+# Scrolling back to a panel never greys what it already knows: only ask() may dim, and only a panel that knows nothing.
+assert plain_page.count("'...')") == 1 and "if (!known) {" in plain_page and plain_page.count("new IntersectionObserver") == 1 \
+    and plain_page.count("\nonView('") == 5, "five panels, one way to ask"
 # Song finder: off by default (the TV is not asked), switched by the owner only; on, it reads the TV's media sessions.
 song_seen = []
 ns["adb"] = lambda *a, **k: (song_seen.append(a[-1]), "")[1]
@@ -985,8 +989,9 @@ for ver, kind in (("1.4.0-beta.3", "beta"), ("1.4.0", "stable")):
 os.remove(os.path.join(tmp, "version.txt"))
 assert 're.fullmatch(r"[0-9A-Za-z.-]{1,24}", VERSION)' in src, "a version.txt that does not look like a version is ignored"
 # A panel never stays on "Asking the TV...": a request that fails on the way is shown like a TV that did not answer.
-for show in ("showPrivacy", "showSecurity", "showHealth"):
-    assert f".then({show}).catch(() => {show}({{}}))" in pg, show + " shows a failed request as no answer"
+assert ".then(showHealth).catch(() => showHealth({}))" in pg, "showHealth shows a failed request as no answer"
+assert ".then(fresh).catch(() => fresh({}))" in pg and all(re.search(r"=> ask\('.*, %s\);" % show, pg) for show in ("showPrivacy", "showSecurity")), \
+    "privacy and security show a failed request as no answer, through ask()"
 assert not re.search(r"fetch\((?!'/'\+T\+)|XMLHttpRequest|WebSocket|sendBeacon|EventSource|import\(", pg), "every request goes to the same server, under the secret path"
 
 
