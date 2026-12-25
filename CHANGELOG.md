@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.2.3 (2026-12-26)
+Scrolling through the settings no longer turns the switches grey.
+What changes for you: on the Pi, send `/update remote` and send back the code it gives, then reload the remote's page on the phone.
+
+- **Fixed: switches went grey again at every scroll.** Reported by the owner on 2026-12-26 with two pictures: each time a panel came back on screen the page threw away what it knew, showed `Microphone: ...` and asked the TV again. Now the last answer stays on screen and usable; the TV is asked again only when that answer is more than 30 seconds old, and the panel changes when the new one comes. No answer still shows `?`, never an old state as if it were new.
+- A panel asks half a screen before it is reached, so the first wait is shorter. Nothing is asked while the page is at the top, as before.
+- An answer that was on its way when a switch was tapped is dropped, so it cannot write the old state over the switch.
+- Checked in Chromium at phone size against a stand-in TV: twelve scrolls back to a panel, grey never seen and nothing asked; after 31 seconds asked once, still not grey; an old answer arriving during a switch; no answer, then an answer again. Not yet tried on a real TV.
+
 ## 3.2.2 (2026-12-25)
 A switch now shows that it is working and ignores more taps until the TV has answered.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives, then reload the remote's page on the phone.

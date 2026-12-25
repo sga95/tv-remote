@@ -1703,9 +1703,10 @@ const noAnswer = (text, again) => { text.textContent = 'The TV did not answer. T
 // all the switches of its panel are off, so a second tap sends nothing. The TV is asked again until it says it is done,
 // for 15 seconds at most; a press that was not sent, or that the TV did not carry out, is said above the panel's text.
 const working = new Set();   // the panels with a switch at work: nothing else may write over them
+const flips = {};   // panel: how many switches it has run. An answer asked for before a switch is old: it is dropped
 const flip = async ({panel, all, id, label, path, wait, part, show, done}) => {
   if (working.has(panel)) return;
-  working.add(panel);
+  working.add(panel); flips[panel] = (flips[panel] || 0) + 1;
   const b = document.getElementById(id), text = document.getElementById(panel), end = Date.now() + 15000;
   all.forEach(one => { const o = document.getElementById(one); if (o) o.disabled = true; });
   b.textContent = label + '...'; b.setAttribute('aria-busy', 'true');
@@ -1721,6 +1722,23 @@ const flip = async ({panel, all, id, label, path, wait, part, show, done}) => {
   show(j);
   if (!text.onclick && !(sent && done(j))) text.textContent = (sent ? 'CHECK The TV was asked, but after 15 seconds it still reports the old state.'
     : 'CHECK Not sent: the TV could not be reached. Nothing changed, try again.') + '\\n' + text.textContent;
+};
+// Ask the TV about a panel and show the answer. A state already on screen stays there, and its switches stay usable, until
+// the new answer comes: only a panel that knows nothing yet turns grey.
+const ask = (panel, part, ids, known, show) => {
+  if (working.has(panel)) return Promise.resolve();
+  if (!known) { document.getElementById(panel).onclick = null; dim(ids, '...'); }
+  const n = flips[panel], fresh = j => n == flips[panel] && show(j);
+  return fetch('/'+T+'/'+part).then(r => r.json()).then(fresh).catch(() => fresh({}));
+};
+// A panel asks when it is about to scroll into view (half a screen before), not on every page load. Scrolled back to, it
+// asks again only when its answer is more than 30 seconds old, or when there was none.
+const onView = (id, known, read) => {
+  let at = 0;
+  new IntersectionObserver(seen => {
+    if (!seen[seen.length - 1].isIntersecting || (known() && Date.now() - at < 30000)) return;
+    at = Date.now(); read();
+  }, {rootMargin: '50% 0px'}).observe(document.getElementById(id));
 };
 const list = names => names.length ? names.join(', ') : 'none';
 const showPrivacy = j => {
@@ -1752,7 +1770,7 @@ const showPrivacy = j => {
 };
 // A panel is always in one of three states: asking, answered, or no answer. A request that fails on the way
 // (phone off the Wi-Fi, the remote's computer asleep) is shown as "no answer", never left on "Asking the TV...".
-const readPrivacy = () => { if (working.has('pvt')) return Promise.resolve(); document.getElementById('pvt').onclick = null; dim(['mic', 'cam'], '...'); return fetch('/'+T+'/privacy').then(r => r.json()).then(showPrivacy).catch(() => showPrivacy({})); };
+const readPrivacy = () => ask('pvt', 'privacy', ['mic', 'cam'], privacy, showPrivacy);
 // A switch: ask for the opposite of what the TV last reported, then read the TV again.
 const priv = what => {
   if (!privacy || document.getElementById(what).disabled) return;
@@ -1768,15 +1786,15 @@ const revoke = el => {
   flip({panel: 'pvt', all: ['mic', 'cam', 'rev'], id: 'rev', label: 'Revoking', path: 'priv/apps/revoke', wait: 5000, part: 'privacy', show: showPrivacy, done: () => true});
 };
 // Reading takes the TV about 2 seconds, so it is done when the panel scrolls into view, not on every page load.
-new IntersectionObserver(seen => { seen[0].isIntersecting && readPrivacy(); }).observe(document.getElementById('pvt'));
+onView('pvt', () => privacy, readPrivacy);
 
 // ---------------------------------------------------------------- Song panel (in the settings)
 // "What's playing?" asks the TV what its media apps say they play: the title, artist and album as the app gives them.
 // Nothing is heard and nothing is kept. Off until the owner switches the song finder on (the switch is on the owner page).
-let songOn = false;
+let songOn = false, songKnown = false;   // songKnown: the remote has answered
 const showSong = j => {
   const text = document.getElementById('sng'), b = document.getElementById('sngb'), o = document.getElementById('sngo');
-  songOn = !j.off;
+  songOn = !j.off; songKnown = 'off' in j || 'title' in j;
   b.disabled = !!j.off;
   if (o) { o.disabled = false; o.textContent = 'Song finder: ' + (j.off ? 'off' : 'ON'); o.classList.toggle('on', !j.off); }
   if (j.off) { text.textContent = o ? 'Off. Switch the song finder on below to use it.' : 'Off. The owner can switch it on.'; return; }
@@ -1796,7 +1814,7 @@ const songSwitch = () => {
   flip({panel: 'sng', all: ['sngb', 'sngo'], id: 'sngo', label: on ? 'Turning on' : 'Turning off', path: 'song/' + (on ? 'on' : 'off'),
     wait: 0, part: 'song', show: showSong, done: j => !j.off == on});
 };
-new IntersectionObserver(seen => { seen[0].isIntersecting && whatSong(); }).observe(document.getElementById('sng'));
+onView('sng', () => songKnown, () => songKnown || whatSong());   // once: after that, only the button asks
 
 // ---------------------------------------------------------------- Security panel (in the settings)
 // A read-only check of the TV's settings, one line each: "ok" when nothing is exposed, "CHECK" when something is
@@ -1867,7 +1885,7 @@ const help = (id, q) => {
   p.hidden = same; p.dataset.id = id; p.textContent = HELP[id];
   row.querySelectorAll('.q').forEach(b => b.classList.toggle('on', b == q && !same));
 };
-const readSecurity = () => { if (working.has('sct')) return Promise.resolve(); document.getElementById('sct').onclick = null; dim(SECB, '...'); return fetch('/'+T+'/security').then(r => r.json()).then(showSecurity).catch(() => showSecurity({})); };
+const readSecurity = () => ask('sct', 'security', SECB, secState, showSecurity);
 // A switch: ask for the opposite of what the TV last reported, then read the TV again (Cast needs a few seconds to start or stop).
 const secure = what => {
   const id = {cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex', bt: 'btb'}[what];
@@ -1883,7 +1901,7 @@ const secure = what => {
     path: 'sec/' + what + '/' + (what == 'ads' ? (next ? 'limit' : 'free') : next),
     wait: what == 'cast' ? 7000 : 800, part: 'security', show: showSecurity, done: j => j[field] == next});
 };
-new IntersectionObserver(seen => { seen[0].isIntersecting && readSecurity(); }).observe(document.getElementById('sct'));
+onView('sct', () => secState, readSecurity);
 
 // ---------------------------------------------------------------- Optimize panel (in the settings)
 // Shows the TV's free memory, free storage and the time since its last full start (standby counts too). The button runs the fixed clean-up on the TV,
@@ -2066,8 +2084,8 @@ const tune = el => {
   press('tune/run'); el.textContent = 'Optimizing...';
   setTimeout(() => { el.disabled = false; readHealth(); }, 5000);
 };
-new IntersectionObserver(seen => { seen.some(s => s.isIntersecting) && readHealth(); }).observe(document.getElementById('opt'));
-new IntersectionObserver(seen => { seen.some(s => s.isIntersecting) && readHealth(); }).observe(document.getElementById('cvt'));
+onView('opt', () => last && !document.getElementById('opt').onclick, readHealth);
+onView('cvt', () => last && !document.getElementById('cvt').onclick, readHealth);
 
 // ---------------------------------------------------------------- Link to the TV
 // Every 20 seconds, ask how adb sees the TV. Anything but "device" shows a warning with what to do, so a dead link is
