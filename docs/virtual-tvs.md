@@ -36,7 +36,7 @@ What an emulator cannot tell:
 
 - It has no maker's parts: no Philips, Sony or TCL picture and sound settings, no tuner, no HDMI inputs, no real remote with a microphone.
 - Turn off completely ends the emulator. It works on the one real TV it was tried on (a Philips); another may start again by itself, or need the plug.
-- Fire TV has no such system to download. Samsung (Tizen) and LG (webOS) do not use adb, so this remote does not work there.
+- Fire TV has no such system to download. Samsung (Tizen) does not use adb, so this remote does not work there. An LG (webOS) is reached another way, and is tried against a stand-in in `test_webos.py`, not here.
 - Android TV 9 and 11 can be downloaded, but Google asks to accept a licence of their own first, so they are not in the list.
 
 ## Before every release

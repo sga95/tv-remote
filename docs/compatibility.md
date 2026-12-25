@@ -29,7 +29,7 @@ Your computer, your TV, your network: find your row.
 | A VPN on the phone or the computer that sends all traffic | ❌ | It hides the home network. Switch it off, or allow the local network in it. |
 | An IPv6-only network | ❌ | The remote uses IPv4 only. Nearly all home networks still have it. |
 | More than one TV with one copy of the remote | ❌ | One TV per copy. |
-| LG (webOS), from the next release | ✅ | Tested by hand on one LG of 2016 (webOS 3.4.3): keys, apps, volume, typing. The privacy and security panels are for Android only. |
+| LG (webOS), from release 3.3.0: [how to start](lg-webos.md) | ✅ | Tested by hand on one LG of 2016 (webOS 3.4.3): keys, apps, volume, typing. The privacy and security panels are there but off: work in progress. |
 | Samsung (Tizen), Roku, Hisense VIDAA | ❌ | They have neither adb nor LG's service, the two ways this remote talks to a TV. |
 
 TV brands in detail: [Which TVs](#which-tvs). Each setup is drawn below. Not sure? Before downloading the remote, run `precheck.py` ([Step 3](install.md#step-3-check-that-it-will-work-here-then-download-the-remote-and-check-it-is-the-real-one)): it looks at this computer, the network and the TVs, changes nothing, and says READY or what is missing. After the setup, `python setup.py --check` tells you what is wrong on your side.
@@ -38,7 +38,7 @@ TV brands in detail: [Which TVs](#which-tvs). Each setup is drawn below. Not sur
 
 | | |
 | --- | --- |
-| **Tested on** | Philips Android TV (Android 14). LG of 2016 (webOS 3.4.3), by hand, with the code of the next release. |
+| **Tested on** | Philips Android TV (Android 14). LG of 2016 (webOS 3.4.3), by hand. |
 | **Tried on virtual TVs** | Google's own Android TV and Google TV systems, Android 12, 13, 14 and 16, on an emulator: every switch pressed, what the TV did read back. Results and how to do it yourself: [docs/virtual-tvs.md](virtual-tvs.md). An emulator has no maker's parts: no picture and sound settings, tuner or HDMI inputs. |
 | **Expected to work, not yet tested** | Other TVs and boxes that run Android TV or Google TV and offer network debugging (adb): Sony, TCL, Xiaomi, Hisense models with Google TV, Chromecast with Google TV, Nvidia Shield and similar. |
 | **Not supported** | Samsung (Tizen), Roku and Hisense VIDAA. They have neither adb nor LG's service. Each would need its own way in; that is not built and not promised. |

@@ -16,7 +16,7 @@ Every promise of these pages, and the check behind it (`python test_remote_fast.
 | The server refuses a pairing older than 90 days; a `device.txt` line from an older version counts from the first start after the update | pairing-time, ended-pairing, pairing-again and old-file checks | tested |
 | The remote offers only what the TV reports (installed apps, sound settings, Android level); an unreadable answer hides nothing | recorded answers of two TVs and an unreadable one | tested |
 | Each switch does what it says on Android TV 12, 13, 14 and 16 | `virtual_tv.py check` on Google's emulators, before every release; saved answers replayed on every change | tested, on emulators |
-| On an LG TV (webOS) the keys, the apps, the volume and typing work | the owner, by hand, on one LG of 2016 with webOS 3.4.3; the code comes with the next release | tested by hand, on one TV |
+| On an LG TV (webOS) the keys, the apps, the volume and typing work | the owner, by hand, on one LG of 2016 with webOS 3.4.3 | tested by hand, on one TV |
 | It works on TVs of other makers | none (one TV available; the virtual TVs carry no maker's parts) | not tested |
 | Commands only from fixed tables, volume steps and privacy switches included | allowlist, `snd/Evil`, volume step and privacy switch checks | tested |
 | Keyboard text: letters, digits and spaces only, 1 to 40, paired device only, never recorded | 18 refused texts (quotes, `;`, `$`, `&`, `\|`, `\`, backtick, `%`, `/`, newline, tab, accents, 41 letters, empty) send nothing; a typed word is not in the records, counters, owner panel or files | tested |

@@ -2,9 +2,11 @@
 """Draw the pictures of README.md and docs/architecture.md: docs/design/*.svg, in the colours of sgalliani.com.
 
   python3 make_docs.py           writes them
+  python3 make_docs.py --count   first counts the repository again (git history, languages) into docs/design/counted.json
 The numbers on them are read from the code and from docs/proof.md, never typed here: test_remote_fast.py draws them
-again and fails when a saved picture no longer matches. Not in the download. Standard library only."""
-import ast, glob, os, re
+again and fails when a saved picture no longer matches. What changes at every commit is counted by --count, and the
+picture carries the day it was counted. Not in the download. Standard library only."""
+import ast, datetime, glob, json, os, re, subprocess, sys
 from html import escape
 
 D = os.path.dirname(os.path.abspath(__file__))
@@ -90,7 +92,7 @@ def blueprint(f):
         box(560, 298, 220, 282, "Pi helpers", "optional:", "watch, every 2 min", "bot, answers you", "update, with a code", "daily reminders", dash="4 5"),
         arrow("M171 564V646"), text(187, 620, "adb, port 5555", 16, PALE, True), arrow("M409 564V604H520V646"), text(536, 630, "TLS, paired on the TV", 16, PALE, True),
         box(40, 652, 362, 114, "Android TV or Google TV", "keys, apps, volume, typing, sound,", "and every privacy and security panel"),
-        box(418, 652, 362, 114, "LG TV (webOS)", "keys, apps, volume, typing", "the panels read Android: not here"),
+        box(418, 652, 362, 114, "LG TV (webOS)", "keys, apps, volume, typing", "same page, its panels in progress"),
         f'<rect x="20" y="834" width="780" height="350" rx="16" fill="none" stroke="{LINE}" stroke-width="2" stroke-dasharray="8 6"/>', text(40, 868, "OUTSIDE THE HOME", 17, SOFT, True),
         text(40, 818, "The remote has no line that crosses this gap.", 18, weight=600),
         arrow("M780 440H790V894H784", dash=True), text(778, 818, "helpers only", 16, PALE, True, anchor="end"),
@@ -121,14 +123,157 @@ def hld(f):
         side(732, 118, "Never", "what you watch,", "what you type"))
 
 
+# The parts of README.md: each is a picture that is also a link.
+ICON = {   # 48 by 48, lines only
+    "pad": '<rect x="4" y="4" width="40" height="40" rx="10"/><path d="M24 14v20M14 24h20M20 17l4-4 4 4M20 31l4 4 4-4M17 20l-4 4 4 4M31 20l4 4-4 4"/>',
+    "mic": '<rect x="17" y="4" width="14" height="24" rx="7"/><path d="M9 22c0 20 30 20 30 0M24 37v7M6 6l36 36"/>',
+    "door": '<path d="M10 44V6h28v38M4 44h40M31 24v3"/>',
+    "find": '<circle cx="20" cy="20" r="15"/><path d="M31 31l13 13M20 12v10M20 28v.5"/>'}
+
+
+def step(n, title, line, link):
+    return svg(820, 132, f"Step {n}: {title}", line,
+        text(36, 88, str(n), 64, PALE, True, 700), text(112, 60, title, 32, weight=700), text(112, 98, line, 24, SOFT),
+        text(790, 58, link, 22, PALE, True, anchor="end"))
+
+
+def card(icon, title, *lines):
+    return svg(404, 232, title, " ".join(lines),
+        f'<g transform="translate(24 24)" fill="none" stroke="{PALE}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">{ICON[icon]}</g>',
+        text(24, 114, title, 27, weight=700), *(text(24, 150 + 30 * i, s, 23, SOFT) for i, s in enumerate(lines)))
+
+
+def tap():
+    node = lambda x, title, line, stroke=LINE: (f'<rect x="{x}" y="92" width="216" height="112" rx="14" fill="{BOX}" stroke="{stroke}" stroke-width="1.5"/>'
+                                                + text(x + 108, 142, title, 27, weight=700, anchor="middle") + text(x + 108, 178, line, 22, SOFT, anchor="middle"))
+    return svg(820, 272, "How it works", "The phone sends a name, like Home. The computer looks it up in a fixed list and sends that one command to the TV.",
+        text(28, 54, "One tap", 30, weight=700), text(792, 54, "all three zoom levels", 20, PALE, True, anchor="end"),
+        node(28, "Home", "a name, sent"), node(302, "fixed list", "looked up", VIOLET), node(576, "one command", "to the TV"),
+        arrow("M248 148H296"), arrow("M522 148H570"),
+        text(28, 246, "Nothing the phone writes becomes a command.", 24, weight=600))
+
+
+def limits():
+    rows = (("Tried on two real TVs", "a Philips (Android 14) and an LG (webOS 3.4)"),
+            ("On an LG, the remote only", "its privacy and security panels are work in progress"),
+            ("The link to an Android TV is not encrypted", "keep the TV and the computer on your own network"),
+            ("It cannot patch the TV", "it shows what is missing and closes what it can"))
+    return svg(820, 424, "What it does not promise", " ".join(f"{a}: {b}." for a, b in rows),
+        *(f'<rect x="20" y="{20 + 98 * i}" width="780" height="86" rx="12" fill="{BOX}" stroke="{LINE}" stroke-width="1.5"/>'
+          + text(48, 74 + 98 * i, "!", 40, "#f5c451", True, 700) + text(92, 56 + 98 * i, a, 25, weight=600) + text(92, 88 + 98 * i, b, 22, SOFT)
+          for i, (a, b) in enumerate(rows)))
+
+
+# One colour each, in this order: checked for colour blindness between neighbours (the names are written out as well).
+LANGUAGES = (("Python", "#8b5cf6"), ("JavaScript", "#199e70"), ("Swift", "#3987e5"), ("Java", "#c98500"), ("CSS", "#0ea5a4"), ("Shell and Batch", "#d95926"))
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", D, *args], capture_output=True, text=True, check=True).stdout
+
+
+def count():
+    """What the repository's own history says today. Days only: no hours, no names."""
+    days, ai, commits = {}, 0, 0
+    for line in git("log", "--no-merges", "--format=%ad%x09%(trailers:key=Co-Authored-By,valueonly,separator=%x2C)", "--date=short").splitlines():
+        day, _, who = line.partition("\t")
+        days[day] = days.get(day, 0) + 1
+        commits, ai = commits + 1, ai + ("noreply@anthropic.com" in who)
+    size = dict.fromkeys([name for name, _ in LANGUAGES], 0)
+    kinds = {"py": "Python", "swift": "Swift", "java": "Java", "sh": "Shell and Batch", "cmd": "Shell and Batch"}
+    for f in git("ls-files").split("\n"):
+        if f.rpartition(".")[2] in kinds and os.path.exists(os.path.join(D, f)):
+            size[kinds[f.rpartition(".")[2]]] += os.path.getsize(os.path.join(D, f))
+    for part in ast.parse(read("remote_fast.py")).body:   # the page's own code lives in the Python file
+        if isinstance(part, ast.Assign) and getattr(part.targets[0], "id", "") in ("JS", "STATS_JS", "CSS"):
+            n = len(part.value.value.encode())
+            size["CSS" if part.targets[0].id == "CSS" else "JavaScript"] += n
+            size["Python"] -= n
+    return {"day": max(datetime.date.today().isoformat(), max(days)), "commits": commits, "with an AI": ai, "days": dict(sorted(days.items())),
+            "releases": sorted(d for d in git("for-each-ref", "refs/tags/v*", "--format=%(creatordate:short)").split() if d),
+            "merged": len(re.findall(r"^Merge pull request #\d+", git("log", "--merges", "--format=%s"), re.M)), "bytes": size,
+            "checks": sum(len(re.findall(r"^\s*assert ", read(f), re.M)) for f in ("test_remote_fast.py", "test_webos.py")),
+            "flaws": sum(len(b) for b in json.loads(read("cve_data.json"))["bulletins"].values())}
+
+
+def share(c):
+    total = sum(c["bytes"].values())
+    return [(name, colour, 100 * c["bytes"][name] / total) for name, colour in LANGUAGES]
+
+
+def span(c):
+    first, last = (datetime.date.fromisoformat(d) for d in (min(c["days"]), c["day"]))
+    return first, last, (last - first).days + 1
+
+
+def words(c):   # the same numbers in words, for README.md: who cannot see the picture reads these
+    return ("In numbers, counted on %s: %d commits in %d days, %d releases, %d pull requests merged, %d checks in the tests, %s Android fixes followed, %d of %d commits written with an AI. Languages: %s"
+            % (c["day"], c["commits"], span(c)[2], len(c["releases"]), c["merged"], c["checks"], f'{c["flaws"]:,}', c["with an AI"], c["commits"],
+               ", ".join("%s %.0f%%" % (name, part) for name, _, part in share(c))))
+
+
+def numbers(c):
+    first, last, total = span(c)
+    out = ['<g transform="translate(0 -60)">']   # the title is the heading of README.md
+    tiles = ((c["commits"], "commits", f"in {total} days"), (len(c["releases"]), "releases", "all with a SHA-256"), (c["merged"], "pull requests", "merged, in the open"),
+             (c["checks"], "checks", "at every change"), (f'{c["flaws"]:,}', "Android fixes", "followed, offline"),
+             (f'{100 * c["with an AI"] // c["commits"]}%', "of the commits", "written with an AI"))
+    for i, (n, a, b) in enumerate(tiles):
+        x, y = 20 + 396 * (i % 2), 80 + 116 * (i // 2)
+        out.append(f'<rect x="{x}" y="{y}" width="384" height="104" rx="12" fill="{BOX}" stroke="{LINE}" stroke-width="1.5"/>'
+                   + text(x + 20, y + 66, str(n), 44, PALE, True, 700) + text(x + 178, y + 47, a, 23, weight=600) + text(x + 178, y + 77, b, 20, SOFT))
+    out.append(text(28, 474, "Languages", 25, weight=600) + text(792, 474, "counted " + c["day"], 20, PALE, True, anchor="end"))
+    x, wide = 28.0, 764 - 2 * (len(LANGUAGES) - 1)
+    out.append('<clipPath id="r"><rect x="28" y="494" width="764" height="24" rx="6"/></clipPath><g clip-path="url(#r)">')
+    for name, colour, part in share(c):
+        w = wide * part / 100
+        out.append(f'<rect x="{x:.1f}" y="494" width="{w:.1f}" height="24" fill="{colour}"><title>{name} {part:.0f}%</title></rect>')
+        x += w + 2
+    out.append("</g>")
+    for i, (name, colour, part) in enumerate(share(c)):
+        x, y = 28 + 262 * (i % 3), 554 + 36 * (i // 3)
+        out.append(f'<rect x="{x}" y="{y - 15}" width="16" height="16" rx="4" fill="{colour}"/>' + text(x + 26, y, f"{name} {part:.0f}%", 21, SOFT))
+    out.append(text(28, 624, "JavaScript and CSS live inside the Python file: the page is one file too.", 20, SOFT))
+    # one bar a day, on one baseline; a dot under it for each day with a release
+    out.append(text(28, 686, "Commits, day by day", 25, weight=600))
+    top, step_x = max(c["days"].values()), 764 / total
+    for i in range(total):
+        day, x = (first + datetime.timedelta(i)).isoformat(), 28 + step_x * i
+        n = c["days"].get(day, 0)
+        if n:
+            h = max(4, 130 * n / top)
+            out.append(f'<path d="M{x + 1:.1f} 850v{-(h - 3):.1f}q0 -3 3 -3h{step_x - 8:.1f}q3 0 3 3v{h - 3:.1f}z" fill="{VIOLET}"><title>{day}: {n}</title></path>')
+            if n == top:
+                out.append(text(round(x - 8), 736, f"{n} on {day[8:]}/{day[5:7]}", 20, anchor="end"))
+        if day in c["releases"]:
+            out.append(f'<circle cx="{x + step_x / 2 - 1:.1f}" cy="864" r="4" fill="{INK}"/>')
+    out.append(f'<path d="M28 850.5H792" stroke="{LINE}"/>' + text(28, 898, first.isoformat(), 19, SOFT, True) + text(792, 898, last.isoformat(), 19, SOFT, True, anchor="end")
+               + f'<circle cx="322" cy="892" r="4" fill="{INK}"/>' + text(334, 898, "a day with a release", 19, SOFT))
+    return svg(820, 864, "In numbers", words(c), *out, "</g>")
+
+
 def pictures():
-    f = facts()
-    return {"hero": hero(f), "blueprint": blueprint(f), "high-level": hld(f)}
+    f, c = facts(), json.loads(read("docs", "design", "counted.json"))
+    return {"step-1": step(1, "Check your TV", "Android TV, Google TV, LG: yes. Samsung, Roku: no.", "the list"),
+            "step-2": step(2, "Install", "One download. On Windows, one double click.", "download"),
+            "step-3": step(3, "Pair", "Point the phone's camera at the QR code.", "the guide"),
+            "card-remote": card("pad", "A remote for your hand", f'{f["layouts"]} layouts, a touchpad, a', "keyboard, a volume bar", "with a night limit"),
+            "card-privacy": card("mic", "Privacy switches", "block the microphone and", "the camera, see which", "apps may use them"),
+            "card-doors": card("door", "Doors you can close", "Bluetooth, Cast and the", "services of the TV you", "never use"),
+            "card-flaws": card("find", "The flaws it knows", "which Android fixes your", "TV lacks, and which ways", "in are open right now"),
+            "tap": tap(), "limits": limits(), "numbers": numbers(c),
+            "hero": hero(f), "blueprint": blueprint(f), "high-level": hld(f)}
 
 
 if __name__ == "__main__":
     os.makedirs(os.path.join(D, "docs", "design"), exist_ok=True)
+    if "--count" in sys.argv:
+        with open(os.path.join(D, "docs", "design", "counted.json"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(count(), indent=1) + "\n")
     for name, picture in pictures().items():
         with open(os.path.join(D, "docs", "design", name + ".svg"), "w", encoding="utf-8", newline="\n") as f:
             f.write(picture)
+    readme = re.sub(r'alt="In numbers, [^"]*"', 'alt="%s"' % words(json.loads(read("docs", "design", "counted.json"))), read("README.md"))
+    with open(os.path.join(D, "README.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(readme)
     print(facts())

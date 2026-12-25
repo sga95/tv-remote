@@ -262,12 +262,13 @@ def main():
                 "            If this is your Android TV or Google TV: switch on network debugging (docs/install.md, Step 1), then run this again.\n"
                 "            A Chromecast without Google TV, a speaker or a Cast-only TV cannot be used: they have no adb.")
         for ip in sorted(set(no_adb) - adb - set(cast), key=order):
-            say(f"  FOUND     {no_adb[ip]} at {short(ip)}: it has no adb, the only way the remote talks to a TV. Not supported.")
+            say(f"  FOUND     {no_adb[ip]} at {short(ip)}: " + ("it works, with its own way to start: docs/lg-webos.md" if no_adb[ip].startswith("LG")
+                else "it has neither adb nor LG's service, the two ways the remote talks to a TV. Not supported."))
         if not adb:
             if cast:
                 stop("no TV with network debugging switched on", "switch it on in the TV's Developer options (docs/install.md, Step 1), then run this again")
             elif no_adb:
-                stop("only TVs without adb were found", "the remote needs an Android TV or Google TV (docs/compatibility.md, \"Which TVs\")")
+                stop("only TVs without adb were found", "an LG has its own way to start (docs/lg-webos.md); the others are not supported (docs/compatibility.md, \"Which TVs\")")
             else:
                 stop("no TV was found on this network",
                      "switch the TV on and connect it to the same network as this computer; a guest Wi-Fi or a second router "

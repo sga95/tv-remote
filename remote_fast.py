@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """SGA SecRemote, a local TV remote: a web page on your phone that controls an Android TV on the same home network.
+(An LG webOS TV works too, through webos.py instead of adb: same page, what needs adb is switched off. See WEBOS below.)
 
 Run:  python remote_fast.py     then open the printed address on the phone (same Wi-Fi).
 
@@ -49,6 +50,14 @@ ADB = _cfg("adb.txt") or "adb"  # path to the adb program; plain "adb" works whe
 TV = _cfg("tv.txt")             # the TV as address:port, for example 192.168.1.50:5555
 TRIAL = _cfg("trial.txt") == "on"  # show also the parts nobody has tried on a real TV yet (see page)
 TV_ID = _cfg("tv_id.txt")       # SHA-256 of the TV's Cast id (setup.py): finds the TV again when the router moves it
+# An LG TV (webOS) has no adb. Without tv.txt, the TV that webos.py connected to is used instead (tv_webos.txt: its
+# address and port), through webos.py's own link: the TV's second screen service. Only what that link can do is on
+# then: the keys of LG_KEYS. Everything that needs adb answers 404, and the page shows it in its place, off, as work in progress.
+WEBOS = "" if TV else _cfg("tv_webos.txt").split(" ")[0]
+if WEBOS:
+    import webos
+    TV = WEBOS
+    webos.QUIET = True  # the link's own remarks stay out of the remote's window
 if not TV:
     sys.exit("tv.txt is missing: put the TV address and port in it, for example 192.168.1.50:5555")
 if ":" not in TV:
@@ -73,6 +82,23 @@ KEYS = {  # button name -> Android key code
 }
 for digit in range(10):  # the number pad: "0".."9"
     KEYS[str(digit)] = f"KEYCODE_{digit}"
+
+# The same buttons on an LG TV: button name -> the name the TV's own remote service knows the key by. A button that is
+# not here does nothing on an LG: Play/Pause (the TV has two keys, Play and Pause, and does not say which one is due)
+# and Audio. Apps, the volume bar, the keyboard and every panel that reads or changes Android are adb only.
+LG_KEYS = {
+    "Power": "POWER", "Home": "HOME", "Back": "BACK", "Menu": "MENU",
+    "Up": "UP", "Down": "DOWN", "Left": "LEFT", "Right": "RIGHT", "OK": "ENTER",
+    "Vol+": "VOLUMEUP", "Vol-": "VOLUMEDOWN", "Mute": "MUTE", "Ch+": "CHANNELUP", "Ch-": "CHANNELDOWN",
+    "Input": "INPUT_HUB", "Pause": "PAUSE", "Enter": "ENTER",
+}
+for digit in range(10):
+    LG_KEYS[str(digit)] = str(digit)
+# More than keys, only when the TV gave the wider key (python webos.py --remote --all): the app buttons below, by the
+# id the app has on an LG; the volume level; typing.
+LG_APPS = {"Netflix": "netflix", "Prime": "amazon", "YouTube": "youtube.leanback.v4", "Spotify": "spotify-beehive"}
+LG_SEEN = set()  # the app ids the TV listed last: a button opens its app only when the TV has it
+LG_ID = re.compile(r"[A-Za-z0-9._-]{1,80}")
 
 APPS = {  # button name -> (Android package, colour of the line under the button)
     "Netflix": ("com.netflix.ninja", "#e50914"), "Prime": ("com.amazon.amazonvideo.livingroom", "#00a8e1"),
@@ -631,7 +657,13 @@ def adb(*args, timeout=4):
 
 def link_state():
     """How adb sees the TV right now: "device" (working), "unauthorized" (the TV has not accepted this computer's key),
-    "offline" (answers but is not usable) or "none" (not connected at all)."""
+    "offline" (answers but is not usable) or "none" (not connected at all). An LG TV: "device" while its port answers,
+    "nokey" when the TV gave this computer no key for the buttons yet."""
+    if WEBOS:
+        if webos.saved()[2] not in ("keys", "signedkeys", "full", "signedfull"):
+            return "nokey"
+        host, _, port = TV.rpartition(":")
+        return "device" if webos.port_state(host, int(port), 1) == "open" else "none"
     try:
         for row in adb("devices", timeout=5).splitlines():
             name, _, state = row.partition("\t")
@@ -645,6 +677,8 @@ def link_state():
 def reconnect():
     """Open the link to the TV again (adb connect, never kill-server) and drop the open shell so the next tap starts a fresh one."""
     global _sh
+    if WEBOS:
+        return lg(())  # no key press: it only opens the link again if it is closed
     try:
         adb("connect", TV, timeout=8)
     except (OSError, subprocess.TimeoutExpired):
@@ -673,7 +707,7 @@ def find_tv_again():
     so no other device ever gets an "Allow debugging?" question. precheck.py only looks; nothing leaves the home network."""
     try:
         listing = subprocess.run([sys.executable, os.path.join(_dir, "precheck.py"), "--tvs"], capture_output=True,
-                                 text=True, timeout=60, creationflags=NOWIN).stdout
+                                 text=True, errors="replace", timeout=60, creationflags=NOWIN).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return moved_tv(listing)
@@ -790,6 +824,182 @@ def tv(cmd, tap=False):
         return sent
     finally:
         _lock.release()
+
+
+_lg = None  # the open link to an LG TV (webos.Keys); guarded by _lock, as the adb shell is
+
+
+def lg(names, tap=False):
+    """Press these keys on the LG TV, one after the other. `names` always comes from LG_KEYS.
+    The link is opened with the saved key only: the TV is never made to show its question from here, that is done once
+    with webos.py, by a person in front of the TV. Like tv(): a tap is sent at once or dropped, never kept for later.
+    Returns True when every press was handed to the TV's socket."""
+    global _lg
+    t0 = time.perf_counter()
+    if not _lock.acquire(timeout=1 if tap else -1):
+        ST["dropped"] += 1
+        return False
+    try:
+        lg_open()
+        for n, name in enumerate(names):
+            if n:
+                time.sleep(0.03)  # the same key several times (volume, jump): a breath between presses
+            _lg.send(name)
+        lg_moved()
+    except (OSError, ValueError) as e:
+        if _lg:
+            _lg.close()
+        _lg = None
+        ST["dropped"] += 1
+        ev("LG TV link: " + webos.clean(e, 80), "")
+        return False
+    finally:
+        _lock.release()
+    if names:
+        ms = (time.perf_counter() - t0) * 1000
+        ST["taps"] += 1
+        ST["ms_sum"] += ms
+        ST["ms_max"] = max(ST["ms_max"], ms)
+    return True
+
+
+def lg_open():
+    """The link to the LG TV, opened with the saved key if it is closed."""
+    global _lg
+    if _lg is None:
+        ST["restarts"] += 1
+        _lg = webos.Keys(TV.rpartition(":")[0], prompt=False)
+    return _lg
+
+
+def lg_moved():
+    """After the link was used: if the TV had moved, webos followed it (same certificate only) while opening the
+    link, and the new address is the one this program uses from then on."""
+    global TV
+    if _lg.host != TV.rpartition(":")[0]:
+        ev("the LG TV has a new address: same certificate, followed", _lg.host)
+        TV = _lg.host + ":" + TV.rpartition(":")[2]
+
+
+def lg_presses(kind, name):
+    """The key presses one request of the page means on an LG TV; () when the LG way in cannot do it."""
+    if kind == "key" and name in LG_KEYS:
+        return (LG_KEYS[name],)
+    if kind == "vol" and name in VSTEP:
+        way, _, presses = name.partition("/")
+        return (LG_KEYS["Vol+" if way == "up" else "Vol-"],) * int(presses)
+    if kind == "jump" and name in JUMPS:
+        return (LG_KEYS[name],) * JUMP
+    return ()
+
+
+def lg_call(what, payload=None, tap=False):
+    """One of webos.CALLS on the LG TV, and its answer; None when the TV refused it or cannot be reached."""
+    global _lg
+    if not _lock.acquire(timeout=1 if tap else 5):
+        return None
+    try:
+        lg_open()
+        try:
+            return _lg.call(what, payload)
+        finally:
+            if _lg:
+                lg_moved()
+    except (OSError, ValueError) as e:
+        if not str(e).startswith("the TV said"):  # not a refusal: the link is gone
+            if _lg:
+                _lg.close()
+            _lg = None
+        return None
+    finally:
+        _lock.release()
+
+
+def lg_note(text):
+    """A short note on the LG TV's own screen, sent aside so nobody waits for it. Whoever watches the TV sees that the
+    remote started and, above all, that a phone was paired: a pairing the owner did not make does not pass unseen."""
+    threading.Thread(target=lg_call, args=("note", {"message": text}), daemon=True).start()
+
+
+def lg_full():
+    """Whether the saved key is the wider one: apps, volume level and text, not only keys."""
+    return webos.saved()[2] in ("full", "signedfull")
+
+
+def lg_vol():
+    """vol_get() for an LG TV: {"v": 12, "max": 100}, or {} when the TV does not give the level to this key."""
+    body = (lg_call("volume") if lg_full() else None) or {}
+    status = body["volumeStatus"] if isinstance(body.get("volumeStatus"), dict) else body  # newer webOS nests it
+    v, top = status.get("volume"), status.get("maxVolume", 100)
+    return {"v": v, "max": top} if type(v) is int and type(top) is int and 0 <= v <= top else {}
+
+
+def lg_do(kind, name):
+    """What one request of the page does on an LG TV: True done, False not sent, None not possible on an LG."""
+    if kind == "key" and name == "Enter" and lg_full():
+        return lg_call("enter", tap=True) is not None  # the Search key of the keyboard panel
+    presses = lg_presses(kind, name)
+    if presses:
+        return lg(presses, tap=True)
+    call = None
+    if not lg_full():
+        return None
+    if kind == "app" and LG_APPS.get(name) in LG_SEEN:
+        call = ("launch", {"id": LG_APPS[name]})
+    elif kind == "type" and TYPE_OK.fullmatch(name):
+        call = ("text", {"text": name, "replace": 0})
+    elif kind == "del" and name in DELS:
+        call = ("delete", {"count": int(name)})
+    return lg_call(*call, tap=True) is not None if call else None
+
+
+def lg_facts():
+    """What the LG TV said about itself when the link was opened (opened now if it is closed); {} without a link."""
+    if _lg is None:
+        lg(())
+    link = _lg
+    return dict(link.facts) if link else {}
+
+
+def lg_profile():
+    """profile() for an LG TV: what it is, and nothing that needs adb. {} while the link is closed."""
+    f = lg_facts()
+    if not f:
+        return {}
+    full = lg_full()
+    listed = (lg_call("apps") or {}).get("launchPoints") if full else None
+    seen = {p["id"] for p in listed if isinstance(p, dict)
+            and isinstance(p.get("id"), str) and LG_ID.fullmatch(p["id"])} if isinstance(listed, list) else set()
+    LG_SEEN.clear()
+    LG_SEEN.update(seen)
+    return {"brand": "LG", "model": f.get("modelName") or f.get("model_name") or f.get("product_name") or "TV", "android": "",
+            "webos": f.get("deviceOSReleaseVersion", ""), "sdk": 0, "sound": False, "preset": "", "blocks": False,
+            "apps": [name for name, app in LG_APPS.items() if app in seen],
+            "can": {"apps": bool(seen), "vol": bool(lg_vol()), "kb": full}}
+
+
+def lg_health():
+    """What the Known flaws panel shows for an LG TV: what the TV says about itself, how this remote is let in, and the
+    known flaws of the service it uses, compared with the version the TV states. Nothing is tried on the TV."""
+    f = lg_facts()
+    if not f:
+        return {}
+    release = f.get("deviceOSReleaseVersion", "")
+    firmware = ".".join(x for x in (f.get("major_ver", ""), f.get("minor_ver", "")) if x)
+    asked = {"keys": "the note on the screen and the keys of a remote, asked without LG's signed request",
+             "full": "keys, the list of apps and opening one, the volume level, typing text; asked without LG's signed request",
+             "signedkeys": "LG's standard signed request: keys, and also power, apps, text and settings",
+             "signedfull": "LG's standard signed request: keys, apps, volume, text, and also power and settings"}.get(webos.saved()[2], "unknown")
+    facts = ["TV: LG " + (f.get("modelName") or f.get("model_name") or f.get("product_name") or "(model not stated)"),
+             "System: webOS " + (release or "(not stated)") + (", firmware " + firmware if firmware else ""),
+             "Link: port %s, %s" % (f.get("port"), "encrypted (TLS), the TV's certificate remembered" if f.get("tls")
+                                    else "NOT encrypted: the key crosses the home network in clear"),
+             "This remote's key lets it: " + asked]
+    return {"lg": True, "facts": facts, "flaws": webos.flaws(release),
+            "warn": "This remote needs LG Connect Apps on (TV: Settings, Network). While it is on, every device on the home "
+                    "network can try the same door, and the flaws below are in that door.",
+            "note": "Compared with the version the TV states, nothing is tried on it. NOT TRIED means the finders did not "
+                    "test that webOS generation: unknown, not safe. List: Bitdefender Labs 2024, SSD advisory 2026-10-12."}
 
 
 def vol_get():
@@ -1182,11 +1392,11 @@ def watch():
             tv_ip = TV.split(":")[0]  # read each time: the owner may have moved the remote to the TV's new address
             pids = {str(os.getpid())}  # our own process id, plus every adb.exe below
             for line in subprocess.run(["tasklist", "/FI", "IMAGENAME eq adb.exe", "/FO", "CSV", "/NH"],
-                                       capture_output=True, text=True, timeout=8, creationflags=NOWIN).stdout.splitlines():
+                                       capture_output=True, text=True, errors="replace", timeout=8, creationflags=NOWIN).stdout.splitlines():
                 if line.startswith('"adb.exe"'):
                     pids.add(line.split('","')[1])
             for line in subprocess.run(["netstat", "-ano", "-p", "tcp"],
-                                       capture_output=True, text=True, timeout=8, creationflags=NOWIN).stdout.splitlines():
+                                       capture_output=True, text=True, errors="replace", timeout=8, creationflags=NOWIN).stdout.splitlines():
                 col = line.split()  # protocol, local address:port, remote address:port, state, process id
                 if len(col) == 5 and col[3] in ("ESTABLISHED", "SYN_SENT") and col[4] in pids:
                     local_port, remote = col[1].rsplit(":", 1)[1], col[2].rsplit(":", 1)[0]
@@ -1209,7 +1419,7 @@ def stats():
     except OSError:
         up = False
     running, ram = "unknown", "unknown"
-    if up:
+    if up and not WEBOS:
         try:
             label = {pkg: name for name, (pkg, _) in APPS.items()}
             # One question to the TV: which of our apps are in memory (size, name), and how much memory is free.
@@ -1231,8 +1441,9 @@ def stats():
         traffic = "not available on this system"
     else:
         traffic = "ALERT since the remote started" if ST["alert"] else "nothing unexpected seen"
-    return {"TV adb port": "reachable" if up else "NOT reachable", "our apps in the TV's memory": running, "TV free RAM": ram,
-            "adb shell": "alive" if _sh and _sh.poll() is None else "idle/dead",
+    return {"TV port (LG, no adb)" if WEBOS else "TV adb port": "reachable" if up else "NOT reachable",
+            "our apps in the TV's memory": running, "TV free RAM": ram,
+            "adb shell": ("LG link open" if _lg else "LG link closed") if WEBOS else "alive" if _sh and _sh.poll() is None else "idle/dead",
             "remote running for": f"{uptime // 3600}h {uptime % 3600 // 60}m", "commands sent": ST["taps"], "commands dropped": ST["dropped"],
             "time to hand to adb avg/max": f"{ST['ms_sum'] / taps:.1f} / {ST['ms_max']:.1f} ms", "shell restarts": ST["restarts"],
             "wrong tokens": ST["bad"], "lockouts": ST["locks"], "last wrong token": ST["last_bad"] or "never",
@@ -1286,6 +1497,9 @@ body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.2 -apple-system,s
 #sv{position:fixed;top:0;left:0;width:0;height:100vh;height:100svh;visibility:hidden;pointer-events:none}
 main{max-width:440px;width:100%;margin:0 auto;display:grid;gap:12px}
 footer{max-width:440px;margin:0 auto;padding-top:24px;display:grid;gap:12px}
+/* An LG TV (class lg on <html>): what its way in cannot do is hidden (apps, sound, the adb panels) or greyed and dead */
+.lg:not(.cv) #vol,.lg:not(.ck) [aria-label="Keyboard"]{opacity:.25;pointer-events:none}
+/* cv, ck: the TV gave the wider key and answered, so the volume bar and the keyboard are on (see adapt) */
 .snd{order:2}
 /* The strip under the remote: the safe place to start a scroll (keys act the moment they are touched), or tap it to jump to the settings */
 .more{max-width:440px;height:30px;margin:6px auto 0;display:flex;align-items:center;justify-content:center;color:var(--mu)}
@@ -1328,7 +1542,10 @@ svg{width:24px;height:24px}
 /* Rows under the pad: Back/Home/Menu, then three columns: volume pill, Power/Play/Input, channel pill */
 .nav,.dock{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .nav{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
-[data-new]{display:none!important}
+/* Work in progress: in its place, off, and it says so (see wip) */
+p[data-wip]::before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;background:var(--ac)}
+.ic[data-wip]{position:relative;opacity:1}.ic[data-wip]>*{opacity:.35}
+.ic[data-wip]::after{content:"WIP";position:absolute;top:4px;right:6px;font-size:8px;font-weight:700;letter-spacing:.06em;color:var(--mu)}
 #kb{position:fixed;left:0;right:0;top:0;z-index:30;display:grid;gap:8px;max-width:440px;margin:0 auto;background:var(--s);border:1px solid var(--bd);border-top:0;border-radius:0 0 18px 18px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;box-shadow:0 10px 30px #000c}
 #kb[hidden]{display:none}
 #kbt{font:16px/1.2 -apple-system,system-ui,sans-serif;height:44px;padding:0 12px;border-radius:12px;border:1.5px solid var(--ac);background:var(--bg);color:var(--tx);-webkit-user-select:text;user-select:text;outline:0}
@@ -1566,7 +1783,7 @@ const gest = on => {
   try { localStorage.gest = on ? '1' : ''; } catch (e) {}
   document.querySelectorAll('#gst button').forEach(b => b.classList.toggle('on', b.dataset.g == (on ? '1' : '0')));
 };
-try { gestures = !document.querySelector('#gst[data-new]') && localStorage.gest == '1'; } catch (e) {}
+try { gestures = !document.querySelector('#gst [data-wip]') && localStorage.gest == '1'; } catch (e) {}
 const FLICK = 20;   // px against the held direction that start a flick
 const BACK = 10;    // px from the resting point that count as "back"
 const TURN = 60;    // px against the hold that are a real turn at once, not a flick
@@ -1736,6 +1953,7 @@ const ask = (panel, part, ids, known, show) => {
 // A panel asks when it is about to scroll into view (half a screen before), not on every page load. Scrolled back to, it
 // asks again only when its answer is more than 30 seconds old, or when there was none.
 const onView = (id, known, read) => {
+  if (document.querySelector('#' + id + '[data-wip]')) return;   // work in progress: nothing to ask
   let at = 0;
   new IntersectionObserver(seen => {
     if (!seen[seen.length - 1].isIntersecting || (known() && Date.now() - at < 30000)) return;
@@ -1981,11 +2199,27 @@ const showFlaws = (box, j) => {
     + '. Google sends it by itself, if it does at all: no page to ask for it was found on the TVs checked'));
   box.append(store);
 };
+// An LG TV: what it says about itself, how the remote is let in, and the known flaws of the service it uses.
+const LG_MARKS = {listed: ['CONFIRMED ON THIS GENERATION', 'bad'], untested: ['NOT TRIED ON THIS VERSION', 'mid']};
+const showLg = (box, j) => {
+  const open = [...box.querySelectorAll('details[open]')].map(d => d.dataset.key);
+  box.textContent = '';
+  j.facts.forEach(line => box.append(el('p', '', line)));
+  box.append(el('p', 'bad', j.warn));
+  box.append(el('p', 'head', 'Known flaws of that service: ' + j.flaws.length));
+  j.flaws.forEach(f => {
+    const d = fold(f.id, LG_MARKS[f.state], '', f.id, open);
+    d.append(el('p', 'why', f.what.charAt(0).toUpperCase() + f.what.slice(1) + '.\\nConfirmed on webOS ' + f.on + '; ' + f.fix + '.'));
+    box.append(d);
+  });
+  box.append(el('p', 'note', j.note));
+};
 const showHealth = j => {
   const text = document.getElementById('opt');
   const tuneBtn = document.getElementById('tunebtn');
   tuneBtn.textContent = 'Optimize now'; tuneBtn.disabled = !('ram_free' in j);
   const flaws = document.getElementById('cvt');
+  if (j.lg) { showLg(flaws, j); return; }
   if (!('ram_free' in j)) { noAnswer(text, readHealth); noAnswer(flaws, readHealth); return; }
   showFlaws(flaws, j);
   const was = before || {};
@@ -2092,7 +2326,8 @@ onView('cvt', () => last && !document.getElementById('cvt').onclick, readHealth)
 // ---------------------------------------------------------------- Link to the TV
 // Every 20 seconds, ask how adb sees the TV. Anything but "device" shows a warning with what to do, so a dead link is
 // not mistaken for a broken remote. "Reconnect TV" opens the link again; an unauthorized TV needs the TV's own remote.
-const LINK_TEXT = {unauthorized: 'The TV has not accepted this remote yet. On the TV, accept the prompt and tick Always allow.',
+const LINK_TEXT = {nokey: 'This LG TV gave the remote no key for the buttons yet. At the computer, in front of the TV: python setup.py --lg (the TV asks to allow it, once).',
+  unauthorized: 'The TV has not accepted this remote yet. On the TV, accept the prompt and tick Always allow.',
   offline: 'The TV is not responding.', none: 'Not connected to the TV.'};
 // On the owner page only, a device that announces the TV's identity at another address is offered, never used by itself.
 const showLink = j => {
@@ -2183,10 +2418,15 @@ gest(gestures);
 const adapt = j => {
   if (!('sdk' in j)) return;
   tvInfo = j;
-  document.getElementById('tvn').textContent = 'Connected to: ' + (j.model.startsWith(j.brand) ? j.model : (j.brand + ' ' + j.model).trim()) + ', Android ' + j.android;
+  document.getElementById('tvn').textContent = 'Connected to: ' + (j.model.startsWith(j.brand) ? j.model : (j.brand + ' ' + j.model).trim()) + (j.webos ? ', webOS ' + j.webos : ', Android ' + j.android);
+  if (j.can) {   // an LG TV: what its key allows is switched on
+    const c = document.documentElement.classList;
+    c.toggle('cv', j.can.vol); c.toggle('ck', j.can.kb);
+    if (j.can.vol) readVol();
+  }
   document.querySelectorAll('.app').forEach(button => { button.hidden = !j.apps.includes(button.textContent); });
   arrange();
-  document.querySelectorAll('.snd').forEach(part => { part.hidden = !j.sound; });
+  if (!j.webos) document.querySelectorAll('.snd').forEach(part => { part.hidden = !j.sound; });
   // The preset the TV has now is the chosen one; none is marked when the values were set by hand on the TV.
   document.querySelectorAll('section.snd button').forEach(button => button.classList.toggle('on', button.textContent === j.preset));
   if (privacy) showPrivacy(privacy);   // the panel was drawn before the TV said what it can do: draw it again
@@ -2315,12 +2555,18 @@ def page(tok, admin=False, app=""):
     """Build the whole page. `tok` is the secret the page will use for its own requests; `admin` adds the status panel
     and, when `app` is given, the one link of the page: "Open in the app" (see app_link).
     Every name written into the page comes from the tables in this file, never from a visitor."""
-    # Not tried by the maintainer on a real TV or phone yet: in the page, but not shown, unless trial.txt says "on".
-    new = "" if TRIAL else " data-new"
+    def wip(html, off):
+        """The same block, switched off and marked "Work in progress" when `off`: not tried on a real TV yet (trial.txt with
+        "on" in it switches those on), or only for Android TV while the TV is an LG. The page looks the same for every TV."""
+        if not off:
+            return html
+        html = re.sub("<button (?!class=q)", '<button disabled data-wip title="Work in progress" ', html.replace(" disabled", ""))
+        html = html.replace("<h2 class=snd>Sound", "<h2 class=snd>Sound &middot; Work in progress")
+        return re.sub(r"(<p id=\w+)>[^<]*</p>", r"\1 data-wip>Work in progress</p>", html)
 
-    def key(name, cls="", word="", act="", mark=""):  # an icon and the word under it; it acts on touch-down, not on release, to feel instant
+    def key(name, cls="", word="", act=""):  # an icon and the word under it; it acts on touch-down, not on release, to feel instant
         act = f'onclick="{act}"' if act else f'onpointerdown="k(\'{name}\')"'   # with act: on click, for what opens or asks
-        return f'<button class="ic {cls}" {act} aria-label="{word or name}"{mark}>{ICONS[name]}<small>{word or name}</small></button>'
+        return f'<button class="ic {cls}" {act} aria-label="{word or name}">{ICONS[name]}<small>{word or name}</small></button>'
 
     apps = "".join(f'<button class=app style="--c:{colour}" onpointerdown="a(\'{name}\')">{name}</button>' for name, (_, colour) in APPS.items())
     sound = "".join(f'<button onclick="s(\'{name}\',this)">{name}</button>' for name in SND)  # a setting: on click, like the footer
@@ -2338,14 +2584,14 @@ def page(tok, admin=False, app=""):
         f'<section class=pad id=pad role=application aria-label="Touchpad: swipe to move, tap to select">{arrows}<i class=ring></i><i class=ghost></i></section>'
         f'<section class=dp>{dpad}</section>'
         f'<section class=nav>{key("Back")}{key("Home")}{key("Menu")}'
-        f'{key("Keyboard", act="kbOpen()")}{key("Audio", word="Language", mark=new)}</section>'
+        f'{key("Keyboard", act="kbOpen()")}{wip(key("Audio", word="Language"), not TRIAL or WEBOS)}</section>'
         '<section class=dock>'
         f'<div class=pill>{key("Vol+", "v")}<div id=vol role=slider aria-label="Volume: drag up or down"><i></i><b>--</b></div>{key("Mute")}{key("Vol-", "v")}</div>'
-        f'<div class=mid>{key("Power", "pw", word="Standby", act="standby()")}{key("Play/Pause")}{key("Input")}</div>'
+        f'<div class=mid>{key("Power", "pw", word="Standby", act="standby()")}{wip(key("Play/Pause"), WEBOS)}{key("Input")}</div>'
         f'<div class=pill>{key("Ch+")}{key("Ch-")}</div>'
         '</section>'
-        f'<h2 class=snd>Sound</h2><section class="seg snd">{sound}</section>'
-        '</main>'
+        + wip(f'<h2 class=snd>Sound</h2><section class="seg snd">{sound}</section>', WEBOS)
+        + '</main>'
         f'<div class=more aria-label="Settings below" onclick="document.querySelector(\'footer\').scrollIntoView()">{CHEV}</div>'
         '</div><i id=sv></i>'
         # The keyboard panel: at the top of the screen, so the phone's own keyboard below does not cover it.
@@ -2364,23 +2610,23 @@ def page(tok, admin=False, app=""):
         f'<footer><h2 id=tvn></h2><h2>Layout</h2><section class=seg id=lay>{layouts}</section>'
         '<h2 class=hd>Hand</h2><section class="seg hd" id=hnd><button data-h=r onclick="hand(false)">Right hand</button>'
         '<button data-h=l onclick="hand(true)">Left hand</button></section>'
-        f'<h2>Gestures</h2><section class=seg id=gst{new}><button data-g=0 onclick="gest(0)">Off</button>'
+        + wip('<h2>Gestures</h2><section class=seg id=gst><button data-g=0 onclick="gest(0)">Off</button>'
         f'<button data-g=1 onclick="gest(1)">Flick to jump {JUMP}</button></section>'
-        f'<p id=gsh{new}>Hold the touchpad pushed to one side; a quick flick the other way and back moves '
-        f'{JUMP} steps at once. Off: the touchpad works as always.</p>'
-        '<details id=how><summary><b>?</b>How can I do it?</summary>'
+        '<p id=gsh>Hold the touchpad pushed to one side; a quick flick the other way and back moves '
+        f'{JUMP} steps at once. Off: the touchpad works as always.</p>', not TRIAL)
+        + '<details id=how><summary><b>?</b>How can I do it?</summary>'
         f'<figure>{GESTURES["swipe"]}<figcaption><b>Swipe</b> one way: one step on the TV.</figcaption></figure>'
         f'<figure>{GESTURES["tap"]}<figcaption><b>Tap</b> the touchpad: OK.</figcaption></figure>'
         f'<figure>{GESTURES["hold"]}<figcaption><b>Hold</b> the finger pushed: the TV keeps scrolling, faster the further '
         'it is pushed.</figcaption></figure>'
-        f'<figure{new}>{GESTURES["flick"]}<figcaption><b>Flick to jump {JUMP}</b> (switch it on above): while holding, a quick '
+        f'<figure>{GESTURES["flick"]}<figcaption><b>Flick to jump {JUMP}</b> ({"switch it on above" if TRIAL else "work in progress"}): while holding, a quick '
         f'flick the other way and back moves {JUMP} steps at once.</figcaption></figure>'
         '<p>The full guide is on GitHub, github.com/sga95/tv-remote, docs/features.md, section "A touchpad replaces the arrow '
         'keys". Written out, not linked: the remote\'s page holds no address outside your home.</p></details>'
-        f'<div{new}><h2>Song</h2><p id=sng>Asking the remote...</p>'
+        + wip('<h2>Song</h2><p id=sng>Asking the remote...</p>'
         '<section class="sw act"><button id=sngb disabled onclick="whatSong()">What\'s playing?</button><button class=q onclick="help(\'sngb\',this)" aria-label="What What\'s playing does">?</button></section><p class=hlp hidden></p>'
-        + ('<section class=seg id=sngs><span class=sw><button id=sngo disabled onclick="songSwitch()">Song finder</button><button class=q onclick="help(\'sngo\',this)" aria-label="What Song finder does">?</button></span></section><p class=hlp hidden></p>' if admin else "")
-        + '</div><h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
+        + ('<section class=seg id=sngs><span class=sw><button id=sngo disabled onclick="songSwitch()">Song finder</button><button class=q onclick="help(\'sngo\',this)" aria-label="What Song finder does">?</button></span></section><p class=hlp hidden></p>' if admin else ""), not TRIAL or WEBOS)
+        + wip('<h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
         '<section class=seg id=prv><span class=sw><button id=mic disabled onclick="priv(\'mic\')">Microphone</button><button class=q onclick="help(\'mic\',this)" aria-label="What Microphone does">?</button></span>'
         '<span class=sw><button id=cam disabled onclick="priv(\'cam\')">Camera</button><button class=q onclick="help(\'cam\',this)" aria-label="What Camera does">?</button></span></section>'
         '<p class=hlp hidden></p>'
@@ -2391,17 +2637,17 @@ def page(tok, admin=False, app=""):
         '<span class=sw><button id=ext disabled onclick="secure(\'unused\')">Unused services</button><button class=q onclick="help(\'ext\',this)" aria-label="What Unused services does">?</button></span>'
         '<span class=sw><button id=kex disabled onclick="secure(\'keys\')">Key expiry</button><button class=q onclick="help(\'kex\',this)" aria-label="What Key expiry does">?</button></span>'
         '<span class=sw><button id=btb disabled onclick="secure(\'bt\')">Bluetooth</button><button class=q onclick="help(\'btb\',this)" aria-label="What Bluetooth does">?</button></span></section>'
-        '<p class=hlp hidden></p>'
-        '<h2>Known flaws</h2><div id=cvt>Asking the TV...</div>'
-        '<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
+        '<p class=hlp hidden></p>', WEBOS)
+        + '<h2>Known flaws</h2><div id=cvt>Asking the TV...</div>'
+        + wip('<h2>Optimize TV</h2><p id=opt>Asking the TV...</p>'
         '<section class="sw act"><button id=tunebtn disabled onclick="tune(this)">Optimize now</button><button class=q onclick="help(\'tunebtn\',this)" aria-label="What Optimize now does">?</button></section><p class=hlp hidden></p>'
         '<section class="sw act"><button id=rst onclick="restart(this)">Clean restart</button><button class=q onclick="help(\'rst\',this)" aria-label="What Clean restart does">?</button></section><p class=hlp hidden></p>'
-        '<section class="sw act"><button id=offb onclick="shutdown(this)">Turn off completely</button><button class=q onclick="help(\'offb\',this)" aria-label="What Turn off completely does">?</button></section><p class=hlp hidden></p>'
+        '<section class="sw act"><button id=offb onclick="shutdown(this)">Turn off completely</button><button class=q onclick="help(\'offb\',this)" aria-label="What Turn off completely does">?</button></section><p class=hlp hidden></p>', WEBOS)
         + (f'<a id=app href="{app}">Open in the app</a>' if admin and app else "")
         + ("<pre id=st></pre>" if admin else "")
         + (f'<p id=ver>tv-remote {VERSION} {CHANNEL}</p>' if VERSION else "") + '</footer>')
     script = JS.replace("@TOK@", tok).replace("@TYPE_MAX@", str(TYPE_MAX)).replace("@LIMITS@", json.dumps(VOL_LIMITS)) + (STATS_JS if admin else "")
-    return ('<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
+    return ('<!doctype html><html' + (" class=lg" if WEBOS else "") + '><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
             '<meta name=color-scheme content=dark><meta name=theme-color content="#0a0a0f"><meta name=apple-mobile-web-app-capable content=yes>'
             f'<link rel=apple-touch-icon href="{HOME_ICON}"><link rel=icon href="{HOME_ICON}">'
             f'<title>SGA SecRemote</title><style>{CSS}</style></head><body>{body}<script>{script}</script></body></html>')
@@ -2501,6 +2747,8 @@ class H(BaseHTTPRequestHandler):
                 FAILS.pop(key, None)
             ST["last_pair"] = time.strftime("%H:%M:%S ") + ip
             ev("phone paired with the QR code", ip)  # in the owner panel, so a pairing the owner did not make stands out
+            if WEBOS:
+                lg_note("SGA SecRemote: a phone was paired")  # and on the TV's screen
             return rest
         if admin or (user and cookie_ok(self.headers)):  # the plain remote also needs a paired phone
             self.admin = admin
@@ -2530,6 +2778,12 @@ class H(BaseHTTPRequestHandler):
             android = "Android" in self.headers.get("User-Agent", "")
             link = app_link(self.server.server_address, new_ticket(self.client_address[0]), android) if self.admin and PIN else ""
             self.reply(200, page(ADMIN if self.admin else TOKEN, self.admin, link).encode("utf-8"), cookie=cookie)
+        elif WEBOS and rest == "vol":
+            self.reply(200, json.dumps(lg_vol()).encode(), "application/json")
+        elif WEBOS and rest in ("privacy", "security", "song", "kb"):  # adb only: an LG TV is not asked
+            self.reply(200, b"{}", "application/json")
+        elif WEBOS and rest in ("tv", "health"):
+            self.reply(200, json.dumps(lg_profile() if rest == "tv" else lg_health()).encode(), "application/json")
         elif rest == "vol":
             self.reply(200, json.dumps(vol_get()).encode(), "application/json")
         elif rest == "tv":
@@ -2561,6 +2815,14 @@ class H(BaseHTTPRequestHandler):
             self.close_connection = True  # a body is never read, so a connection that sent one is not reused
         kind, _, name = (self.allowed(self.path) or "").partition("/")
         name = unquote(name)
+        if WEBOS:  # an LG TV: the keys of LG_KEYS and nothing else; no command line exists on this way in
+            if kind == "link" and name == "reconnect":
+                reconnect()
+                return self.reply(200, b"ok", "text/plain")
+            done = lg_do(kind, name)
+            if done is None:
+                return self.reply(404)
+            return self.reply(200, b"ok", "text/plain") if done else self.reply(503, b"not sent", "text/plain")
         if kind == "key" and name in KEYS:
             cmd = "input keyevent " + KEYS[name]
         elif kind == "app" and name in APPS:
@@ -2627,22 +2889,36 @@ class S(ThreadingHTTPServer):
 # ============================================================ 8. Start
 if __name__ == "__main__":
     connected = ""
-    try:
-        connected = adb("connect", TV, timeout=10).strip()
-    except (OSError, subprocess.TimeoutExpired):
-        pass  # not fatal: tv() connects again on the first tap
-    if saved_keys():  # put the saved key-expiry choice back (a TV update or reset can restore the factory 7 days)
-        tv(SEC["keys/" + saved_keys()])
-    keep_choices("when the remote started")
-    threading.Thread(target=keep_linked, daemon=True).start()
+    if WEBOS:  # an LG TV: no adb, nothing kept or watched on the TV; the link opens here or on the first tap
+        connected = "LG TV: link open." if lg(()) else "LG TV: no link yet (is the TV on, and LG Connect Apps on?). It is tried again on the first tap."
+        if _lg:
+            lg_note("SGA SecRemote is on")
+    else:
+        try:
+            connected = adb("connect", TV, timeout=10).strip()
+        except (OSError, subprocess.TimeoutExpired):
+            pass  # not fatal: tv() connects again on the first tap
+        if saved_keys():  # put the saved key-expiry choice back (a TV update or reset can restore the factory 7 days)
+            tv(SEC["keys/" + saved_keys()])
+        keep_choices("when the remote started")
+        threading.Thread(target=keep_linked, daemon=True).start()
     while True:
         try:
             ip = lan_ip()
             break
         except OSError:  # no network yet (started at logon, before Wi-Fi): wait, since stopping here would never recover
             time.sleep(5)
-    print(connected, f"\nOpen on phone: https://{ip}:{PORT}/{TOKEN}\nOwner panel (remote + status): https://{ip}:{PORT}/{ADMIN}", flush=True)
-    if not DEVS:
+    if WEBOS:  # an LG TV: one short block to read, the same shape as the setup's screen above it
+        f = lg_facts()
+        print(f"\n   REMOTE ON      {('LG ' + str(f.get('modelName', 'TV'))).strip()}, webOS {f.get('deviceOSReleaseVersion', '?')}" if f
+              else "\n   REMOTE ON      the TV does not answer yet (is it on, with LG Connect Apps on?): tried again on the first tap")
+        print(f"   Phone          https://{ip}:{PORT}/{TOKEN}\n   Owner panel    https://{ip}:{PORT}/{ADMIN}")
+        print("   Paired phones  " + (str(len(DEVS)) if DEVS else "none yet: scan the square above"))
+        print("   Stop           close this window, or press Ctrl+C\n")
+        print("   The two links are secrets: never photograph or share them.\n", flush=True)
+    else:
+        print(connected, f"\nOpen on phone: https://{ip}:{PORT}/{TOKEN}\nOwner panel (remote + status): https://{ip}:{PORT}/{ADMIN}", flush=True)
+    if not DEVS and not WEBOS:
         print("No phone is paired yet. Easiest: in a second window, in this folder, run  python setup.py --pair  and point the "
               "phone's camera at the code (python3 on macOS and Linux).", flush=True)
     if sys.platform == "win32":  # the watch reads tasklist and netstat, which exist on Windows only
@@ -2657,5 +2933,6 @@ if __name__ == "__main__":
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(cert, key)
     srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)  # see H.setup
-    print("TLS on: use https://", flush=True)
+    if not WEBOS:
+        print("TLS on: use https://", flush=True)
     srv.serve_forever()

@@ -16,6 +16,13 @@
 !SECURITY.md
 !cve_data.json
 !virtual_tv.py
+!webos.py
+!lg.sh
+!lg-start.cmd
+!lg-stop.cmd
+!lg-start.ico
+!lg-stop.ico
+!test_webos.py
 !tvs/
 !tvs/*.json
 !make_cve_data.py
@@ -23,6 +30,7 @@
 !docs/*.md
 !docs/design/
 !docs/design/*.svg
+!docs/design/counted.json
 !docs/layouts.jpg
 !docs/smart-layout.jpg
 !docs/smart-layout-risk.py

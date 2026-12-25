@@ -10,31 +10,34 @@ Your phone becomes the remote of your Android TV, Google TV or LG. One Python fi
 
 ## Start
 
-1. **Check.** Is your TV [on the list](docs/compatibility.md)? Android TV and Google TV, yes. LG (webOS), yes, from the next release. Samsung and Roku, no.
-2. **Install.** Download [the latest release](https://github.com/sga95/tv-remote/releases/latest) and follow [the guide](docs/install.md). On Windows it is one double click, on the other computers a few steps.
-3. **Pair.** Point the phone's camera at the QR code.
+<p align="center">
+<a href="docs/compatibility.md"><img src="docs/design/step-1.svg" width="820" alt="1. Check your TV: Android TV, Google TV and LG (webOS), yes. Samsung and Roku, no. Open the list"></a>
+<a href="https://github.com/sga95/tv-remote/releases/latest"><img src="docs/design/step-2.svg" width="820" alt="2. Install: one download; on Windows, one double click. Open the latest release"></a>
+<a href="docs/install.md"><img src="docs/design/step-3.svg" width="820" alt="3. Pair: point the phone's camera at the QR code. Open the guide"></a>
+</p>
+
+An LG has its own way to start: [LG TV](docs/lg-webos.md).
 
 ## What you get
 
-| | |
-| --- | --- |
-| **[A remote for your hand](docs/features.md)** | Five layouts, a touchpad, a keyboard, a volume bar with a night limit. |
-| **[Privacy switches](docs/panels.md#the-privacy-panel)** | Block the TV's microphone and camera, see which apps may use them. |
-| **[Doors you can close](docs/panels.md#the-security-panel)** | Bluetooth, Cast, unused services. If the TV turns Bluetooth or a service back on, the remote turns it off again. |
-| **[The flaws it knows](docs/panels.md#optimize-tv-and-known-flaws)** | Which Android fixes your TV lacks, and which ways in are open right now. |
+<p align="center">
+<a href="docs/features.md"><img src="docs/design/card-remote.svg" width="49%" alt="A remote for your hand: five layouts, a touchpad, a keyboard, a volume bar with a night limit"></a>
+<a href="docs/panels.md#the-privacy-panel"><img src="docs/design/card-privacy.svg" width="49%" alt="Privacy switches: block the microphone and the camera, see which apps may use them"></a>
+<a href="docs/panels.md#the-security-panel"><img src="docs/design/card-doors.svg" width="49%" alt="Doors you can close: Bluetooth, Cast and the services of the TV you never use"></a>
+<a href="docs/panels.md#optimize-tv-and-known-flaws"><img src="docs/design/card-flaws.svg" width="49%" alt="The flaws it knows: which Android fixes your TV lacks, and which ways in are open right now"></a>
+</p>
 
 ## How it works
 
-The phone sends a name, like `Home`. The computer looks it up in a fixed list and sends that one command to the TV. Nothing the phone writes becomes a command. [The whole system in three zoom levels](docs/architecture.md).
+<p align="center"><a href="docs/architecture.md"><img src="docs/design/tap.svg" width="820" alt="One tap: the phone sends a name, like Home; the computer looks it up in a fixed list; one command goes to the TV. Nothing the phone writes becomes a command. Open the whole system in three zoom levels"></a></p>
 
 ## What it does not promise
 
-- Tried on **two real TVs**, a Philips with Android 14 and an LG of 2016 with webOS 3.4, and on six virtual Android TVs. Others should work, not tested.
-- On an LG you get the remote, **not the privacy and security panels**: those read Android.
-- The link from the computer to an Android TV **is not encrypted**. Keep both on your own network.
-- It cannot patch the TV. It shows what is missing and closes what it can.
+<p align="center"><a href="docs/proof.md"><img src="docs/design/limits.svg" width="820" alt="Tried on two real TVs, a Philips with Android 14 and an LG with webOS 3.4, and on six virtual Android TVs. On an LG you get the remote only: its privacy and security panels are work in progress. The link to an Android TV is not encrypted: keep the TV and the computer on your own network. It cannot patch the TV: it shows what is missing and closes what it can. Open every claim with its test"></a></p>
 
-Each promise, with its test or the words "not tested": [Checked claims](docs/proof.md).
+## In numbers
+
+<p align="center"><a href="docs/code.md"><img src="docs/design/numbers.svg" width="820" alt="In numbers, counted on 2026-12-25: 185 commits in 45 days, 34 releases, 79 pull requests merged, 593 checks in the tests, 977 Android fixes followed, 185 of 185 commits written with an AI. Languages: Python 73%, JavaScript 9%, Swift 7%, Java 6%, CSS 3%, Shell and Batch 3%"></a></p>
 
 ## License
 

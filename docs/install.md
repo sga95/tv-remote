@@ -91,7 +91,7 @@ python $HOME\Downloads\precheck.py
 
 (On a Mac or Linux: `python3 ~/Downloads/precheck.py`.)
 
-It only looks and changes nothing: this computer, the home network, and the TVs on it. It finds Android TVs the way a phone finds a TV to cast to, tells apart Samsung, LG, Roku and VIDAA TVs (they cannot be used), and tries network debugging on the home network. Addresses are shown by their last number only, so its output can be shared when asking for help. **You should see:** `READY` at the end. **If not:** it says `NOT READY` and what to fix first: do not download the remote yet, fix it and run the check again.
+It only looks and changes nothing: this computer, the home network, and the TVs on it. It finds Android TVs the way a phone finds a TV to cast to, tells apart Samsung, Roku and VIDAA TVs (they cannot be used) and LG TVs ([their own way in](lg-webos.md)), and tries network debugging on the home network. Addresses are shown by their last number only, so its output can be shared when asking for help. **You should see:** `READY` at the end. **If not:** it says `NOT READY` and what to fix first: do not download the remote yet, fix it and run the check again.
 
 **Then download the remote.** On the same page download `tv-remote-<version>.zip`. On the same page copy the **SHA-256** line. Then in PowerShell (replace the file name with the one you downloaded):
 

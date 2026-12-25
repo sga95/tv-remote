@@ -18,7 +18,7 @@ Three things to read in it:
 
 - **The remote never leaves the house.** Its code can start only adb, a look at the home network and, on Windows, two system tools. What proves it, and what does not: [Checked claims](proof.md).
 - **The helpers do leave, and only they.** They are optional, for a Raspberry Pi: they send Telegram messages through your own bot and ask GitHub for new releases. They are separate programs, installed by you ([Telegram alerts](agents/pi-telegram-alerts.md)).
-- **Two ways into a TV.** Android TV and Google TV through adb; an LG through the service its own phone app uses. The page is the same, and shows only what that TV can do: [Android TV and LG side by side](#android-tv-and-lg-side-by-side).
+- **Two ways into a TV.** Android TV and Google TV through adb; an LG through the service its own phone app uses. The page is the same; what that TV cannot do is off and says **Work in progress**: [Android TV and LG side by side](#android-tv-and-lg-side-by-side).
 - **The link to an Android TV is the weak one.** adb over the network is not encrypted. That is why the TV and the computer belong on your own network, away from guests ([Security model](security.md)).
 
 ## Level 1: high level design
@@ -105,11 +105,12 @@ A new address is only offered, never followed: the identity of a TV is announced
 | The TV says yes with | "Allow debugging?" | "Allow?", then it gives this computer a key |
 | Encrypted on the home network | no | yes, TLS; a plain link only if you ask for it |
 | Keys, apps, volume, typing | yes | yes |
-| Sound presets, Privacy, Security, Known flaws, Optimize | yes | no: they read and change Android |
+| Sound presets, Privacy, Security, Optimize | yes | on the page, off: work in progress |
+| Known flaws | those of its Android version | those of the LG service this remote uses |
 | The TV moved to a new address | offered, the owner confirms | followed, only if it shows the same certificate |
 | Tested on | one Philips, Android 14, and six virtual TVs | one LG of 2016, webOS 3.4.3, by hand |
 
-LG is not in release 3.2.3: it comes with the next release. The service has known flaws on older webOS versions, so switch LG Connect Apps on when you use the remote and off when you do not.
+LG is in the releases from 3.3.0. How to start: [LG TV](lg-webos.md). The service has known flaws on older webOS versions, so switch LG Connect Apps on when you use the remote and off when you do not.
 
 ### Requests
 

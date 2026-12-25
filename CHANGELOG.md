@@ -1,14 +1,16 @@
 # Changelog
 
-## 3.2.4 (2026-12-26)
-The page shows only what was tried on a real TV. The README fits in a minute, and the whole system is drawn at three zoom levels.
+## 3.3.0 (2026-12-26)
+LG TVs with webOS, on the same page as Android TV. What is not tried yet is off and says so. No holes in the row of apps. A README you read in a minute.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives, then reload the remote's page on the phone.
 
-- **Hidden until tried**: the Language key, the flick to jump 5 and the song finder are no longer on the page. Asked by the maintainer: only what they have tried stays in view. The code and its tests stay; a file `trial.txt` with `on` in it, next to the script, shows them again.
+- **LG TVs (webOS).** No adb there: the way in is the TV's own second screen service, over TLS, through the new `webos.py` (standard library only). The TV asks "Allow?" once and gives this computer a key, tied to the certificate the TV showed. Keys, apps, volume and typing work; tested by hand by the owner on one LG of 2016 (webOS 3.4.3), and by `test_webos.py` against a stand-in TV. Start with `sh lg.sh`, or by double-click on Windows; `sh lg.sh off` takes everything away. How it works, what crosses the network, the security review and the known flaws of that service: [docs/lg-webos.md](docs/lg-webos.md).
+- **One page for every TV.** Asked by the maintainer: the LG remote is the same product, with the same design. What needs adb is in its place, switched off, marked "Work in progress"; `test_remote_fast.py` compares the two pages word by word. Gone from the LG page, before any release: the guided removal of apps, the list of all apps and the button that closed the app on screen. With them went two permissions the TV was asked for (running apps, close).
+- **Work in progress, on every TV**: the Language key, the flick to jump 5 and the song finder, which nobody has tried on a real TV yet, are switched off and say so. A file `trial.txt` with `on` in it, next to the script, switches them on.
+- Fixed with the LG work: on Windows with Python 3.15 in Italian the traffic watch stopped at start, because the output of `tasklist` is not UTF-8; in Git Bash the QR code could stop the setup with a text encoding error.
 - **No holes on the page.** Noticed by the maintainer on a TV without Spotify: the button of an app the TV does not have was gone, but its place stayed empty. Now the buttons that stay fill the row (of five, the last two are wider). In Smart the gap under the apps is gone too: the apps are taller, and with three or fewer the touchpad takes the free row. The lower edge of the touchpad and the volume stay where they were. Tried in a browser with a stand-in TV: five layouts, zero to six apps, three screen sizes, no hole.
 - **The README is one short page.** It was 24,900 words. Its text now lives in twelve pages under `docs/`, reached from [docs/README.md](docs/README.md) by what you want to do. The long explanations moved as they were; four descriptions that were written twice are now short lines with a link.
 - **Architecture, new**: [docs/architecture.md](docs/architecture.md). Level 0, the blueprint of everything that exists and of what leaves the home. Level 1, the parts of the program. Level 2, one tap from finger to TV, the three ways to pair, the link, every request, every limit, and what each choice costs.
-- **LG TVs (webOS) are in the guide and in the drawings**, next to Android TV: tested by hand by the owner on one LG of 2016. The code for them comes with the next release that carries it, not with this text alone.
 - **Pictures that cannot go stale in silence**: `make_docs.py` draws them, in the colours of sgalliani.com, with numbers read from the code and from the table of claims. The tests draw them again and fail when one no longer matches; they also follow every link of the guide, here and inside the download.
 - The messages of the setup, of the check before the download and of the page name the new pages.
 

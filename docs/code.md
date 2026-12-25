@@ -43,7 +43,7 @@ Files that exist only on your computer, next to the script:
 | `trusted.txt` | Only after you trusted an app on the owner page: the package names, one per line, at most 100. |
 | `keys.txt` | Only after you pressed Key expiry: `never` or `week`, set again each time the remote starts. |
 | `choices.txt` | Only after you pressed Unused services or Bluetooth: the last choice of each, set again when the TV undid it. |
-| `trial.txt` | Only if you create it, with `on` in it: the page then shows also the parts not yet tried on a real TV (the Language key, the flick gesture, the song finder). |
+| `trial.txt` | Only if you create it, with `on` in it: the parts not yet tried on a real TV (the Language key, the flick gesture, the song finder) can then be used. Without it they are on the page, off, as work in progress. |
 | `songfinder.txt` | Only after you pressed Song finder on the owner page: `on` or `off`. Without it the song finder is off. |
 | `tv-changes.log` | Only when the TV undid a kept choice: date, time and what changed; for Bluetooth also the TV's start reason and the app it says turned the radio on, never the radio's address or name. |
 | `alerts.txt` | Only if you create it (the Telegram alerts on a Raspberry Pi do); the remote never creates it. Each security record is then added with when and what, never who: any address in the text is masked. Emptied when it grows past 64 KB. |
