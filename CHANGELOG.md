@@ -1,10 +1,11 @@
 # Changelog
 
 ## 3.2.2 (2026-12-23)
-Two texts corrected; the remote itself is the same as 3.2.1.
+Texts corrected; the remote itself is the same as 3.2.1.
 
 - **Turn off completely works on a real TV.** The owner tried it on the Philips on 2026-12-23, after the update to 3.2.1. The README no longer says "not tried".
 - The description of the picture in the release notes named four layouts; the picture shows five since 3.2.1.
+- Free My TV 2.1 was installed over 2.0 on the owner's TV on 2026-12-25. The README says so, and says who downloads and who installs on a Pi with the outbound rule.
 
 ## 3.2.1 (2026-12-23)
 The red key now says Standby, which is what it does, and a new button turns the TV off completely; critical buttons ask for a confirmation, every key has a word under its icon, and the texts that said more than the remote knows are corrected.
