@@ -412,6 +412,10 @@ assert owner_page.count("onclick=\"help('sngo',this)\"") == 1 and "id=sngo" not 
 # Each help text is one whole JavaScript string: an apostrophe left unescaped (What's) would stop the whole page script.
 helps = plain_page.split("const HELP = {\n", 1)[1].split("\n};", 1)[0].splitlines()
 assert len(helps) == 13 and all(re.fullmatch(r"  \w+: '(?:[^'\\]|\\.)*',?", h) for h in helps), "every help text is a well-formed string"
+# Every switch goes through flip(): it shows that it is working and sends one command however often it is tapped.
+assert not re.search(r"press\('(?:priv|sec|song)/", owner_page), "no switch sends its command around flip()"
+assert owner_page.count("flip({panel: ") == 4 and all("working.has('%s')" % p in plain_page for p in ("pvt", "sct", "sng")), \
+    "privacy, revoke, song and security; no refresh writes over a switch at work"
 # Song finder: off by default (the TV is not asked), switched by the owner only; on, it reads the TV's media sessions.
 song_seen = []
 ns["adb"] = lambda *a, **k: (song_seen.append(a[-1]), "")[1]

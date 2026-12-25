@@ -1297,6 +1297,9 @@ button{font:inherit;color:var(--tx);background:var(--s);border:1px solid var(--b
 button:active{transform:scale(.95);background:var(--s2)}
 button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 button:disabled{opacity:.4}  /* nothing to act on (for example: no camera found) */
+button[aria-busy]:disabled{opacity:1;color:var(--tx)}  /* at work: see flip() */
+button[aria-busy]::after{content:"";flex:none;width:12px;height:12px;margin-left:8px;border:2px solid;border-right-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
 [hidden]{display:none!important}  /* what this TV does not have (an app that is not installed, the sound presets) */
 svg{width:24px;height:24px}
 .ic{flex-direction:column;gap:3px;padding:0}  /* a key: the icon and, under it, the word that says what it does */
@@ -1696,6 +1699,29 @@ const dim = (ids, mark) => ids.forEach(id => {
   b.textContent = b.dataset.was + ': ' + mark; b.disabled = true; b.classList.remove('on');
 });
 const noAnswer = (text, again) => { text.textContent = 'The TV did not answer. Tap here to try again.'; text.onclick = again; };
+// Every switch works the same way: from the tap until the TV reports the new state, the switch says what it is doing, and
+// all the switches of its panel are off, so a second tap sends nothing. The TV is asked again until it says it is done,
+// for 15 seconds at most; a press that was not sent, or that the TV did not carry out, is said above the panel's text.
+const working = new Set();   // the panels with a switch at work: nothing else may write over them
+const flip = async ({panel, all, id, label, path, wait, part, show, done}) => {
+  if (working.has(panel)) return;
+  working.add(panel);
+  const b = document.getElementById(id), text = document.getElementById(panel), end = Date.now() + 15000;
+  all.forEach(one => { const o = document.getElementById(one); if (o) o.disabled = true; });
+  b.textContent = label + '...'; b.setAttribute('aria-busy', 'true');
+  navigator.vibrate && navigator.vibrate(10);
+  let j = {};
+  const sent = await fetch('/'+T+'/'+path, {method: 'POST'}).then(r => r.ok).catch(() => false);
+  do {
+    if (sent) await sleep(wait);
+    j = await fetch('/'+T+'/'+part).then(r => r.json()).catch(() => ({}));
+    wait = 1000;
+  } while (sent && !done(j) && Date.now() < end);
+  working.delete(panel); b.removeAttribute('aria-busy');
+  show(j);
+  if (!text.onclick && !(sent && done(j))) text.textContent = (sent ? 'CHECK The TV was asked, but after 15 seconds it still reports the old state.'
+    : 'CHECK Not sent: the TV could not be reached. Nothing changed, try again.') + '\\n' + text.textContent;
+};
 const list = names => names.length ? names.join(', ') : 'none';
 const showPrivacy = j => {
   const text = document.getElementById('pvt');
@@ -1726,18 +1752,20 @@ const showPrivacy = j => {
 };
 // A panel is always in one of three states: asking, answered, or no answer. A request that fails on the way
 // (phone off the Wi-Fi, the remote's computer asleep) is shown as "no answer", never left on "Asking the TV...".
-const readPrivacy = () => { document.getElementById('pvt').onclick = null; dim(['mic', 'cam'], '...'); return fetch('/'+T+'/privacy').then(r => r.json()).then(showPrivacy).catch(() => showPrivacy({})); };
+const readPrivacy = () => { if (working.has('pvt')) return Promise.resolve(); document.getElementById('pvt').onclick = null; dim(['mic', 'cam'], '...'); return fetch('/'+T+'/privacy').then(r => r.json()).then(showPrivacy).catch(() => showPrivacy({})); };
 // A switch: ask for the opposite of what the TV last reported, then read the TV again.
 const priv = what => {
   if (!privacy || document.getElementById(what).disabled) return;
   if (privacy[what + '_blocked'] && !confirm('Remove the block? Apps with the permission can use the ' + (what == 'mic' ? 'microphone' : 'camera') + ' again.')) return;
-  press('priv/' + what + '/' + (privacy[what + '_blocked'] ? 'allow' : 'block'));
-  setTimeout(readPrivacy, 700);
+  const block = !privacy[what + '_blocked'];
+  flip({panel: 'pvt', all: ['mic', 'cam', 'rev'], id: what, label: (what == 'mic' ? 'Microphone' : 'Camera') + (block ? ': blocking' : ': allowing'), path: 'priv/' + what + '/' + (block ? 'block' : 'allow'),
+    wait: 700, part: 'privacy', show: showPrivacy, done: j => j[what + '_blocked'] == block});
 };
 // Revoke all: take the microphone and camera permission away from every app, then read the TV again (it needs a few seconds).
+// Android may refuse for some apps, so there is no "done" to wait for: the list that comes back says who still holds one.
 const revoke = el => {
-  if (!confirm('Take the microphone and camera permission away from the apps that hold it? There is no undo button, and an app on screen may restart.')) return;
-  press('priv/apps/revoke'); el.textContent = 'Revoking...'; setTimeout(readPrivacy, 5000);
+  if (el.disabled || !confirm('Take the microphone and camera permission away from the apps that hold it? There is no undo button, and an app on screen may restart.')) return;
+  flip({panel: 'pvt', all: ['mic', 'cam', 'rev'], id: 'rev', label: 'Revoking', path: 'priv/apps/revoke', wait: 5000, part: 'privacy', show: showPrivacy, done: () => true});
 };
 // Reading takes the TV about 2 seconds, so it is done when the panel scrolls into view, not on every page load.
 new IntersectionObserver(seen => { seen[0].isIntersecting && readPrivacy(); }).observe(document.getElementById('pvt'));
@@ -1757,11 +1785,17 @@ const showSong = j => {
     : 'No app on the TV says what it is playing.';
 };
 const whatSong = () => {
+  if (working.has('sng')) return Promise.resolve();
   const text = document.getElementById('sng');
+  document.getElementById('sngb').disabled = true;   // showSong turns it back on
   text.onclick = null; text.textContent = songOn ? 'Asking the TV...' : 'Asking the remote...';
   return fetch('/'+T+'/song').then(r => r.json()).then(showSong).catch(() => showSong({}));
 };
-const songSwitch = () => { press('song/' + (songOn ? 'off' : 'on')); setTimeout(whatSong, 400); };
+const songSwitch = () => {
+  const on = !songOn;
+  flip({panel: 'sng', all: ['sngb', 'sngo'], id: 'sngo', label: on ? 'Turning on' : 'Turning off', path: 'song/' + (on ? 'on' : 'off'),
+    wait: 0, part: 'song', show: showSong, done: j => !j.off == on});
+};
 new IntersectionObserver(seen => { seen[0].isIntersecting && whatSong(); }).observe(document.getElementById('sng'));
 
 // ---------------------------------------------------------------- Security panel (in the settings)
@@ -1833,16 +1867,21 @@ const help = (id, q) => {
   p.hidden = same; p.dataset.id = id; p.textContent = HELP[id];
   row.querySelectorAll('.q').forEach(b => b.classList.toggle('on', b == q && !same));
 };
-const readSecurity = () => { document.getElementById('sct').onclick = null; dim(SECB, '...'); return fetch('/'+T+'/security').then(r => r.json()).then(showSecurity).catch(() => showSecurity({})); };
+const readSecurity = () => { if (working.has('sct')) return Promise.resolve(); document.getElementById('sct').onclick = null; dim(SECB, '...'); return fetch('/'+T+'/security').then(r => r.json()).then(showSecurity).catch(() => showSecurity({})); };
 // A switch: ask for the opposite of what the TV last reported, then read the TV again (Cast needs a few seconds to start or stop).
 const secure = what => {
-  if (!secState || document.getElementById({cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex', bt: 'btb'}[what]).disabled) return;
+  const id = {cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex', bt: 'btb'}[what];
+  if (!secState || document.getElementById(id).disabled) return;
   const ask = what == 'bt' ? (secState.bt == 'on' ? 'Turn the Bluetooth of the TV off? Bluetooth remotes, headphones and speakers stop working, the TV\\'s own remote too if it is a Bluetooth one.'
       : 'Turn the Bluetooth of the TV on? The flaws that arrive by radio are open again.')
     : what == 'keys' && secState.keys != 'never' ? 'Never let accepted remote keys expire? A key accepted on the TV then works until someone removes it.' : '';
   if (ask && !confirm(ask)) return;
-  press('sec/' + (what == 'ads' ? 'ads/' + (secState.ads_limited ? 'free' : 'limit') : what == 'keys' ? 'keys/' + (secState.keys == 'never' ? 'week' : 'never') : what + '/' + (secState[what] == 'on' ? 'off' : 'on')));
-  setTimeout(readSecurity, what == 'ads' || what == 'keys' ? 800 : 7000);
+  const [name, field, now] = {ads: ['Ad limit request', 'ads_limited', secState.ads_limited], keys: ['Key expiry', 'keys', secState.keys]}[what]
+    || [{cast: 'Cast', unused: 'Unused services', bt: 'Bluetooth'}[what], what, secState[what]];
+  const next = what == 'ads' ? !now : what == 'keys' ? (now == 'never' ? 'week' : 'never') : now == 'on' ? 'off' : 'on';
+  flip({panel: 'sct', all: SECB, id, label: name + ': ' + (what == 'ads' || what == 'keys' ? 'changing' : 'turning ' + next),
+    path: 'sec/' + what + '/' + (what == 'ads' ? (next ? 'limit' : 'free') : next),
+    wait: what == 'cast' ? 7000 : 800, part: 'security', show: showSecurity, done: j => j[field] == next});
 };
 new IntersectionObserver(seen => { seen[0].isIntersecting && readSecurity(); }).observe(document.getElementById('sct'));
 
@@ -2153,7 +2192,7 @@ window.secTrust = j => {
     const b = document.createElement('button'), on = j.trusted.includes(n);
     b.textContent = (on ? 'Trusted: ' : 'Trust: ') + n;
     b.classList.toggle('on', on);
-    b.onclick = () => { press((on ? 'untrust/' : 'trust/') + n); setTimeout(readSecurity, 500); };
+    b.onclick = () => { b.disabled = true; press((on ? 'untrust/' : 'trust/') + n); setTimeout(readSecurity, 500); };
     row.append(b);
   });
   trustBox.append(note, row);

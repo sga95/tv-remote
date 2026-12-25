@@ -1,8 +1,12 @@
 # Changelog
 
-## 3.2.2 (2026-12-23)
-Texts corrected; the remote itself is the same as 3.2.1.
+## 3.2.2 (2026-12-25)
+A switch now shows that it is working and ignores more taps until the TV has answered.
+What changes for you: on the Pi, send `/update remote` and send back the code it gives, then reload the remote's page on the phone.
 
+- **Fixed: a switch looked as if nothing had happened.** Reported by the owner on 2026-12-25 with Bluetooth: after the tap the page waited 7 seconds without a sign, the button stayed active, and every further tap asked and sent again. Now the switch says `Bluetooth: turning off...` with a turning circle, the switches of that panel are off until the TV reports the new state, and the TV is asked after about a second, not after 7 (Cast still takes 7: its ports close slowly). The same for Microphone, Camera, Revoke all permissions, Cast, Ad limit request, Unused services, Key expiry and Song finder.
+- **Fixed: a press that did not reach the TV was not mentioned.** The panel now starts with a `CHECK` line when the press was not sent, or when the TV still reports the old state after about 15 seconds.
+- Checked in Chromium at phone size against a stand-in TV: ten quick taps on each of eight switches and on Revoke send one command; also a TV that refuses, one that ignores the command and one that stops answering. Not yet tried on a real TV.
 - **Turn off completely works on a real TV.** The owner tried it on the Philips on 2026-12-23, after the update to 3.2.1. The README no longer says "not tried".
 - The description of the picture in the release notes named four layouts; the picture shows five since 3.2.1.
 - Free My TV 2.1 was installed over 2.0 on the owner's TV on 2026-12-25. The README says so, and says who downloads and who installs on a Pi with the outbound rule.
