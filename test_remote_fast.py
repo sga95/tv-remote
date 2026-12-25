@@ -410,7 +410,7 @@ words = re.findall(r'<button (?:disabled data-wip title="Work in progress" )?cla
 assert all(spoken == shown for spoken, shown in words) and [shown for _, shown in words] == \
     ["Back", "Home", "Menu", "Keyboard", "Language", "Vol+", "Mute", "Vol-", "Standby", "Play/Pause", "Input", "Ch+", "Ch-"], "a word under every icon"
 # What nobody has tried on a real TV yet stays in its place, switched off, and says so: the Language key, the flick, the song finder.
-off = lambda p: [re.search(r"id=(\w+)|data-g=(\d)|aria-label=\"([^\"]+)", b).group(0) for b in re.findall(r"<button disabled data-wip[^>]*>", p)]
+off = lambda p: [re.search(r"id=\w+|data-g=\d|aria-label=\"[^\"]+|onclick=\"[^\"]+", b)[0] for b in re.findall(r"<button disabled data-wip[^>]*>", p)]
 assert not ns["TRIAL"] and off(plain_page) == ['aria-label="Language', "data-g=0", "data-g=1", "id=sngb"] and off(owner_page)[-1] == "id=sngo", off(plain_page)
 assert plain_page.count("data-wip>Work in progress</p>") == 2 and "querySelector('#gst [data-wip]') && localStorage.gest" in plain_page, "a flick saved on earlier is off too"
 assert "if (document.querySelector('#' + id + '[data-wip]')) return;" in plain_page, "and nothing is asked for it"
@@ -1486,8 +1486,8 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     bare = lambda p: re.sub(r" &middot; Work in progress|<script>.*?</script>|<p id=\w+[^>]*>[^<]*</p>| disabled| data-wip| title=\"Work in progress\"| class=lg", "", p, flags=re.S)
     lg_page, tv_page = lns["page"]("x", True), ns["page"]("x", True)
     assert bare(lg_page) == bare(tv_page), "one page for every TV"
-    assert off(lg_page) == ['aria-label="Language', 'aria-label="Play/Pause'] + ["onclick"] * 0 + off(lg_page)[2:] and {"id=" + x for x in
-        ("mic", "cam", "rev", "cast", "adl", "ext", "kex", "btb", "tunebtn", "rst", "offb", "sngb", "sngo")} <= set(off(lg_page)), off(lg_page)
+    assert set(off(lg_page)) - set(off(tv_page)) == {'aria-label="Play/Pause'} | {"onclick=\"s('%s',this)" % x for x in ns["SND"]} | {"id=" + x for x in
+        ("mic", "cam", "rev", "cast", "adl", "ext", "kex", "btb", "tunebtn", "rst", "offb")}, off(lg_page)
     assert "Sound &middot; Work in progress" in lg_page and lg_page.count("data-wip>Work in progress</p>") == 5 and "Sound &middot;" not in tv_page
     assert lg_ask("POST", "key/OK") == 200 and FakeKeys.sent == ["ENTER"] and FakeKeys.opened == [("192.0.2.9", False)], "one key, the TV never made to ask"
     assert lg_ask("POST", "vol/up/3") == 200 and FakeKeys.sent[1:] == ["VOLUMEUP"] * 3
