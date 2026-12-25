@@ -92,25 +92,26 @@ pg = ns["page"]("x", False)
 assert "html{touch-action:manipulation}" in pg and "maximum-scale" not in pg and "user-scalable" not in pg, \
     "a double tap anywhere on the page never zooms; two fingers still can"
 assert pg.count('onclick="gest(') == 2 and "gest(gestures);" in pg and "localStorage.gest == '1'" in pg, "the gesture has a switch, off unless this phone saved it on"
-# "How can I do it?": the four gesture drawings are in the page, and the same drawings (plus xmlns) are the README's files.
+# "How can I do it?": the four gesture drawings are in the page, and the same drawings (plus xmlns) are the files of docs/features.md.
 import xml.etree.ElementTree as ET
 G = ns["GESTURES"]
 assert sorted(G) == ["flick", "hold", "swipe", "tap"] and all(pg.count(svg) == 1 for svg in G.values()), "each gesture drawing is in the page once"
-assert pg.count("<details id=how><summary><b>?</b>How can I do it?</summary>") == 1 and pg.count("<figure>") == 4, "one help section under Gestures"
+assert pg.count("<details id=how><summary><b>?</b>How can I do it?</summary>") == 1 and pg.count("<figure") == 4, "one help section under Gestures"
 for name, svg in G.items():
     with open(os.path.join(here, "docs", "gestures", name + ".svg"), encoding="utf-8") as f:
         assert f.read() == svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1) + "\n", "docs/gestures/%s.svg is the page's drawing: rewrite it from GESTURES" % name
     ET.fromstring(svg)  # well formed
     assert "prefers-reduced-motion:reduce" in svg and "<title>" in svg and "://" not in svg, "%s: a title, a still frame for less motion, no address" % name
-    with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
-        assert '<img src="docs/gestures/%s.svg"' % name in f.read(), "the README shows %s" % name
+    with open(os.path.join(here, "docs", "features.md"), encoding="utf-8") as f:
+        assert '<img src="gestures/%s.svg"' % name in f.read(), "docs/features.md shows %s" % name
     if os.path.exists(os.path.join(here, "make_package.py")):  # in the repository; the download has no make_package.py
         with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
             assert '"docs/gestures/%s.svg"' % name in f.read(), "the download holds docs/gestures/%s.svg" % name
 ids = re.findall(r'\bid="([^"]+)"', "".join(G.values()))
 assert len(ids) == len(set(ids)), "no id twice among the drawings: they share one page"
-with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
-    assert '\n### A touchpad replaces the arrow keys\n' in f.read() and 'section "A touchpad replaces the arrow keys"' in pg, "the page names a README section that exists"
+with open(os.path.join(here, "docs", "features.md"), encoding="utf-8") as f:
+    assert '\n## A touchpad replaces the arrow keys\n' in f.read() and 'section "A touchpad replaces the arrow keys"' in pg, "the page names a section of the guide that exists"
+assert "  arrange();\n" in pg and "grid-template-columns:repeat(6,1fr)" in pg, "an app the TV does not have leaves no hole in the row"
 # Keyboard: the one command with text from the phone in it. Letters, digits and spaces only, at most 40, never kept.
 dev = "dev=" + cookie
 assert post("/" + TOKEN + "/type/Stranger%20Things%202", cookie=dev)[0] == 200 and sent[-1] == "input text Stranger%sThings%s2", "typed text reaches the TV, a space as %s"
@@ -392,9 +393,9 @@ for p in (owner_page, plain_page):
     assert p.index("lay('oh')\">Smart</button>") < p.index("lay('')\">Touch</button>"), "Smart first in the Layout control"
     assert "if (saved == null) saved = localStorage.lay || 'oh';" in p and "lay(saved == null ? 'oh' : saved);" in p, "Smart is the default"
     assert 'onclick="hand(false)">Right hand</button>' in p and 'onclick="hand(true)">Left hand</button>' in p, "the Hand choice"
-    assert ".oh .pad{order:6;grid-column:span 2;height:300px}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
-    assert ".oh .apps{margin-bottom:44px}" in p, "Smart: everything under the apps two touchpad dots lower"
-    assert "if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
+    assert ".oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px)}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
+    assert ".oh .app{height:calc(68px + var(--grow,0px))}" in p and ".oh .apps{" not in p, "Smart: taller apps, no gap under them"
+    assert "const room = Math.min(59, left / zoom)" in p and "apps.style.marginTop = room - grow * rows + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
     assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
         and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
 # Critical buttons ask before they act: in each function the question comes before the request, and no key sends Power by itself.
@@ -405,9 +406,17 @@ for start, sends in (("const standby =", "k('Power')"), ("const shutdown =", "pr
 assert owner_page.count("k('Power')") == 1 and 'onclick="standby()"' in plain_page, "Standby goes through its question only"
 assert "press Power to turn the TV off" not in owner_page, "Power is standby: it is never offered as a way to cut the TV off"
 # Every key with an icon says what it does: a word under the icon, the same word a screen reader speaks.
-words = re.findall(r'<button class="ic[^>]*aria-label="([^"]+)"><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
+words = re.findall(r'<button class="ic[^>]*aria-label="([^"]+)"(?: data-new)?><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
 assert all(spoken == shown for spoken, shown in words) and [shown for _, shown in words] == \
     ["Back", "Home", "Menu", "Keyboard", "Language", "Vol+", "Mute", "Vol-", "Standby", "Play/Pause", "Input", "Ch+", "Ch-"], "a word under every icon"
+# What nobody has tried on a real TV yet is in the page but not shown: the Language key, the flick, the song finder.
+assert "[data-new]{display:none!important}" in plain_page and not ns["TRIAL"]
+assert re.findall(r'aria-label="([^"]+)" data-new', plain_page) == ["Language"] and "<section class=seg id=gst data-new>" in plain_page \
+    and "<p id=gsh data-new>" in plain_page and "<figure data-new>" in plain_page and "<div data-new><h2>Song</h2>" in plain_page, "marked as new"
+assert plain_page.count(" data-new>") == 5 and "querySelector('#gst[data-new]') && localStorage.gest" in plain_page, "a flick saved on earlier is off too"
+ns["TRIAL"] = True
+assert " data-new>" not in ns["page"]("x", True), "trial.txt with on: everything is shown"
+ns["TRIAL"] = False
 assert owner_page.count("onclick=\"help('sngo',this)\"") == 1 and "id=sngo" not in plain_page, "the song finder switch is on the owner page only"
 # Each help text is one whole JavaScript string: an apostrophe left unescaped (What's) would stop the whole page script.
 helps = plain_page.split("const HELP = {\n", 1)[1].split("\n};", 1)[0].splitlines()
@@ -1345,5 +1354,54 @@ if os.path.exists(os.path.join(here, "make_notes.py")):
     except SystemExit:
         pass
     assert mn.version_key("1.4.0-beta") < mn.version_key("1.4.0-beta.2") < mn.version_key("1.4.0") < mn.version_key("1.4.1"), "betas before their release"
+
+# The guide: every link and picture leads somewhere, to a heading that exists; in the repository, also inside the download.
+import glob
+pages = [os.path.join(here, "README.md"), *sorted(glob.glob(os.path.join(here, "docs", "**", "*.md"), recursive=True))]
+pages = [p for p in pages if "release-notes" not in p]   # templates, filled by make_notes.py
+def guide(p):
+    with open(p, encoding="utf-8") as f:
+        return re.sub(r"```.*?```", "", f.read(), flags=re.S)
+def anchors(p):   # as GitHub makes them
+    plain = lambda h: re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", h)
+    return {re.sub(r"[^\w\- ]", "", plain(h).strip().lower()).replace(" ", "-") for h in re.findall(r"^#{1,6} (.+)$", guide(p), re.M)}
+shipped = None
+if os.path.exists(os.path.join(here, "make_package.py")):
+    with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
+        shipped = set(ast.literal_eval(re.search(r"^FILES = (\[.*\])$", f.read(), re.M)[1]))
+for p in pages:
+    links = re.findall(r"\]\(([^)\s]+)\)|(?:src|href)=\"([^\"]+)\"", re.sub(r"`[^`\n]*`", "", guide(p)))
+    for link in (a or b for a, b in links):
+        if re.match(r"[a-z][a-z0-9+.-]*:", link):
+            continue
+        path, _, anchor = link.partition("#")
+        to = os.path.normpath(os.path.join(os.path.dirname(p), path)) if path else p
+        where = "%s -> %s" % (os.path.relpath(p, here), link)
+        assert os.path.exists(to), "a link to nothing: " + where
+        assert not anchor or anchor in anchors(to), "a link to a heading that is not there: " + where
+        name = os.path.relpath(to, here).replace(os.sep, "/")
+        assert shipped is None or name in shipped, "a link to a file the download does not hold: " + where
+# The architecture page and its pictures say what the code says: each name of the code on the page exists, and the
+# pictures (repository only: the script that draws them is not in the download) are drawn again and compared.
+with open(os.path.join(here, "docs", "architecture.md"), encoding="utf-8") as f:
+    arch = f.read()
+with open(os.path.join(here, "remote_fast.py"), encoding="utf-8") as f:
+    program = f.read()
+for name in set(re.findall(r"`([a-z_]+)\(\)`|`([A-Z][A-Z_]*)`", arch)):
+    name = name[0] or name[1]
+    assert re.search(r"^\s*(def|class) %s\b|^%s = " % (name, name), program, re.M), "docs/architecture.md names %s, the code does not" % name
+for path in set(re.findall(r"`(?:GET |POST )?/([a-z]+)", arch)):
+    assert re.search(r'(rest|kind) == "%s"|kind in \([^)]*"%s"' % (path, path), program), "docs/architecture.md lists /%s, the server does not" % path
+if os.path.exists(os.path.join(here, "make_docs.py")):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("make_docs", os.path.join(here, "make_docs.py"))
+    md = importlib.util.module_from_spec(spec); spec.loader.exec_module(md)
+    for name, picture in md.pictures().items():
+        ET.fromstring(picture)
+        with open(os.path.join(here, "docs", "design", name + ".svg"), encoding="utf-8") as f:
+            assert f.read() == picture, "docs/design/%s.svg no longer says what the code says: run python3 make_docs.py" % name
+    now = md.facts()
+    with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
+        assert "%d of %d claims tested" % (now["tested"], now["claims"]) in f.read(), "the README's words for the picture give the same numbers"
 
 print("all checks passed")

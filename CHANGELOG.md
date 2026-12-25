@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.2.4 (2026-12-26)
+The page shows only what was tried on a real TV. The README fits in a minute, and the whole system is drawn at three zoom levels.
+What changes for you: on the Pi, send `/update remote` and send back the code it gives, then reload the remote's page on the phone.
+
+- **Hidden until tried**: the Language key, the flick to jump 5 and the song finder are no longer on the page. Asked by the maintainer: only what they have tried stays in view. The code and its tests stay; a file `trial.txt` with `on` in it, next to the script, shows them again.
+- **No holes on the page.** Noticed by the maintainer on a TV without Spotify: the button of an app the TV does not have was gone, but its place stayed empty. Now the buttons that stay fill the row (of five, the last two are wider). In Smart the gap under the apps is gone too: the apps are taller, and with three or fewer the touchpad takes the free row. The lower edge of the touchpad and the volume stay where they were. Tried in a browser with a stand-in TV: five layouts, zero to six apps, three screen sizes, no hole.
+- **The README is one short page.** It was 24,900 words. Its text now lives in twelve pages under `docs/`, reached from [docs/README.md](docs/README.md) by what you want to do. The long explanations moved as they were; four descriptions that were written twice are now short lines with a link.
+- **Architecture, new**: [docs/architecture.md](docs/architecture.md). Level 0, the blueprint of everything that exists and of what leaves the home. Level 1, the parts of the program. Level 2, one tap from finger to TV, the three ways to pair, the link, every request, every limit, and what each choice costs.
+- **LG TVs (webOS) are in the guide and in the drawings**, next to Android TV: tested by hand by the owner on one LG of 2016. The code for them comes with the next release that carries it, not with this text alone.
+- **Pictures that cannot go stale in silence**: `make_docs.py` draws them, in the colours of sgalliani.com, with numbers read from the code and from the table of claims. The tests draw them again and fail when one no longer matches; they also follow every link of the guide, here and inside the download.
+- The messages of the setup, of the check before the download and of the page name the new pages.
+
 ## 3.2.3 (2026-12-26)
 Scrolling through the settings no longer turns the switches grey.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives, then reload the remote's page on the phone.

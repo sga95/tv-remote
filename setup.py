@@ -138,7 +138,7 @@ def remember_tv(ip, found=None):
         say("   remembered this TV: if the router gives it a new address, the remote finds it again by itself")
     else:
         say("   this TV does not say who it is on the network (no Google Cast), so the remote cannot follow it to a new address.")
-        say("   Give the TV a fixed address in your router (README, \"When addresses change\").")
+        say("   Give the TV a fixed address in your router (docs/troubleshooting.md, \"When addresses change\").")
 
 
 def pick_tv():
@@ -149,7 +149,7 @@ def pick_tv():
     found = find_tvs()
     if not found:
         say("   No TV with network debugging was found. That is fine: type its address below.")
-        say("   (On the TV: Settings, Network, your Wi-Fi, IP address. And check that network debugging is ON, README Step 1.)")
+        say("   (On the TV: Settings, Network, your Wi-Fi, IP address. And check that network debugging is ON, docs/install.md, Step 1.)")
         return ""
     for n, t in enumerate(found, 1):
         what = (t["name"] or "a device with network debugging on") + (f" ({t['model']})" if t["model"] else "")
@@ -211,7 +211,7 @@ def tv_state(adb, tv, tries=1):
             say("   Tick \"Always allow from this computer\", then choose OK.")
         elif "refused" in low or "failed" in low or "cannot connect" in low or "no route" in low or "timed out" in low:
             say("   The TV does not answer. Check: (1) the TV is switched ON, not in standby, (2) debugging is ON in its")
-            say("   developer options (README, step 1), (3) the address is right, (4) the TV and this computer are on the same Wi-Fi.")
+            say("   developer options (docs/install.md, step 1), (3) the address is right, (4) the TV and this computer are on the same Wi-Fi.")
         else:
             say(f"   adb says: {out or 'no answer'}. Wake the TV with its own remote and check that debugging is ON.")
         if left == 1:
@@ -359,7 +359,7 @@ def check():
         if me.split(".")[:3] != ip.split(".")[:3]:
             say(f"  NOTE      this computer ({me}) and the TV ({ip}) look like different networks.\n"
                 "            Fine on a large network. If the phone cannot reach the remote, a second router or an extender with its own\n"
-                "            network is in between: set it to bridge or access point mode (README, \"Home setups\").")
+                "            network is in between: set it to bridge or access point mode (docs/compatibility.md, \"Home setups\").")
     except OSError:
         me = ""
         no("this computer cannot reach the home network", "connect it to the same Wi-Fi as the TV")
@@ -382,7 +382,7 @@ def check():
             no("the remote is not running", f"start it with  {PY} remote_fast.py  (leave that window open), then run this check again")
     say("\nAll good." if not bad else f"\n{len(bad)} problem(s). Fix the first one, then run  {PY} setup.py --check  again.")
     say("If the phone still cannot open the page while everything above is OK: the phone must be on the SAME Wi-Fi (not a guest network),")
-    say("and on Windows the firewall must allow port 8765 (README, \"When something does not work\").")
+    say("and on Windows the firewall must allow port 8765 (docs/troubleshooting.md, \"When something does not work\").")
     sys.exit(1 if bad else 0)
 
 
@@ -640,11 +640,11 @@ def main():
     say(f"  - Pair the phone:  {PY} setup.py --pair   shows a QR code: point the phone's camera at it")
     say(f"  - Something does not work? Run  {PY} setup.py --check  and follow what it says.")
     say("  - Tip: in your router, give this computer a fixed address (\"DHCP reservation\"). If its address changes, the phone")
-    say(f"    must be paired again after  {PY} setup.py  (README, \"When addresses change\"). The TV is followed by itself.")
+    say(f"    must be paired again after  {PY} setup.py  (docs/troubleshooting.md, \"When addresses change\"). The TV is followed by itself.")
     if sys.platform == "darwin":
         say("  - macOS asks two things the first time: allow \"python3\" to accept incoming connections (firewall), and")
         say("    allow Terminal to find devices on the local network. Answer Allow to both: without them the phone or the TV cannot be reached.")
-        say("  - Start at login (optional): README, \"Start it by itself on a Mac\".")
+        say("  - Start at login (optional): docs/computers.md, \"Start it by itself on a Mac\".")
     if sys.platform == "win32":
         say("  - Windows firewall (administrator PowerShell, once), only if inbound traffic is blocked:")
         say("      New-NetFirewallRule -DisplayName 'TV Remote' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet -Program '<path to pythonw.exe>' -Profile Private")

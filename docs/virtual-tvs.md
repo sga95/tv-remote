@@ -28,7 +28,7 @@ What these TVs do by themselves, useful to tell Android from a maker's addition:
 
 - **Bluetooth turned off stays off**, through a standby of a few seconds and through a restart, on all six. On a TV that turns it on again, look first at what its maker or an app added.
 - **Unused services turned off stay off** after a restart, and the home screen comes back without them.
-- **Port 5555 takes certificates too**, with Wireless debugging off, on all six: see "Known flaws" in the README, CVE-2026-0073. Only the door was looked at; the flaw was not tried.
+- **Port 5555 takes certificates too**, with Wireless debugging off, on all six: see [Known flaws](panels.md#optimize-tv-and-known-flaws), CVE-2026-0073. Only the door was looked at; the flaw was not tried.
 - **Wi-Fi off stops the program where CVE-2026-49878 is** (`wpa_supplicant`), on Android 12, 13 and 14. On Android 16 Wi-Fi was already off.
 - **No page to ask for a Google Play system update** answers on any of them.
 

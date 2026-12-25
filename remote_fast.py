@@ -47,6 +47,7 @@ def _cfg(name):
 
 ADB = _cfg("adb.txt") or "adb"  # path to the adb program; plain "adb" works when it is on PATH
 TV = _cfg("tv.txt")             # the TV as address:port, for example 192.168.1.50:5555
+TRIAL = _cfg("trial.txt") == "on"  # show also the parts nobody has tried on a real TV yet (see page)
 TV_ID = _cfg("tv_id.txt")       # SHA-256 of the TV's Cast id (setup.py): finds the TV again when the router moves it
 if not TV:
     sys.exit("tv.txt is missing: put the TV address and port in it, for example 192.168.1.50:5555")
@@ -1012,9 +1013,9 @@ REACH = {"CVE-2026-28639": "nfc", "CVE-2026-49882": "nfc", "CVE-2026-49884": "nf
 WAYS = {
     "adb": ("open", "network debugging is on, and this remote needs it. Its door also takes certificates, which is where this flaw is, "
                     "even with Wireless debugging off (seen on Android TV 12, 13, 14 and 16). Keep the TV on a network only your own devices use "
-                    "(README, \"When updates stop\"); the Security panel lists the TV's open doors"),
+                    "(docs/security.md, \"When updates stop\"); the Security panel lists the TV's open doors"),
     "wifi": ("open", "a device on the same wireless network. A TV on a cable, or on a network of its own, keeps other "
-                     "devices away (README, \"When updates stop\")"),
+                     "devices away (docs/security.md, \"When updates stop\")"),
     "content": ("open", "a video, font or protected stream that an app opens. Fewer apps make it smaller"),
     "unknown": ("unknown", "the bulletin does not say enough to tell how it arrives"),
 }
@@ -1306,8 +1307,8 @@ svg{width:24px;height:24px}
 .ic small{font-size:calc(10.5px / var(--z,1));line-height:1;white-space:nowrap}  /* --z: see fit(); the word stays readable when the remote shrinks */
 
 /* App row: each button has a short line in the app's own colour (--c) */
-.apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.app{height:46px;font-size:14px;font-weight:600;border-radius:16px;position:relative;overflow:hidden}
+.apps{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.app{grid-column:span 2;height:46px;font-size:14px;font-weight:600;border-radius:16px;position:relative;overflow:hidden}
 .app::after{content:"";position:absolute;left:22%;right:22%;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--c)}
 
 /* Touchpad: a dot grid that slides with the finger (--bx, --by), four edge arrows (.e) and a centre ring. .hit = lit for a moment. */
@@ -1326,7 +1327,8 @@ svg{width:24px;height:24px}
 
 /* Rows under the pad: Back/Home/Menu, then three columns: volume pill, Power/Play/Input, channel pill */
 .nav,.dock{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.nav{grid-template-columns:repeat(5,1fr)}
+.nav{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+[data-new]{display:none!important}
 #kb{position:fixed;left:0;right:0;top:0;z-index:30;display:grid;gap:8px;max-width:440px;margin:0 auto;background:var(--s);border:1px solid var(--bd);border-top:0;border-radius:0 0 18px 18px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;box-shadow:0 10px 30px #000c}
 #kb[hidden]{display:none}
 #kbt{font:16px/1.2 -apple-system,system-ui,sans-serif;height:44px;padding:0 12px;border-radius:12px;border:1.5px solid var(--ac);background:var(--bg);color:var(--tx);-webkit-user-select:text;user-select:text;outline:0}
@@ -1444,7 +1446,7 @@ body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
 .oh main{grid-template-columns:repeat(3,1fr)}
 .oh .dock{display:contents}
 .oh .apps,.oh .nav,.oh .snd{grid-column:1/-1}
-.oh .apps{margin-bottom:44px}  /* two dots of the touchpad: everything under the apps sits that much lower, nearer the thumb */
+.oh .app{height:calc(68px + var(--grow,0px))}  /* taller apps push everything under them lower, nearer the thumb, with no gap */
 .oh .snd{order:1}
 .oh .mid{order:2;grid-column:span 2;flex-direction:row}
 .oh .dock .pill:last-child{order:3;flex-direction:row;align-items:center}
@@ -1453,7 +1455,7 @@ body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
 .oh [aria-label=Mute]{order:-1}
 .oh .nav{order:4;direction:rtl}
 .oh .dock .pill:first-child{order:5}
-.oh .pad{order:6;grid-column:span 2;height:300px}
+.oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px)}  /* fewer rows of apps: a larger touchpad */
 .oh.lh main{direction:rtl}
 .oh.lh .apps,.oh.lh .snd,.oh.lh .nav{direction:ltr}
 
@@ -1564,7 +1566,7 @@ const gest = on => {
   try { localStorage.gest = on ? '1' : ''; } catch (e) {}
   document.querySelectorAll('#gst button').forEach(b => b.classList.toggle('on', b.dataset.g == (on ? '1' : '0')));
 };
-try { gestures = localStorage.gest == '1'; } catch (e) {}
+try { gestures = !document.querySelector('#gst[data-new]') && localStorage.gest == '1'; } catch (e) {}
 const FLICK = 20;   // px against the held direction that start a flick
 const BACK = 10;    // px from the resting point that count as "back"
 const TURN = 60;    // px against the hold that are a real turn at once, not a flick
@@ -1941,7 +1943,7 @@ const showFlaws = (box, j) => {
     const months = monthsSince(j.patch);
     box.append(el('p', '', 'Android ' + j.android + ', security patch ' + j.patch + ' (' + months + ' months old)'));
     if (months > 6) box.append(el('p', 'bad', 'WARNING: the last security patch is ' + months + ' months old. Check for a system update in the TV menu;'
-      + ' if none comes any more, see "When updates stop" in the README.'));
+      + ' if none comes any more, see "When updates stop" in docs/security.md.'));
   }
   const m = j.missing || {}, rows = j.shield || [];
   if ('critical' in m) {
@@ -2115,12 +2117,21 @@ readLink(); setInterval(readLink, 20000);
 // turned, and NOT while scrolling: browser bars slide in and out during a scroll, and re-measuring on each of
 // those changes made the page stutter and jam.
 const M = document.querySelector('main');
+// Only the apps the TV has are shown, so the row must never have a hole: 1, 2 or 4 apps are wider, and of 5 the last two.
+let rows = 2;
+const arrange = () => {
+  const shown = [...document.querySelectorAll('.app')].filter(b => !b.hidden), n = shown.length;
+  shown.forEach((b, i) => { b.style.gridColumn = 'span ' + (n == 1 ? 6 : n == 2 || n == 4 || (n == 5 && i > 2) ? 3 : 2); });
+  rows = Math.ceil(n / 3);
+  document.body.style.setProperty('--rows', rows);
+};
 const fit = () => {
   const visible = document.getElementById('sv').offsetHeight || innerHeight;
   const freeHeight = visible - parseFloat(getComputedStyle(document.body).paddingTop) - 50;   // 50 = the strip under the remote + a little air
   const apps = document.querySelector('.apps');
   M.style.zoom = 1;   // measure the remote at its natural size first
   apps.style.marginTop = '';
+  document.body.style.setProperty('--grow', '0px');
   const height = M.offsetHeight;
   const zoom = Math.max(.7, Math.min(1.6, freeHeight / height, (innerWidth - 28) / M.offsetWidth));
   M.style.zoom = zoom;
@@ -2130,7 +2141,11 @@ const fit = () => {
   if (document.body.classList.contains('oh')) {
     const body = getComputedStyle(document.body);
     const left = visible - parseFloat(body.paddingTop) - parseFloat(body.paddingBottom) - 36 - height * zoom;
-    if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';
+    if (left > 0) {   // the apps take what they can, up to 16 px a row; the rest stays above them
+      const room = Math.min(59, left / zoom), grow = rows ? Math.min(16, room / rows) : 0;
+      document.body.style.setProperty('--grow', grow + 'px');
+      apps.style.marginTop = room - grow * rows + 'px';
+    }
   }
 };
 let fitWidth = innerWidth;
@@ -2170,6 +2185,7 @@ const adapt = j => {
   tvInfo = j;
   document.getElementById('tvn').textContent = 'Connected to: ' + (j.model.startsWith(j.brand) ? j.model : (j.brand + ' ' + j.model).trim()) + ', Android ' + j.android;
   document.querySelectorAll('.app').forEach(button => { button.hidden = !j.apps.includes(button.textContent); });
+  arrange();
   document.querySelectorAll('.snd').forEach(part => { part.hidden = !j.sound; });
   // The preset the TV has now is the chosen one; none is marked when the values were set by hand on the TV.
   document.querySelectorAll('section.snd button').forEach(button => button.classList.toggle('on', button.textContent === j.preset));
@@ -2226,7 +2242,7 @@ document.addEventListener('visibilitychange', () => {
 
 
 # Gesture drawings: a short loop of the touchpad (left) and of what the TV does (right), in the page's colours.
-# The page shows them under Settings, Gestures, "How can I do it?"; the README shows the same drawings from
+# The page shows them under Settings, Gestures, "How can I do it?"; docs/features.md shows the same drawings from
 # docs/gestures/<name>.svg (the files add only the xmlns attribute; a test keeps them equal). A phone that asks for less
 # motion gets one still frame.
 def _kf(name, dur, frames, prop):
@@ -2299,9 +2315,12 @@ def page(tok, admin=False, app=""):
     """Build the whole page. `tok` is the secret the page will use for its own requests; `admin` adds the status panel
     and, when `app` is given, the one link of the page: "Open in the app" (see app_link).
     Every name written into the page comes from the tables in this file, never from a visitor."""
-    def key(name, cls="", word="", act=""):  # an icon and the word under it; it acts on touch-down, not on release, to feel instant
+    # Not tried by the maintainer on a real TV or phone yet: in the page, but not shown, unless trial.txt says "on".
+    new = "" if TRIAL else " data-new"
+
+    def key(name, cls="", word="", act="", mark=""):  # an icon and the word under it; it acts on touch-down, not on release, to feel instant
         act = f'onclick="{act}"' if act else f'onpointerdown="k(\'{name}\')"'   # with act: on click, for what opens or asks
-        return f'<button class="ic {cls}" {act} aria-label="{word or name}">{ICONS[name]}<small>{word or name}</small></button>'
+        return f'<button class="ic {cls}" {act} aria-label="{word or name}"{mark}>{ICONS[name]}<small>{word or name}</small></button>'
 
     apps = "".join(f'<button class=app style="--c:{colour}" onpointerdown="a(\'{name}\')">{name}</button>' for name, (_, colour) in APPS.items())
     sound = "".join(f'<button onclick="s(\'{name}\',this)">{name}</button>' for name in SND)  # a setting: on click, like the footer
@@ -2319,7 +2338,7 @@ def page(tok, admin=False, app=""):
         f'<section class=pad id=pad role=application aria-label="Touchpad: swipe to move, tap to select">{arrows}<i class=ring></i><i class=ghost></i></section>'
         f'<section class=dp>{dpad}</section>'
         f'<section class=nav>{key("Back")}{key("Home")}{key("Menu")}'
-        f'{key("Keyboard", act="kbOpen()")}{key("Audio", word="Language")}</section>'
+        f'{key("Keyboard", act="kbOpen()")}{key("Audio", word="Language", mark=new)}</section>'
         '<section class=dock>'
         f'<div class=pill>{key("Vol+", "v")}<div id=vol role=slider aria-label="Volume: drag up or down"><i></i><b>--</b></div>{key("Mute")}{key("Vol-", "v")}</div>'
         f'<div class=mid>{key("Power", "pw", word="Standby", act="standby()")}{key("Play/Pause")}{key("Input")}</div>'
@@ -2345,23 +2364,23 @@ def page(tok, admin=False, app=""):
         f'<footer><h2 id=tvn></h2><h2>Layout</h2><section class=seg id=lay>{layouts}</section>'
         '<h2 class=hd>Hand</h2><section class="seg hd" id=hnd><button data-h=r onclick="hand(false)">Right hand</button>'
         '<button data-h=l onclick="hand(true)">Left hand</button></section>'
-        '<h2>Gestures</h2><section class=seg id=gst><button data-g=0 onclick="gest(0)">Off</button>'
+        f'<h2>Gestures</h2><section class=seg id=gst{new}><button data-g=0 onclick="gest(0)">Off</button>'
         f'<button data-g=1 onclick="gest(1)">Flick to jump {JUMP}</button></section>'
-        '<p id=gsh>Hold the touchpad pushed to one side; a quick flick the other way and back moves '
+        f'<p id=gsh{new}>Hold the touchpad pushed to one side; a quick flick the other way and back moves '
         f'{JUMP} steps at once. Off: the touchpad works as always.</p>'
         '<details id=how><summary><b>?</b>How can I do it?</summary>'
         f'<figure>{GESTURES["swipe"]}<figcaption><b>Swipe</b> one way: one step on the TV.</figcaption></figure>'
         f'<figure>{GESTURES["tap"]}<figcaption><b>Tap</b> the touchpad: OK.</figcaption></figure>'
         f'<figure>{GESTURES["hold"]}<figcaption><b>Hold</b> the finger pushed: the TV keeps scrolling, faster the further '
         'it is pushed.</figcaption></figure>'
-        f'<figure>{GESTURES["flick"]}<figcaption><b>Flick to jump {JUMP}</b> (switch it on above): while holding, a quick '
+        f'<figure{new}>{GESTURES["flick"]}<figcaption><b>Flick to jump {JUMP}</b> (switch it on above): while holding, a quick '
         f'flick the other way and back moves {JUMP} steps at once.</figcaption></figure>'
-        '<p>The full guide is in the README on GitHub, github.com/sga95/tv-remote, section "A touchpad replaces the arrow '
+        '<p>The full guide is on GitHub, github.com/sga95/tv-remote, docs/features.md, section "A touchpad replaces the arrow '
         'keys". Written out, not linked: the remote\'s page holds no address outside your home.</p></details>'
-        '<h2>Song</h2><p id=sng>Asking the remote...</p>'
+        f'<div{new}><h2>Song</h2><p id=sng>Asking the remote...</p>'
         '<section class="sw act"><button id=sngb disabled onclick="whatSong()">What\'s playing?</button><button class=q onclick="help(\'sngb\',this)" aria-label="What What\'s playing does">?</button></section><p class=hlp hidden></p>'
         + ('<section class=seg id=sngs><span class=sw><button id=sngo disabled onclick="songSwitch()">Song finder</button><button class=q onclick="help(\'sngo\',this)" aria-label="What Song finder does">?</button></span></section><p class=hlp hidden></p>' if admin else "")
-        + '<h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
+        + '</div><h2>Privacy</h2><p id=pvt>Asking the TV...</p>'
         '<section class=seg id=prv><span class=sw><button id=mic disabled onclick="priv(\'mic\')">Microphone</button><button class=q onclick="help(\'mic\',this)" aria-label="What Microphone does">?</button></span>'
         '<span class=sw><button id=cam disabled onclick="priv(\'cam\')">Camera</button><button class=q onclick="help(\'cam\',this)" aria-label="What Camera does">?</button></span></section>'
         '<p class=hlp hidden></p>'

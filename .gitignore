@@ -12,6 +12,7 @@
 !install.cmd
 !make_package.py
 !make_notes.py
+!make_docs.py
 !SECURITY.md
 !cve_data.json
 !virtual_tv.py
@@ -19,11 +20,10 @@
 !tvs/*.json
 !make_cve_data.py
 !docs/
+!docs/*.md
+!docs/design/
+!docs/design/*.svg
 !docs/layouts.jpg
-!docs/release-notes.md
-!docs/release-notes-old.md
-!docs/smart-layout.md
-!docs/virtual-tvs.md
 !docs/smart-layout.jpg
 !docs/smart-layout-risk.py
 !docs/parts/

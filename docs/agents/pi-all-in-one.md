@@ -23,7 +23,7 @@ What the scripts never do: overwrite or delete a secret, the certificate, `tv.tx
 
 ## Block 1. Install or bring up to date
 
-Before: the TV is on, network debugging is on in its developer options, and you know its address (README, step 1). Replace `<USER>` and `<TV_IP>` in the last line only.
+Before: the TV is on, network debugging is on in its developer options, and you know its address ([Step 1](../install.md#step-1-switch-on-debugging-on-the-tv)). Replace `<USER>` and `<TV_IP>` in the last line only.
 
 ```sh
 F=$(mktemp) && cat > "$F" <<'TV_INSTALL'
@@ -192,7 +192,7 @@ Expect on a first install: `CHANGED` lines for what was set up, `TODO pair the p
 
 Updating to a new release is the same command: only the files that differ are copied (one `CHANGED` line each), the service is restarted once, and the settings, the certificate and the secrets stay. With [Telegram alerts](pi-telegram-alerts.md) set up, `/update remote` runs this same block on the Pi from the chat (the TV must be on) and sends back the `CHANGED`, `PROBLEM` and `RESULT` lines, with any address and the user name replaced.
 
-Not in this block, on purpose, because a wrong rule can lock everyone out of a headless Pi: the firewall (README "Running on a Raspberry Pi", step 5, and the outbound rule in [../proofs/outbound-rule-2026-11-18.md](../proofs/outbound-rule-2026-11-18.md)) and a static address set on the Pi itself ([Guided](pi-guided.md), G7). The router reservation is the safe way to a fixed address.
+Not in this block, on purpose, because a wrong rule can lock everyone out of a headless Pi: the firewall ([Running on a Raspberry Pi](../computers.md#running-on-a-raspberry-pi), step 5, and the outbound rule in [../proofs/outbound-rule-2026-11-18.md](../proofs/outbound-rule-2026-11-18.md)) and a static address set on the Pi itself ([Guided](pi-guided.md), G7). The router reservation is the safe way to a fixed address.
 
 ### On a Pi with systemd (not tested)
 
