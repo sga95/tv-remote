@@ -236,6 +236,16 @@ def check(name, address, adb):
     row("Revoke all permissions", "microphone held by %s, then %s; camera by %s, then %s" % (
         held.get("mic_apps"), left.get("mic_apps"), held.get("cam_apps"), left.get("cam_apps")), left.get("mic_apps") == left.get("cam_apps") == [])
     row("system parts that hold one and are not in that list", truth("shared permissions") or "none", None)
+    # An app opened during the screensaver: by itself it stays hidden behind it (seen on a real TV), so the remote ends the
+    # screensaver first. Tried without and with that, on the same screensaver.
+    alone = ns["launch"]("YouTube").replace(ns["WAKE"], "")
+    for what, command in (("An app opened during the screensaver, not woken first", alone), ("An app opened during the screensaver", ns["launch"]("YouTube"))):
+        read(ns["ask"], "settings put secure screensaver_enabled 1; am force-stop %s; input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_HOME; sleep 3; service call dreams 1; sleep 6; echo done" % ns["APPS"]["YouTube"][0], timeout=40)
+        before = truth("awake").rpartition("=")[2]
+        press(command)
+        time.sleep(10)
+        got = truth("awake").rpartition("=")[2]
+        row(what, "%s, then %s; in front: %s" % (before, got, app()), None if command == alone or before != "Dreaming" else got == "Awake")
     # Off before standby and before the restart, where some TVs turn things on again. The remote is not running here, so
     # nothing sets them back: this is what the TV does by itself.
     for entry in ("bt/off", "unused/off"):

@@ -138,7 +138,7 @@ front[0] = "Prime"
 assert get("/" + TOKEN + "/kb", cookie=dev)[0] == 200 and ns["json"].loads(F.body) == {"find": True}, "Prime on screen: the page sends the text as a link"
 assert asked_front[-1] == "dumpsys activity activities | grep -m1 -e topResumedActivity -e mResumedActivity", "only the line of the app on screen is read"
 assert post("/" + TOKEN + "/find/the%20Matrix%202", cookie=dev)[0] == 200 \
-    and sent[-1] == "am start -a android.intent.action.VIEW -d 'https://app.primevideo.com/search?phrase=the+Matrix+2' -p com.amazon.amazonvideo.livingroom", \
+    and sent[-1] == ns["WAKE"] + "am start -a android.intent.action.VIEW -d 'https://app.primevideo.com/search?phrase=the+Matrix+2' -p com.amazon.amazonvideo.livingroom", \
     "the Prime search link, a space as +, for the Prime app only"
 for bad in ("a%27b", "a%3Bb", "a%26b", "a%3Fb", "a%3Db", "a%2Fb", "x" * 41, ""):
     n, m = len(sent), len(asked_front)
@@ -196,6 +196,9 @@ ns["adb"] = lambda *a, **k: "garbage"
 assert ns["privacy"]() == {}, "an unreadable answer shows as no answer, never as a guessed state"
 assert get("/" + TOKEN + "/privacy", cookie="dev=" + cookie)[0] == 200 and get("/" + TOKEN + "/privacy")[0] == 404, "privacy report needs a paired device"
 assert post("/" + TOKEN + "/tune/run", cookie="dev=" + cookie)[0] == 200 and sent[-1] == ns["TUNE"]["run"] and sent[-1].endswith("; am kill-all; pm trim-caches 999G"), "optimize is one fixed command"
+# An app opened during the screensaver would stay hidden behind it: the screensaver is ended first, and only then.
+assert ns["WAKE"] == "dumpsys power | grep -q mWakefulness=Dreaming && input keyevent KEYCODE_WAKEUP; ", "no key for a TV that is on or in standby"
+assert all(ns["launch"](app).startswith(ns["WAKE"] + "monkey -p " + pkg + " ") for app, (pkg, _) in ns["APPS"].items()), "every app button, the launcher too"
 # Optimize never closes what is on screen; when the TV does not say what that is, it closes nothing.
 assert '; [ -n "$fg" ] && for p in ' in ns["TUNE"]["run"] and 'case "$fg" in *"$p/"*) ;; *) am force-stop $p' in ns["TUNE"]["run"], "no answer: nothing is closed"
 assert 'case "$fg" in *"$p/"*) ;;' in sent[-1] and "io.freemytv" not in sent[-1], "optimize skips the app on screen and never names the launcher"

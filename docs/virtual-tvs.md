@@ -5,7 +5,7 @@ The remote was built on one TV (a Philips, Android 14). A virtual TV answers the
 ## How it works
 
 1. **A TV that runs.** Google's official Android TV emulator, started by GitHub on one of its free computers, one per Android version (`.github/workflows/virtual-tvs.yml`). It is the real Android TV system, on a computer instead of a TV.
-2. **Every switch pressed for real.** `virtual_tv.py check` uses the real `remote_fast.py`: it presses a switch, waits, reads the page's own answer again and compares it with what the switch promises. Then Standby, Optimize, Revoke, Clean restart and Turn off completely, where what the TV did is asked apart.
+2. **Every switch pressed for real.** `virtual_tv.py check` uses the real `remote_fast.py`: it presses a switch, waits, reads the page's own answer again and compares it with what the switch promises. Then an app opened during the screensaver, Standby, Optimize, Revoke, Clean restart and Turn off completely, where what the TV did is asked apart.
 3. **The answers are saved** in `tvs/<name>.json`: what the TV said before, and after each press. Hardware and network addresses are replaced before anything is written.
 4. **They can be replayed.** `virtual_tv.py replay` runs the remote against every saved TV in about a second, with no TV and no network.
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.1 (2026-12-26)
+An app button works during the screensaver too.
+What changes for you: on the Pi, send `/update remote` and send back the code it gives.
+
+- **Fixed: an app opened during the screensaver stayed hidden behind it.** Reported by the owner on 2026-12-26, with music from Spotify in the background: a tap on Netflix seemed to do nothing, and Netflix appeared only after a tap on Home. Netflix had opened at once, behind the screensaver. Now the remote asks the TV whether the screensaver is on and, only then, ends it before it opens the app. The same for a search sent to Prime Video. A TV that is on or in standby gets no extra key.
+- `virtual_tv.py check` starts the screensaver on every virtual TV and opens an app twice, without and with the fix.
+- Checked with stand-ins for the TV's own commands in four states (on, standby, dozing, screensaver). Not yet tried on a real TV.
+
 ## 2026-12-26 (README: the numbers)
 - Asked by the maintainer: in the picture with the numbers, the tile about how the commits are written makes room for the six virtual TVs that every release has to pass. Only the README changes, so there is no new version.
 - The text of the release pages names LG too, with the link to its own way to start; it still said Android TV and Google TV only. Noticed on the page of 3.3.0.
