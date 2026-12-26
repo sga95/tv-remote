@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.3.1 (2026-12-26)
+An app button works during the screensaver too, and the tests before a release take two minutes less.
+What changes for you: on the Pi, send `/update remote` and send back the code it gives.
+
+- **Fixed: an app opened during the screensaver stayed hidden behind it.** Reported by the owner on 2026-12-26, with music from Spotify in the background: a tap on Netflix seemed to do nothing, and Netflix appeared only after a tap on Home. Netflix had opened at once, behind the screensaver. Now the remote asks the TV whether the screensaver is on and, only then, ends it before it opens the app. The same for a search sent to Prime Video. A TV that is on or in standby gets no extra key.
+- **Tried on the six virtual TVs, without and with the fix.** `virtual_tv.py check` starts the screensaver and opens an app twice. Without the fix the app stays hidden on Android 12 and 13 and shows on Android 14 and 16; with it the screensaver ends on all six, and the app is in front where it is installed (five of six). The owner's TV is Android 14 and hid the app all the same: not yet tried there.
+- Checked with stand-ins for the TV's own commands in four states (on, standby, dozing, screensaver): the extra key goes out only during the screensaver.
+- **The virtual TVs take 5 min 20 s to 5 min 49 s instead of 7 min 55 s** (two runs after, one before, the same checks). Asked by the owner on 2026-12-26. Nothing waits a fixed time any more where the TV can say that it is done: after a press, after the first start, before Standby. Turn off completely is looked for after twice the time that TV's restart has just taken, not after a minute. The waits that look at what the TV does by itself, after Standby and after a restart, are as long as before. See [How long it takes](docs/virtual-tvs.md#how-long-it-takes).
+- **Each run says what it found on its own page**: for each TV the verdict, what is worse, better or new against the saved recording, and the five slowest steps. Every step is timed and its seconds are saved in the recording.
+- `test_webos.py` no longer asks the home network who is there when a connection fails. It did so twice, 15 seconds in all, although the test is meant to stay on its own computer. It takes about 9 seconds instead of 30.
+- The six recordings in `tvs/` are new (2026-12-26): the same results as before, and the two lines of the screensaver.
+
 ## 2026-12-26 (README: the numbers)
 - Asked by the maintainer: in the picture with the numbers, the tile about how the commits are written makes room for the six virtual TVs that every release has to pass. Only the README changes, so there is no new version.
 - The text of the release pages names LG too, with the link to its own way to start; it still said Android TV and Google TV only. Noticed on the page of 3.3.0.

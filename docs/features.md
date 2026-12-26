@@ -19,7 +19,7 @@ One phone page, seven parts to know. Each one comes in three layers: the short v
 <p align="center"><img src="parts/apps.png" alt="The row of app buttons: Netflix, Prime, YouTube, Spotify, Twitch and Free My TV, each with a coloured line" width="300"></p>
 
 - **In short.** A coloured line marks each app. One tap opens it on the TV.
-- **Under the hood.** Only apps really installed on the TV show up. The others leave no hole: the buttons that stay get wider and, in Smart, with one row of apps the touchpad grows. Opening one closes the others in the list, to free the TV's small memory.
+- **Under the hood.** Only apps really installed on the TV show up. The others leave no hole: the buttons that stay get wider and, in Smart, with one row of apps the touchpad grows. Opening one closes the others in the list, to free the TV's small memory. During the screensaver the remote ends it first, so the app does not open hidden behind it.
 - **Did you know.** No app is ever opened on its own: only a tap opens one. (The remote itself does ask the TV a small question every 5 seconds, to keep the link up: see [Kept choices](panels.md#the-security-panel).)
 
 ## A touchpad replaces the arrow keys

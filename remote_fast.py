@@ -106,13 +106,16 @@ APPS = {  # button name -> (Android package, colour of the line under the button
     "Twitch": ("tv.twitch.android.app", "#9146ff"), "Free My TV": ("io.freemytv", "#f5a623"),
 }
 LAUNCHER = "io.freemytv"  # the TV's home screen app: it is never force-stopped
+# An app opened during the screensaver opens behind it and stays hidden until a key is pressed. So a command that opens
+# something first ends the screensaver, and only that: a TV that is on or in standby gets no extra key.
+WAKE = "dumpsys power | grep -q mWakefulness=Dreaming && input keyevent KEYCODE_WAKEUP; "
 
 
 def launch(name):
     """The command that opens an app. The TV has little memory, so opening one streaming app
     also closes the others in the list (never the launcher). Opening the launcher closes nothing."""
     pkg = APPS[name][0]
-    cmd = "monkey -p " + pkg + " -c android.intent.category.LEANBACK_LAUNCHER 1"  # monkey = Android's way to start an app by package
+    cmd = WAKE + "monkey -p " + pkg + " -c android.intent.category.LEANBACK_LAUNCHER 1"  # monkey = Android's way to start an app by package
     if pkg != LAUNCHER:
         cmd += "".join("; am force-stop " + other for other, _ in APPS.values() if other not in (pkg, LAUNCHER))
     return cmd
@@ -2839,7 +2842,7 @@ class H(BaseHTTPRequestHandler):
             pkg, link = front_find()
             if not link:  # that app is no longer on screen: nothing is sent
                 return self.reply(404)
-            cmd = "am start -a android.intent.action.VIEW -d '" + link + name.replace(" ", "+") + "' -p " + pkg
+            cmd = WAKE + "am start -a android.intent.action.VIEW -d '" + link + name.replace(" ", "+") + "' -p " + pkg
         elif kind == "snd" and name in SND:
             cmd = SND[name]
         elif kind == "priv" and name in PRIV:
