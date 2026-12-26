@@ -174,11 +174,9 @@ def git(*args):
 
 def count():
     """What the repository's own history says today. Days only: no hours, no names."""
-    days, ai, commits = {}, 0, 0
-    for line in git("log", "--no-merges", "--format=%ad%x09%(trailers:key=Co-Authored-By,valueonly,separator=%x2C)", "--date=short").splitlines():
-        day, _, who = line.partition("\t")
+    days = {}
+    for day in git("log", "--no-merges", "--format=%ad", "--date=short").split():
         days[day] = days.get(day, 0) + 1
-        commits, ai = commits + 1, ai + ("noreply@anthropic.com" in who)
     size = dict.fromkeys([name for name, _ in LANGUAGES], 0)
     kinds = {"py": "Python", "swift": "Swift", "java": "Java", "sh": "Shell and Batch", "cmd": "Shell and Batch"}
     for f in git("ls-files").split("\n"):
@@ -189,7 +187,7 @@ def count():
             n = len(part.value.value.encode())
             size["CSS" if part.targets[0].id == "CSS" else "JavaScript"] += n
             size["Python"] -= n
-    return {"day": max(datetime.date.today().isoformat(), max(days)), "commits": commits, "with an AI": ai, "days": dict(sorted(days.items())),
+    return {"day": max(datetime.date.today().isoformat(), max(days)), "commits": sum(days.values()), "days": dict(sorted(days.items())),
             "releases": sorted(d for d in git("for-each-ref", "refs/tags/v*", "--format=%(creatordate:short)").split() if d),
             "merged": len(re.findall(r"^Merge pull request #\d+", git("log", "--merges", "--format=%s"), re.M)), "bytes": size,
             "checks": sum(len(re.findall(r"^\s*assert ", read(f), re.M)) for f in ("test_remote_fast.py", "test_webos.py")),
@@ -207,8 +205,8 @@ def span(c):
 
 
 def words(c):   # the same numbers in words, for README.md: who cannot see the picture reads these
-    return ("In numbers, counted on %s: %d commits in %d days, %d releases, %d pull requests merged, %d checks in the tests, %s Android fixes followed, %d of %d commits written with an AI. Languages: %s"
-            % (c["day"], c["commits"], span(c)[2], len(c["releases"]), c["merged"], c["checks"], f'{c["flaws"]:,}', c["with an AI"], c["commits"],
+    return ("In numbers, counted on %s: %d commits in %d days, %d releases, %d pull requests merged, %d checks in the tests, %s Android fixes followed, %d virtual TVs before each release. Languages: %s"
+            % (c["day"], c["commits"], span(c)[2], len(c["releases"]), c["merged"], c["checks"], f'{c["flaws"]:,}', facts()["tvs"],
                ", ".join("%s %.0f%%" % (name, part) for name, _, part in share(c))))
 
 
@@ -217,7 +215,7 @@ def numbers(c):
     out = ['<g transform="translate(0 -60)">']   # the title is the heading of README.md
     tiles = ((c["commits"], "commits", f"in {total} days"), (len(c["releases"]), "releases", "all with a SHA-256"), (c["merged"], "pull requests", "merged, in the open"),
              (c["checks"], "checks", "at every change"), (f'{c["flaws"]:,}', "Android fixes", "followed, offline"),
-             (f'{100 * c["with an AI"] // c["commits"]}%', "of the commits", "written with an AI"))
+             (facts()["tvs"], "virtual TVs", "before each release"))
     for i, (n, a, b) in enumerate(tiles):
         x, y = 20 + 396 * (i % 2), 80 + 116 * (i // 2)
         out.append(f'<rect x="{x}" y="{y}" width="384" height="104" rx="12" fill="{BOX}" stroke="{LINE}" stroke-width="1.5"/>'
