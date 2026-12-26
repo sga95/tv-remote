@@ -5,11 +5,11 @@ The remote was built on one TV (a Philips, Android 14). A virtual TV answers the
 ## How it works
 
 1. **A TV that runs.** Google's official Android TV emulator, started by GitHub on one of its free computers, one per Android version (`.github/workflows/virtual-tvs.yml`). It is the real Android TV system, on a computer instead of a TV.
-2. **Every switch pressed for real.** `virtual_tv.py check` uses the real `remote_fast.py`: it presses a switch, waits, reads the page's own answer again and compares it with what the switch promises. Then an app opened during the screensaver, Standby, Optimize, Revoke, Clean restart and Turn off completely, where what the TV did is asked apart.
+2. **Every switch pressed for real.** `virtual_tv.py check` uses the real `remote_fast.py`: it presses a switch, waits until the TV has done it, reads the page's own answer again and compares it with what the switch promises. Then an app opened during the screensaver, Standby, Optimize, Revoke, Clean restart and Turn off completely, where what the TV did is asked apart.
 3. **The answers are saved** in `tvs/<name>.json`: what the TV said before, and after each press. Hardware and network addresses are replaced before anything is written.
 4. **They can be replayed.** `virtual_tv.py replay` runs the remote against every saved TV in about a second, with no TV and no network.
 
-## The TVs and what they did (2026-12-23)
+## The TVs and what they did (2026-12-26)
 
 | Virtual TV | Security patch | Every switch | Standby, Clean restart, Turn off completely | Block of the microphone after a restart |
 | --- | --- | --- | --- | --- |
@@ -31,6 +31,7 @@ What these TVs do by themselves, useful to tell Android from a maker's addition:
 - **Port 5555 takes certificates too**, with Wireless debugging off, on all six: see [Known flaws](panels.md#optimize-tv-and-known-flaws), CVE-2026-0073. Only the door was looked at; the flaw was not tried.
 - **Wi-Fi off stops the program where CVE-2026-49878 is** (`wpa_supplicant`), on Android 12, 13 and 14. On Android 16 Wi-Fi was already off.
 - **No page to ask for a Google Play system update** answers on any of them.
+- **An app opened during the screensaver stays hidden behind it on Android 12 and 13**: the TV goes on showing the screensaver. On Android 14 and 16 it shows. The one real TV here (Android 14) kept it hidden all the same, so since 3.3.1 the remote ends the screensaver first on every TV; with that, the screensaver ends on all six.
 
 What an emulator cannot tell:
 
@@ -44,6 +45,20 @@ What an emulator cannot tell:
 `release.yml` runs all of this first, on the exact commit to publish. A switch that worked in the saved recording and no longer does stops the release: no tag, no zip, nothing on the Pi. The same checks run on every pull request that changes the remote.
 
 A line marked `NO` that was already `NO` in the recording does not stop it: it is a known limit of that TV. A new `NO` does. When the log says "The TV stopped answering", the emulator is what failed, not a switch: the release stops all the same, and the run has to be started again.
+
+## How long it takes
+
+About six minutes for the whole run: 5 min 49 s on 2026-12-26, and 7 min 55 s the run before, with the same checks (one run each). The six TVs run side by side, so the slowest one decides.
+
+Nothing waits a fixed time where the TV can say that it is done:
+
+- **After a press**, a mark is sent down the same line as the press. The TV does what comes down that line one after the other, so when the mark is there the press is done; the page is then looked at until it says what the switch promises. A slow TV gets the time it always had.
+- **After the first start** the TV works flat out for 35 to 60 seconds (measured: its processors are less than 10% idle). The run goes on when they rest with the home screen up, seen twice in a row, or after a minute.
+- **Turn off completely** is looked for after twice the time the restart of that same TV has just taken, half a minute at least: a TV that started again instead would answer by then.
+
+What still waits a fixed time looks at what the TV does by itself in that time, so a shorter wait would see less: 8 seconds after each Standby and 30 after a restart (does Bluetooth come back?), 10 seconds for an app that stays hidden behind the screensaver.
+
+**Each run says what it found on its own page.** On GitHub: Actions, the run, under the list of jobs. Each TV writes a few lines there: the verdict, what is worse, better or new against the saved recording, the lines that are `NO` or new, and the five slowest steps with their seconds (and the difference from the saved recording when it is 5 seconds or more). The seconds of every step are saved in the recording too, under `took`.
 
 ## Do it yourself
 
