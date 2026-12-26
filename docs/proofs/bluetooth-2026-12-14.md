@@ -2,7 +2,7 @@
 
 Public version. No address, serial or radio address of the TV appears; only Android package names, which are the same on every TV of the kind, and public CVE numbers.
 
-The remote can keep Bluetooth off (README, "Kept choices"): it asks the TV every 5 seconds and sets Bluetooth off again at once. This page records what turns it on again on the tested TV (Android 14, MediaTek chip, security patch 2025-07), what was tried to stop that on the TV itself, what is known about why, and why keeping it off is worth it.
+The remote can keep Bluetooth off ([Kept choices](../panels.md#the-security-panel)): it asks the TV every 5 seconds and sets Bluetooth off again at once. This page records what turns it on again on the tested TV (Android 14, MediaTek chip, security patch 2025-07), what was tried to stop that on the TV itself, what is known about why, and why keeping it off is worth it.
 
 ## What turns it on
 

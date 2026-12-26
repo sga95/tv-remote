@@ -92,25 +92,26 @@ pg = ns["page"]("x", False)
 assert "html{touch-action:manipulation}" in pg and "maximum-scale" not in pg and "user-scalable" not in pg, \
     "a double tap anywhere on the page never zooms; two fingers still can"
 assert pg.count('onclick="gest(') == 2 and "gest(gestures);" in pg and "localStorage.gest == '1'" in pg, "the gesture has a switch, off unless this phone saved it on"
-# "How can I do it?": the four gesture drawings are in the page, and the same drawings (plus xmlns) are the README's files.
+# "How can I do it?": the four gesture drawings are in the page, and the same drawings (plus xmlns) are the files of docs/features.md.
 import xml.etree.ElementTree as ET
 G = ns["GESTURES"]
 assert sorted(G) == ["flick", "hold", "swipe", "tap"] and all(pg.count(svg) == 1 for svg in G.values()), "each gesture drawing is in the page once"
-assert pg.count("<details id=how><summary><b>?</b>How can I do it?</summary>") == 1 and pg.count("<figure>") == 4, "one help section under Gestures"
+assert pg.count("<details id=how><summary><b>?</b>How can I do it?</summary>") == 1 and pg.count("<figure") == 4, "one help section under Gestures"
 for name, svg in G.items():
     with open(os.path.join(here, "docs", "gestures", name + ".svg"), encoding="utf-8") as f:
         assert f.read() == svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1) + "\n", "docs/gestures/%s.svg is the page's drawing: rewrite it from GESTURES" % name
     ET.fromstring(svg)  # well formed
     assert "prefers-reduced-motion:reduce" in svg and "<title>" in svg and "://" not in svg, "%s: a title, a still frame for less motion, no address" % name
-    with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
-        assert '<img src="docs/gestures/%s.svg"' % name in f.read(), "the README shows %s" % name
+    with open(os.path.join(here, "docs", "features.md"), encoding="utf-8") as f:
+        assert '<img src="gestures/%s.svg"' % name in f.read(), "docs/features.md shows %s" % name
     if os.path.exists(os.path.join(here, "make_package.py")):  # in the repository; the download has no make_package.py
         with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
             assert '"docs/gestures/%s.svg"' % name in f.read(), "the download holds docs/gestures/%s.svg" % name
 ids = re.findall(r'\bid="([^"]+)"', "".join(G.values()))
 assert len(ids) == len(set(ids)), "no id twice among the drawings: they share one page"
-with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
-    assert '\n### A touchpad replaces the arrow keys\n' in f.read() and 'section "A touchpad replaces the arrow keys"' in pg, "the page names a README section that exists"
+with open(os.path.join(here, "docs", "features.md"), encoding="utf-8") as f:
+    assert '\n## A touchpad replaces the arrow keys\n' in f.read() and 'section "A touchpad replaces the arrow keys"' in pg, "the page names a section of the guide that exists"
+assert "  arrange();\n" in pg and "grid-template-columns:repeat(6,1fr)" in pg, "an app the TV does not have leaves no hole in the row"
 # Keyboard: the one command with text from the phone in it. Letters, digits and spaces only, at most 40, never kept.
 dev = "dev=" + cookie
 assert post("/" + TOKEN + "/type/Stranger%20Things%202", cookie=dev)[0] == 200 and sent[-1] == "input text Stranger%sThings%s2", "typed text reaches the TV, a space as %s"
@@ -392,9 +393,9 @@ for p in (owner_page, plain_page):
     assert p.index("lay('oh')\">Smart</button>") < p.index("lay('')\">Touch</button>"), "Smart first in the Layout control"
     assert "if (saved == null) saved = localStorage.lay || 'oh';" in p and "lay(saved == null ? 'oh' : saved);" in p, "Smart is the default"
     assert 'onclick="hand(false)">Right hand</button>' in p and 'onclick="hand(true)">Left hand</button>' in p, "the Hand choice"
-    assert ".oh .pad{order:6;grid-column:span 2;height:300px}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
-    assert ".oh .apps{margin-bottom:44px}" in p, "Smart: everything under the apps two touchpad dots lower"
-    assert "if (left > 0) apps.style.marginTop = Math.min(59, left / zoom) + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
+    assert ".oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px)}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
+    assert ".oh .app{height:calc(68px + var(--grow,0px))}" in p and ".oh .apps{" not in p, "Smart: taller apps, no gap under them"
+    assert "const room = Math.min(59, left / zoom)" in p and "apps.style.marginTop = room - grow * rows + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
     assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
         and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
 # Critical buttons ask before they act: in each function the question comes before the request, and no key sends Power by itself.
@@ -405,9 +406,17 @@ for start, sends in (("const standby =", "k('Power')"), ("const shutdown =", "pr
 assert owner_page.count("k('Power')") == 1 and 'onclick="standby()"' in plain_page, "Standby goes through its question only"
 assert "press Power to turn the TV off" not in owner_page, "Power is standby: it is never offered as a way to cut the TV off"
 # Every key with an icon says what it does: a word under the icon, the same word a screen reader speaks.
-words = re.findall(r'<button class="ic[^>]*aria-label="([^"]+)"><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
+words = re.findall(r'<button (?:disabled data-wip title="Work in progress" )?class="ic[^>]*aria-label="([^"]+)"><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
 assert all(spoken == shown for spoken, shown in words) and [shown for _, shown in words] == \
     ["Back", "Home", "Menu", "Keyboard", "Language", "Vol+", "Mute", "Vol-", "Standby", "Play/Pause", "Input", "Ch+", "Ch-"], "a word under every icon"
+# What nobody has tried on a real TV yet stays in its place, switched off, and says so: the Language key, the flick, the song finder.
+off = lambda p: [re.search(r"id=\w+|data-g=\d|aria-label=\"[^\"]+|onclick=\"[^\"]+", b)[0] for b in re.findall(r"<button disabled data-wip[^>]*>", p)]
+assert not ns["TRIAL"] and off(plain_page) == ['aria-label="Language', "data-g=0", "data-g=1", "id=sngb"] and off(owner_page)[-1] == "id=sngo", off(plain_page)
+assert plain_page.count("data-wip>Work in progress</p>") == 2 and "querySelector('#gst [data-wip]') && localStorage.gest" in plain_page, "a flick saved on earlier is off too"
+assert "if (document.querySelector('#' + id + '[data-wip]')) return;" in plain_page, "and nothing is asked for it"
+ns["TRIAL"] = True
+assert "<button disabled data-wip" not in ns["page"]("x", True) and "data-wip>Work" not in ns["page"]("x", True), "trial.txt with on: everything can be tried"
+ns["TRIAL"] = False
 assert owner_page.count("onclick=\"help('sngo',this)\"") == 1 and "id=sngo" not in plain_page, "the song finder switch is on the owner page only"
 # Each help text is one whole JavaScript string: an apostrophe left unescaped (What's) would stop the whole page script.
 helps = plain_page.split("const HELP = {\n", 1)[1].split("\n};", 1)[0].splitlines()
@@ -665,20 +674,22 @@ assert "onpointerdown" not in foot and "b.onpointerdown" not in ns["STATS_JS"], 
 assert "onpointerdown=\"s(" not in ns["page"]("x"), "a sound preset is chosen on click too"
 assert "optimize.disabled = restarting = true" in ns["page"]("x") and "if (restarting) return" in ns["page"]("x") and "el.disabled = true;" in ns["page"]("x"), "Optimize and Clean restart run one at a time"
 assert all(ord(c) < 128 for c in ns["page"]("x", True)), "page is plain ASCII"
+assert "Remove an app" not in ns["page"]("x", True), "no guided removal of apps, on any TV"
 
 # --- Stays local: the code has no way to call out except adb to the TV (plus two read-only Windows tools for the traffic watch).
 src = open(path, encoding="utf-8").read()
 tree = ast.parse(src)
 mods = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
 assert mods == {"collections", "hashlib", "hmac", "ipaddress", "json", "os", "re", "secrets", "socket", "ssl", "subprocess", "sys",
-                "threading", "time", "http.server", "urllib.parse"}, "imports changed: review the list, standard library only"
+                "threading", "time", "http.server", "urllib.parse", "webos"}, "imports changed: review the list, standard library only (webos is webos.py, next to this file)"
 # No third-party package anywhere: every script of the project imports only the standard library, so there is no
 # package name an assistant could have invented (slopsquatting) and nothing to install with pip.
 if hasattr(sys, "stdlib_module_names"):  # Python 3.10 and later; older versions skip this one check
     for f in sorted(x for x in os.listdir(here) if x.endswith(".py")):
         t = ast.parse(open(os.path.join(here, f), encoding="utf-8").read())
         used = {a.name for n in ast.walk(t) if isinstance(n, ast.Import) for a in n.names} | {n.module for n in ast.walk(t) if isinstance(n, ast.ImportFrom) and n.level == 0}
-        assert not {m.split(".")[0] for m in used} - set(sys.stdlib_module_names), f"{f}: imports a package outside the standard library"
+        ours = {x[:-3] for x in os.listdir(here) if x.endswith(".py")}  # a file of this folder is not a package from outside
+        assert not {m.split(".")[0] for m in used} - set(sys.stdlib_module_names) - ours, f"{f}: imports a package outside the standard library"
 names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
 assert not names & {"eval", "exec", "compile", "__import__", "getattr", "globals", "vars", "importlib"}, "no dynamic code or hidden lookups"
 attrs = lambda mod: {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == mod}
@@ -1268,6 +1279,16 @@ assert st["cert_fingerprint"]() == fp and "\n        %s\n        %s\n" % (fp[:47
 assert "compare the SHA-256 fingerprint in the browser's certificate details" in out.getvalue()
 open(os.path.join(st_dir, "cert.pem"), "w").write("x")
 assert st["cert_fingerprint"]() == "", "no certificate in cert.pem: no fingerprint"
+# The QR code in a window whose text encoding has no block characters (Git Bash on Windows, before Python 3.15).
+raw = io.BytesIO()
+win = io.TextIOWrapper(raw, encoding="cp1252")
+old, sys.stdout = sys.stdout, win
+try:
+    st["show_qr"]("https://192.0.2.10:8765/abc")
+    sys.stdout.flush()
+finally:
+    sys.stdout = old
+assert "█" in raw.getvalue().decode("utf-8"), "the code is printed, not a UnicodeEncodeError"
 # setup.py --install (from install.cmd): the all-in-one way, no question about the way, and it starts nothing itself.
 done = []
 for step in ("step_verify", "step_secrets", "step_test"):
@@ -1312,7 +1333,7 @@ if os.path.exists(os.path.join(here, "make_package.py")):  # in the repository; 
     assert '"install.cmd"' in mk and 'if not f.endswith(".cmd"):' in mk, "the download holds install.cmd, with its Windows line ends"
     # make_package.py stops on a user path in a text file it ships: found here, not when the release runs.
     for name in ast.literal_eval(re.search(r"^FILES = (\[.*\])$", mk, re.M)[1]):
-        if not name.endswith((".jpg", ".png", ".svg")):
+        if not name.endswith((".jpg", ".png", ".svg", ".ico")):
             with open(os.path.join(here, name), "rb") as f:
                 assert b"C:" + b"\\Users\\" not in f.read(), "%s holds a user path: make_package.py would stop the release" % name
 # The release notes (repository only, like make_package.py): every field filled, this version's text and the zip's
@@ -1346,4 +1367,315 @@ if os.path.exists(os.path.join(here, "make_notes.py")):
         pass
     assert mn.version_key("1.4.0-beta") < mn.version_key("1.4.0-beta.2") < mn.version_key("1.4.0") < mn.version_key("1.4.1"), "betas before their release"
 
+# The guide: every link and picture leads somewhere, to a heading that exists; in the repository, also inside the download.
+import glob
+pages = [os.path.join(here, "README.md"), *sorted(glob.glob(os.path.join(here, "docs", "**", "*.md"), recursive=True))]
+pages = [p for p in pages if "release-notes" not in p]   # templates, filled by make_notes.py
+def guide(p):
+    with open(p, encoding="utf-8") as f:
+        return re.sub(r"```.*?```", "", f.read(), flags=re.S)
+def anchors(p):   # as GitHub makes them
+    plain = lambda h: re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", h)
+    return {re.sub(r"[^\w\- ]", "", plain(h).strip().lower()).replace(" ", "-") for h in re.findall(r"^#{1,6} (.+)$", guide(p), re.M)}
+shipped = None
+if os.path.exists(os.path.join(here, "make_package.py")):
+    with open(os.path.join(here, "make_package.py"), encoding="utf-8") as f:
+        shipped = set(ast.literal_eval(re.search(r"^FILES = (\[.*\])$", f.read(), re.M)[1]))
+for p in pages:
+    links = re.findall(r"\]\(([^)\s]+)\)|(?:src|href)=\"([^\"]+)\"", re.sub(r"`[^`\n]*`", "", guide(p)))
+    for link in (a or b for a, b in links):
+        if re.match(r"[a-z][a-z0-9+.-]*:", link):
+            continue
+        path, _, anchor = link.partition("#")
+        to = os.path.normpath(os.path.join(os.path.dirname(p), path)) if path else p
+        where = "%s -> %s" % (os.path.relpath(p, here), link)
+        assert os.path.exists(to), "a link to nothing: " + where
+        assert not anchor or anchor in anchors(to), "a link to a heading that is not there: " + where
+        name = os.path.relpath(to, here).replace(os.sep, "/")
+        assert shipped is None or name in shipped, "a link to a file the download does not hold: " + where
+# The architecture page and its pictures say what the code says: each name of the code on the page exists, and the
+# pictures (repository only: the script that draws them is not in the download) are drawn again and compared.
+with open(os.path.join(here, "docs", "architecture.md"), encoding="utf-8") as f:
+    arch = f.read()
+with open(os.path.join(here, "remote_fast.py"), encoding="utf-8") as f:
+    program = f.read()
+for name in set(re.findall(r"`([a-z_]+)\(\)`|`([A-Z][A-Z_]*)`", arch)):
+    name = name[0] or name[1]
+    assert re.search(r"^\s*(def|class) %s\b|^%s = " % (name, name), program, re.M), "docs/architecture.md names %s, the code does not" % name
+for path in set(re.findall(r"`(?:GET |POST )?/([a-z]+)", arch)):
+    assert re.search(r'(rest|kind) == "%s"|kind in \([^)]*"%s"' % (path, path), program), "docs/architecture.md lists /%s, the server does not" % path
+if os.path.exists(os.path.join(here, "make_docs.py")):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("make_docs", os.path.join(here, "make_docs.py"))
+    md = importlib.util.module_from_spec(spec); spec.loader.exec_module(md)
+    for name, picture in md.pictures().items():
+        ET.fromstring(picture)
+        with open(os.path.join(here, "docs", "design", name + ".svg"), encoding="utf-8") as f:
+            assert f.read() == picture, "docs/design/%s.svg no longer says what the code says: run python3 make_docs.py" % name
+    now = md.facts()
+    with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
+        assert "%d of %d claims tested" % (now["tested"], now["claims"]) in f.read(), "the README's words for the picture give the same numbers"
+    with open(os.path.join(here, "docs", "design", "counted.json"), encoding="utf-8") as f, open(os.path.join(here, "README.md"), encoding="utf-8") as g:
+        assert 'alt="%s"' % md.words(md.json.load(f)) in g.read(), "and so do the words for what --count counted"
+
+# --- An LG TV. Without tv.txt, the TV webos.py connected to (tv_webos.txt) is used through webos.py's
+# link: the keys of LG_KEYS and nothing else. What needs adb answers 404 or {}, and no program is ever started.
+if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the download has no webos.py
+    import importlib.util, json as _json
+    spec = importlib.util.spec_from_file_location("webos", os.path.join(here, "webos.py"))
+    wb = importlib.util.module_from_spec(spec); spec.loader.exec_module(wb)
+
+    class FakeKeys:  # stands in for the link to the TV: records the key names, can be made to fail
+        sent, fail, opened, at = [], False, [], ""
+
+        def __init__(self, host, prompt=True, want="keys"):
+            FakeKeys.opened.append((host, prompt) if want == "keys" else (host, prompt, want))
+            self.host = FakeKeys.at or host  # the address the link ended on: another one when webos followed the TV
+            self.facts = {"deviceOS": "webOS", "deviceOSReleaseVersion": "3.4.3", "modelName": "FAKE-LG", "major_ver": "05",
+                          "minor_ver": "30.50", "port": 3001, "tls": True, "kind": "keys"}
+
+        def send(self, name):
+            if FakeKeys.fail:
+                raise OSError("gone")
+            FakeKeys.sent.append(name)
+
+        def call(self, what, payload=None):
+            if FakeKeys.fail:
+                raise OSError("gone")
+            FakeKeys.sent.append((what, payload))
+            if what == "volume":
+                return {"volume": 12, "muted": False}
+            if what == "apps":
+                return {"launchPoints": [{"id": "netflix", "title": "Netflix"}, {"id": "com.x.tv", "title": "Zeta\x1b[2J"},
+                                         {"id": "bad id;rm", "title": "x"}, "junk", {"id": 5}]}
+            if what == "text" and payload["text"] == "no":
+                raise OSError("the TV said: 401 insufficient permissions")
+            return {"returnValue": True}
+
+        def close(self):
+            pass
+
+    kind = ["keys"]
+    wb.Keys, wb.saved, wb.port_state = FakeKeys, (lambda: ("k", "192.0.2.9:3001", kind[0], "pin")), (lambda host, port, wait=3: "open")
+    sys.modules["webos"] = wb
+    lgdir = tempfile.mkdtemp()
+    shutil.copy(os.path.join(here, "remote_fast.py"), lgdir)
+    open(os.path.join(lgdir, "tv_webos.txt"), "w").write("192.0.2.9:3001 keys pin")
+    lpath = os.path.join(lgdir, "remote_fast.py")
+    lns = {"__name__": "t", "__file__": lpath}
+    exec(compile(open(lpath, encoding="utf-8").read(), lpath, "exec"), lns)
+    assert lns["WEBOS"] == lns["TV"] == "192.0.2.9:3001" and not ns["WEBOS"], "LG only without tv.txt; with tv.txt it is the Android remote"
+    before = len(tried)
+
+    class LF(lns["H"]):
+        server = F.server
+
+        def __init__(self, path, cookie=""):
+            self.client_address, self.path, self.headers, self.out = ("192.168.0.9", 1), path, ({"Cookie": cookie} if cookie else {}), None
+
+        def reply(self, code, body=b"", ctype="", cookie="", location=""):
+            self.out, LF.body = (code, cookie), body
+
+    def lg_ask(method, path, cookie=""):
+        f = LF("/" + lns["ADMIN"] + "/" + path, cookie)
+        f.do_GET() if method == "GET" else f.do_POST()
+        return f.out[0]
+
+    assert lg_ask("GET", "") == 200 and b"<html class=lg>" in LF.body and b"<html class=lg>" not in ns["page"](TOKEN).encode()
+    # The same page as on Android TV: the same words and buttons in the same order; what needs adb is off and says so.
+    bare = lambda p: re.sub(r" &middot; Work in progress|<script>.*?</script>|<p id=\w+[^>]*>[^<]*</p>| disabled| data-wip| title=\"Work in progress\"| class=lg", "", p, flags=re.S)
+    lg_page, tv_page = lns["page"]("x", True), ns["page"]("x", True)
+    assert bare(lg_page) == bare(tv_page), "one page for every TV"
+    assert set(off(lg_page)) - set(off(tv_page)) == {'aria-label="Play/Pause'} | {"onclick=\"s('%s',this)" % x for x in ns["SND"]} | {"id=" + x for x in
+        ("mic", "cam", "rev", "cast", "adl", "ext", "kex", "btb", "tunebtn", "rst", "offb")}, off(lg_page)
+    assert "Sound &middot; Work in progress" in lg_page and lg_page.count("data-wip>Work in progress</p>") == 5 and "Sound &middot;" not in tv_page
+    assert lg_ask("POST", "key/OK") == 200 and FakeKeys.sent == ["ENTER"] and FakeKeys.opened == [("192.0.2.9", False)], "one key, the TV never made to ask"
+    assert lg_ask("POST", "vol/up/3") == 200 and FakeKeys.sent[1:] == ["VOLUMEUP"] * 3
+    assert lg_ask("POST", "jump/Left") == 200 and FakeKeys.sent[4:] == ["LEFT"] * 5
+    assert lg_ask("POST", "key/Power") == 200 and FakeKeys.sent[-1] == "POWER"
+    n = len(FakeKeys.sent)
+    for refused in ("key/Play%2FPause", "key/Audio", "app/Netflix", "type/abc", "del/3", "snd/Night", "priv/mic/off", "sec/cast/off",
+                    "tune/run", "tune/off", "key/NOPE", "song/on", "link/move"):
+        assert lg_ask("POST", refused) == 404, refused + ": adb only, refused on an LG"
+    assert len(FakeKeys.sent) == n, "a refused request presses nothing"
+    for empty in ("vol", "privacy", "security", "song", "kb"):
+        assert lg_ask("GET", empty) == 200 and LF.body == b"{}", empty + ": the LG TV is not asked"
+    assert lg_ask("GET", "tv") == 200
+    about = _json.loads(LF.body)
+    assert about["brand"] == "LG" and about["model"] == "FAKE-LG" and about["webos"] == "3.4.3" and about["apps"] == [] and "sdk" in about
+    assert about["can"] == {"apps": False, "vol": False, "kb": False}, "the first key: keys only, the TV is asked nothing more"
+    assert lg_ask("GET", "health") == 200
+    h = _json.loads(LF.body)
+    assert h["lg"] and len(h["flaws"]) == 5 and {f["state"] for f in h["flaws"]} == {"untested"}, "webOS 3: no flaw confirmed on it, none called safe"
+    assert any("3.4.3" in line and "05.30.50" in line for line in h["facts"]) and any("TLS" in line for line in h["facts"])
+    assert [f["state"] for f in wb.flaws("5.5.0")] == ["listed"] * 4 + ["untested"] and [f["state"] for f in wb.flaws("")] == ["untested"] * 5
+    assert lg_ask("GET", "link") == 200 and _json.loads(LF.body) == {"state": "device"}
+    kind[0] = "small"  # the key of the first connection only: not enough for the keys
+    assert lg_ask("GET", "link") == 200 and _json.loads(LF.body) == {"state": "nokey"}
+    kind[0] = "keys"
+    FakeKeys.fail = True
+    assert lg_ask("POST", "key/OK") == 503 and lns["_lg"] is None, "a press the TV did not take is not answered ok, and the link is dropped"
+    FakeKeys.fail = False
+    assert lg_ask("POST", "key/OK") == 200 and len(FakeKeys.opened) == 2, "the next tap opens the link again"
+    assert lg_ask("GET", "stats") == 200 and b"LG link open" in LF.body
+    # The wider key (python webos.py --remote --all): apps from the TV's own list, the volume level, typing.
+    kind[0] = "full"
+    assert lg_ask("GET", "tv") == 200
+    about = _json.loads(LF.body)
+    assert about["can"] == {"apps": True, "vol": True, "kb": True} and about["apps"] == ["Netflix"]
+    assert lns["LG_SEEN"] == {"netflix", "com.x.tv"}, "an id that is not an id is left out"
+    assert lg_ask("GET", "vol") == 200 and _json.loads(LF.body) == {"v": 12, "max": 100}
+    assert lg_ask("POST", "app/Netflix") == 200 and FakeKeys.sent[-1] == ("launch", {"id": "netflix"})
+    n = len(FakeKeys.sent)
+    for refused in ("app/Prime", "lgapp/com.x.tv", "lgclose/front", "type/a%3Bb", "del/99", "snd/Night", "find/abc"):
+        assert lg_ask("POST", refused) == 404, refused
+    assert len(FakeKeys.sent) == n, "an app the TV did not list, or text with a sign in it, is never sent"
+    assert lg_ask("POST", "type/star%20wars") == 200 and FakeKeys.sent[-1] == ("text", {"text": "star wars", "replace": 0})
+    assert lg_ask("POST", "del/3") == 200 and FakeKeys.sent[-1] == ("delete", {"count": 3})
+    assert lg_ask("POST", "key/Enter") == 200 and FakeKeys.sent[-1] == ("enter", None)
+    FakeKeys.at, lns["_lg"] = "192.0.2.77", None  # the router moved the TV and webos followed it: the remote uses the new address
+    assert lg_ask("POST", "key/OK") == 200 and lns["TV"] == "192.0.2.77:3001", lns["TV"]
+    FakeKeys.at = ""
+    assert lg_ask("POST", "type/no") == 503 and lns["_lg"] is not None, "a refusal by the TV is not answered ok, and the link stays"
+    assert not [t for t in tried[before:] if t[0].startswith(("subprocess.", "os."))], "no adb, no program at all, on the LG way in"
+    # A phone paired by the QR code is also told on the TV's own screen, and the request does not wait for the TV.
+    lns["lg_note"]("SGA SecRemote: a phone was paired")
+    for _ in range(100):
+        if FakeKeys.sent[-1] == ("note", {"message": "SGA SecRemote: a phone was paired"}):
+            break
+        _time.sleep(0.02)
+    assert FakeKeys.sent[-1] == ("note", {"message": "SGA SecRemote: a phone was paired"})
+    assert 'lg_note("SGA SecRemote: a phone was paired")' in open(lpath, encoding="utf-8").read().split('ev("phone paired with the QR code", ip)')[1][:200]
+    # setup.py --lg: one command. It asks the TV for the wider key (once: a key that is there is kept), makes the
+    # certificate and the secrets, shows the QR code and starts the remote; with the keys-only key it still starts.
+    shutil.copy(os.path.join(here, "setup.py"), lgdir)
+    spath = os.path.join(lgdir, "setup.py")
+    sl = {"__name__": "setup_lg", "__file__": spath}
+    exec(compile(open(spath, encoding="utf-8").read(), spath, "exec"), sl)
+    did = []
+    sl["step_cert"] = lambda host: did.append(("cert", host)) or True
+    sl["step_secrets"] = lambda: did.append("secrets")
+    sl["pair"] = lambda starting=False: did.append(("pair", starting))
+    sl["subprocess"] = type("S", (), {"run": staticmethod(lambda cmd, **k: did.append(os.path.basename(cmd[1])) or type("R", (), {"returncode": 0}))})
+    def setup_lg():
+        del did[:], FakeKeys.opened[:]
+        old_argv, sys.argv = sys.argv, ["setup.py", "--lg"]
+        old, sys.stdout = sys.stdout, io.StringIO()
+        try:
+            sl["main"]()
+        except SystemExit as e:
+            return e.code, sys.stdout.getvalue()
+        finally:
+            sys.stdout, sys.argv = old, old_argv
+    kind[0] = "keys"
+    code, out = setup_lg()
+    assert code == 0 and FakeKeys.opened == [("192.0.2.9", True, "full")], "the TV is asked for the wider key, by a person in front of it"
+    assert did == [("cert", "192.0.2.9"), "secrets", ("pair", True), "remote_fast.py"], did
+    kind[0] = "full"
+    code, out = setup_lg()
+    assert code == 0 and not FakeKeys.opened and "LOOK AT THE TV" not in out and "TV key" in out and did[-1] == "remote_fast.py", "run again: the TV is not asked twice"
+    kind[0] = "small"
+    code, out = setup_lg()
+    assert "webos.py --remote" in str(code) and "remote_fast.py" not in did, "no key for the buttons: it says what to run, and starts nothing"
+    kind[0], real_init = "keys", FakeKeys.__init__
+    FakeKeys.__init__ = lambda self, host, prompt=True, want="keys": (_ for _ in ()).throw(KeyboardInterrupt())
+    code, out = setup_lg()
+    FakeKeys.__init__ = real_init
+    assert "press OK on the TV" in str(code) and not did, "Ctrl+C while the TV asks: one plain sentence, no traceback, nothing started"
+    # setup.py --lg-stop and --lg-off: stop what still runs, check that nothing answers, say what is left; off deletes it.
+    for f in sl["LG_LEFT"]:
+        open(os.path.join(lgdir, f), "w").write("x")
+    up, ran = [[("192.0.2.5", 8765)]], []
+
+    def fake_run(cmd, **k):
+        ran.append(cmd)
+        out = ""
+        if cmd[0] == "netstat":
+            out = ("  TCP    192.0.2.5:8765    0.0.0.0:0    LISTENING    4242\n  TCP    127.0.0.1:8770    0.0.0.0:0    LISTENING    77\n"
+                   "  TCP    192.0.2.5:8765    192.0.2.9:50000    ESTABLISHED    4242\n  TCP    0.0.0.0:445    0.0.0.0:0    LISTENING    4\n")
+        if cmd[0] == "tasklist":
+            out = '"python.exe","4242","Console","1","30.000 K"\n' if cmd[2].endswith(" 4242") else '"other.exe","77","Console","1","9 K"\n'
+        if cmd[0] == "taskkill":
+            up[0] = []
+        return type("R", (), {"stdout": out, "stderr": "", "returncode": 0})
+
+    sl["run"], sl["answering"], sl["WIN"] = fake_run, (lambda ports=None: list(up[0])), True
+    sl["time"] = type("T", (), {"sleep": staticmethod(lambda s: None), "time": staticmethod(_time.time)})
+
+    def setup_off(flag):
+        old_argv, sys.argv = sys.argv, ["setup.py", flag]
+        old, sys.stdout = sys.stdout, io.StringIO()
+        try:
+            sl["main"]()
+            return 0, sys.stdout.getvalue()
+        except SystemExit as e:
+            return e.code, sys.stdout.getvalue()
+        finally:
+            sys.stdout, sys.argv = old, old_argv
+
+    # setup.py --lg-desktop: two shortcuts on the Desktop, made by Windows itself, with the two icons; the values go in
+    # the environment, never in the command. Where no shortcut comes out, two one-line files do the same. off deletes them.
+    desk = tempfile.mkdtemp()
+    sl["desktop_dir"] = lambda: desk
+    code, out = setup_off("--lg-desktop")
+    assert sorted(os.listdir(desk)) == ["SGA SecRemote - start.cmd", "SGA SecRemote - stop.cmd"] and "without the icons" in out, out
+    for name, target, icon, text in sl["DESK"]:
+        raw = open(os.path.join(desk, name + ".cmd"), "rb").read()
+        assert raw.count(b"\r\n") == raw.count(b"\n") == 3 and raw.decode("ascii").splitlines()[-1] == 'call "%s"' % os.path.join(lgdir, target)
+        ico = open(os.path.join(here, icon), "rb").read()
+        assert ico[:6] == b"\x00\x00\x01\x00\x04\x00" and b"\x89PNG" in ico and len(ico) < 40000, icon + ": a Windows icon with four sizes"
+    assert open(os.path.join(here, "lg-start.ico"), "rb").read() != open(os.path.join(here, "lg-stop.ico"), "rb").read()
+    asked = [c for c in ran if c[0] == "powershell"]
+    assert len(asked) == 2 and all(c[1:4] == ["-NoProfile", "-NonInteractive", "-Command"] and c[4] == sl["SHORTCUT"] for c in asked)
+    assert lgdir not in sl["SHORTCUT"] and "$env:SGA_LNK" in sl["SHORTCUT"] and not re.search(r"bypass|iex|invoke-expression|http", sl["SHORTCUT"], re.I)
+    shortcuts = []
+
+    def with_shortcuts(cmd, **k):
+        if cmd[0] == "powershell":
+            shortcuts.append(k["env"])
+            open(k["env"]["SGA_LNK"], "w").write("lnk")
+        return fake_run(cmd, **k)
+
+    sl["run"] = with_shortcuts
+    code, out = setup_off("--lg-desktop")
+    assert sorted(os.listdir(desk)) == ["SGA SecRemote - start.lnk", "SGA SecRemote - stop.lnk"] and "without the icons" not in out, "the plain files give way"
+    assert [(os.path.basename(e["SGA_TARGET"]), os.path.basename(e["SGA_ICON"])) for e in shortcuts] == [("lg-start.cmd", "lg-start.ico,0"), ("lg-stop.cmd", "lg-stop.ico,0")]
+    assert shortcuts[0]["SGA_DIR"] == lgdir and "eye closed" in out and "eye open" in out
+    sl["run"] = fake_run
+    code, out = setup_off("--lg-stop")
+    assert code == 0 and ["taskkill", "/PID", "4242", "/T", "/F"] in ran and "SGA SecRemote - start.lnk (on the Desktop)" in out and len(os.listdir(desk)) == 2, out
+    assert not [c for c in ran if c[0] == "taskkill" and c[2] != "4242"], "only the Python that listens on the remote's port is stopped"
+    assert "NOT stopped: port 8770 is held by other.exe" in out and "ALL OFF." in out and "kept: webos_key.txt" in out
+    assert all(os.path.exists(os.path.join(lgdir, f)) for f in sl["LG_LEFT"]), "stop deletes nothing"
+    up[0], sl["WIN"] = [("192.0.2.5", 8765)], False
+    code, out = setup_off("--lg-stop")
+    assert code == 1 and "STILL ON" in out and "NOT ALL OFF" in out, "something still answers: it says so and ends with an error"
+    up[0] = []
+    code, out = setup_off("--lg-off")
+    assert code == 0 and "ALL OFF." in out and not [f for f in sl["LG_LEFT"] if os.path.exists(os.path.join(lgdir, f))], "off deletes key, secrets, certificate"
+    assert os.path.exists(os.path.join(lgdir, "setup.py")) and "192.0.2" not in out, "the program stays, and no address is printed"
+    sl["WIN"] = True
+    code, out = setup_off("--lg-off")
+    assert code == 0 and not os.listdir(desk), "off also takes the two files off the Desktop"
+    sl["WIN"] = False
+    code, out = setup_off("--lg-desktop")
+    assert "lg-start.cmd" in str(code) and not os.listdir(desk), "not on Windows: it says where the files are and writes nothing"
+    for name, runs in (("lg-start.cmd", ["setup.py --lg", "setup.py --lg-stop"]), ("lg-stop.cmd", ["setup.py --lg-stop"])):
+        raw = open(os.path.join(here, name), "rb").read()
+        assert raw.count(b"\r\n") == raw.count(b"\n") and raw.decode("ascii"), name + ": ASCII, Windows line ends"
+        assert re.findall(r'python\.exe" -u (setup\.py[^\r]*)', raw.decode("ascii")) == runs, name + " runs the setup and nothing else"
+        assert not re.search(r"schtasks|reg add|powershell|curl|netsh|runas", raw.decode("ascii"), re.I), name + ": nothing installed, nothing at logon"
+    open(os.path.join(lgdir, "tv.txt"), "w").write("192.0.2.20:5555")
+    code, out = setup_off("--lg-off")
+    assert "Android TV" in str(code), "an Android folder is never switched off this way"
+    open(os.path.join(lgdir, "tv_webos.txt"), "w").write("192.0.2.9:3001 keys pin")
+    code, out = setup_lg()
+    assert "Android TV" in str(code) and not did, "a folder set up for an Android TV is left alone"
+    del sys.modules["webos"]
+# Windows tools answer in the console's own encoding (an Italian tasklist says "attività" in cp850), Python 3.15 reads
+# UTF-8: every program output read as text must survive bytes that are not UTF-8 (seen on a real PC: the watch died).
+for name in ("remote_fast.py", "setup.py"):
+    code = open(os.path.join(here, name), encoding="utf-8").read()
+    assert code.count("text=True") == code.count('text=True, errors="replace"') > 0, name + ": text=True without errors=replace"
+assert b"attivit\x85 1234".decode("utf-8", errors="replace").split()[1] == "1234"
 print("all checks passed")

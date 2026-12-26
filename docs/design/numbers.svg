@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 864" width="820" height="864" role="img" aria-labelledby="t d" font-family="Inter,system-ui,-apple-system,'Segoe UI',sans-serif">
+<title id="t">In numbers</title><desc id="d">In numbers, counted on 2026-12-25: 215 commits in 45 days, 35 releases, 79 pull requests merged, 593 checks in the tests, 977 Android fixes followed, 215 of 215 commits written with an AI. Languages: Python 73%, JavaScript 9%, Swift 7%, Java 6%, CSS 3%, Shell and Batch 3%</desc>
+<defs><marker id="a" markerWidth="12" markerHeight="12" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L9 4L0 8z" fill="#8b5cf6"/></marker><radialGradient id="g" cx="50%" cy="0%" r="80%"><stop offset="0" stop-color="#8b5cf6" stop-opacity=".2"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient></defs>
+<style>.flow,.opt{stroke:#8b5cf6;stroke-width:2.5;fill:none}.flow{stroke-dasharray:10 6}.opt{stroke-dasharray:3 6;opacity:.8}@media (prefers-reduced-motion:no-preference){.flow{animation:f 1.2s linear infinite}@keyframes f{to{stroke-dashoffset:-16}}}</style>
+<rect width="820" height="864" rx="18" fill="#0b0b13"/><rect width="820" height="864" rx="18" fill="url(#g)"/>
+<g transform="translate(0 -60)">
+<rect x="20" y="80" width="384" height="104" rx="12" fill="#14141e" stroke="#33334a" stroke-width="1.5"/><text x="40" y="146" font-size="44" fill="#b9a7f5" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">215</text><text x="198" y="127" font-size="23" fill="#ececf2" font-weight="600" text-anchor="start">commits</text><text x="198" y="157" font-size="20" fill="#a9a3c0" font-weight="400" text-anchor="start">in 45 days</text>
+<rect x="416" y="80" width="384" height="104" rx="12" fill="#14141e" stroke="#33334a" stroke-width="1.5"/><text x="436" y="146" font-size="44" fill="#b9a7f5" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">35</text><text x="594" y="127" font-size="23" fill="#ececf2" font-weight="600" text-anchor="start">releases</text><text x="594" y="157" font-size="20" fill="#a9a3c0" font-weight="400" text-anchor="start">all with a SHA-256</text>
+<rect x="20" y="196" width="384" height="104" rx="12" fill="#14141e" stroke="#33334a" stroke-width="1.5"/><text x="40" y="262" font-size="44" fill="#b9a7f5" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">79</text><text x="198" y="243" font-size="23" fill="#ececf2" font-weight="600" text-anchor="start">pull requests</text><text x="198" y="273" font-size="20" fill="#a9a3c0" font-weight="400" text-anchor="start">merged, in the open</text>
+<rect x="416" y="196" width="384" height="104" rx="12" fill="#14141e" stroke="#33334a" stroke-width="1.5"/><text x="436" y="262" font-size="44" fill="#b9a7f5" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">593</text><text x="594" y="243" font-size="23" fill="#ececf2" font-weight="600" text-anchor="start">checks</text><text x="594" y="273" font-size="20" fill="#a9a3c0" font-weight="400" text-anchor="start">at every change</text>
+<rect x="20" y="312" width="384" height="104" rx="12" fill="#14141e" stroke="#33334a" stroke-width="1.5"/><text x="40" y="378" font-size="44" fill="#b9a7f5" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">977</text><text x="198" y="359" font-size="23" fill="#ececf2" font-weight="600" text-anchor="start">Android fixes</text><text x="198" y="389" font-size="20" fill="#a9a3c0" font-weight="400" text-anchor="start">followed, offline</text>
+<rect x="416" y="312" width="384" height="104" rx="12" fill="#14141e" stroke="#33334a" stroke-width="1.5"/><text x="436" y="378" font-size="44" fill="#b9a7f5" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">100%</text><text x="594" y="359" font-size="23" fill="#ececf2" font-weight="600" text-anchor="start">of the commits</text><text x="594" y="389" font-size="20" fill="#a9a3c0" font-weight="400" text-anchor="start">written with an AI</text>
+<text x="28" y="474" font-size="25" fill="#ececf2" font-weight="600" text-anchor="start">Languages</text><text x="792" y="474" font-size="20" fill="#b9a7f5" font-weight="400" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">counted 2026-12-25</text>
+<clipPath id="r"><rect x="28" y="494" width="764" height="24" rx="6"/></clipPath><g clip-path="url(#r)">
+<rect x="28.0" y="494" width="553.9" height="24" fill="#8b5cf6"><title>Python 73%</title></rect>
+<rect x="583.9" y="494" width="67.7" height="24" fill="#199e70"><title>JavaScript 9%</title></rect>
+<rect x="653.6" y="494" width="49.9" height="24" fill="#3987e5"><title>Swift 7%</title></rect>
+<rect x="705.5" y="494" width="41.7" height="24" fill="#c98500"><title>Java 6%</title></rect>
+<rect x="749.2" y="494" width="19.2" height="24" fill="#0ea5a4"><title>CSS 3%</title></rect>
+<rect x="770.4" y="494" width="21.6" height="24" fill="#d95926"><title>Shell and Batch 3%</title></rect>
+</g>
+<rect x="28" y="539" width="16" height="16" rx="4" fill="#8b5cf6"/><text x="54" y="554" font-size="21" fill="#a9a3c0" font-weight="400" text-anchor="start">Python 73%</text>
+<rect x="290" y="539" width="16" height="16" rx="4" fill="#199e70"/><text x="316" y="554" font-size="21" fill="#a9a3c0" font-weight="400" text-anchor="start">JavaScript 9%</text>
+<rect x="552" y="539" width="16" height="16" rx="4" fill="#3987e5"/><text x="578" y="554" font-size="21" fill="#a9a3c0" font-weight="400" text-anchor="start">Swift 7%</text>
+<rect x="28" y="575" width="16" height="16" rx="4" fill="#c98500"/><text x="54" y="590" font-size="21" fill="#a9a3c0" font-weight="400" text-anchor="start">Java 6%</text>
+<rect x="290" y="575" width="16" height="16" rx="4" fill="#0ea5a4"/><text x="316" y="590" font-size="21" fill="#a9a3c0" font-weight="400" text-anchor="start">CSS 3%</text>
+<rect x="552" y="575" width="16" height="16" rx="4" fill="#d95926"/><text x="578" y="590" font-size="21" fill="#a9a3c0" font-weight="400" text-anchor="start">Shell and Batch 3%</text>
+<text x="28" y="624" font-size="20" fill="#a9a3c0" font-weight="400" text-anchor="start">JavaScript and CSS live inside the Python file: the page is one file too.</text>
+<text x="28" y="686" font-size="25" fill="#ececf2" font-weight="600" text-anchor="start">Commits, day by day</text>
+<path d="M29.0 850v-25.9q0 -3 3 -3h9.0q3 0 3 3v25.9z" fill="#8b5cf6"><title>2026-11-11: 8</title></path>
+<path d="M46.0 850v-62.0q0 -3 3 -3h9.0q3 0 3 3v62.0z" fill="#8b5cf6"><title>2026-11-12: 18</title></path>
+<path d="M63.0 850v-22.3q0 -3 3 -3h9.0q3 0 3 3v22.3z" fill="#8b5cf6"><title>2026-11-13: 7</title></path>
+<circle cx="69.4" cy="864" r="4" fill="#ececf2"/>
+<path d="M79.9 850v-11.4q0 -3 3 -3h9.0q3 0 3 3v11.4z" fill="#8b5cf6"><title>2026-11-14: 4</title></path>
+<circle cx="86.4" cy="864" r="4" fill="#ececf2"/>
+<path d="M147.8 850v-4.2q0 -3 3 -3h9.0q3 0 3 3v4.2z" fill="#8b5cf6"><title>2026-11-18: 2</title></path>
+<path d="M266.7 850v-4.2q0 -3 3 -3h9.0q3 0 3 3v4.2z" fill="#8b5cf6"><title>2026-11-25: 2</title></path>
+<path d="M300.6 850v-4.2q0 -3 3 -3h9.0q3 0 3 3v4.2z" fill="#8b5cf6"><title>2026-11-27: 2</title></path>
+<path d="M334.6 850v-1.0q0 -3 3 -3h9.0q3 0 3 3v1.0z" fill="#8b5cf6"><title>2026-11-29: 1</title></path>
+<path d="M351.6 850v-4.2q0 -3 3 -3h9.0q3 0 3 3v4.2z" fill="#8b5cf6"><title>2026-11-30: 2</title></path>
+<path d="M368.6 850v-4.2q0 -3 3 -3h9.0q3 0 3 3v4.2z" fill="#8b5cf6"><title>2026-12-01: 2</title></path>
+<path d="M385.5 850v-1.0q0 -3 3 -3h9.0q3 0 3 3v1.0z" fill="#8b5cf6"><title>2026-12-02: 1</title></path>
+<path d="M419.5 850v-1.0q0 -3 3 -3h9.0q3 0 3 3v1.0z" fill="#8b5cf6"><title>2026-12-04: 1</title></path>
+<circle cx="426.0" cy="864" r="4" fill="#ececf2"/>
+<path d="M436.5 850v-11.4q0 -3 3 -3h9.0q3 0 3 3v11.4z" fill="#8b5cf6"><title>2026-12-05: 4</title></path>
+<path d="M453.4 850v-22.3q0 -3 3 -3h9.0q3 0 3 3v22.3z" fill="#8b5cf6"><title>2026-12-06: 7</title></path>
+<circle cx="459.9" cy="864" r="4" fill="#ececf2"/>
+<path d="M470.4 850v-22.3q0 -3 3 -3h9.0q3 0 3 3v22.3z" fill="#8b5cf6"><title>2026-12-07: 7</title></path>
+<circle cx="476.9" cy="864" r="4" fill="#ececf2"/>
+<path d="M487.4 850v-33.1q0 -3 3 -3h9.0q3 0 3 3v33.1z" fill="#8b5cf6"><title>2026-12-08: 10</title></path>
+<circle cx="493.9" cy="864" r="4" fill="#ececf2"/>
+<path d="M504.4 850v-127.0q0 -3 3 -3h9.0q3 0 3 3v127.0z" fill="#8b5cf6"><title>2026-12-09: 36</title></path>
+<text x="495" y="736" font-size="20" fill="#ececf2" font-weight="400" text-anchor="end">36 on 09/12</text>
+<circle cx="510.9" cy="864" r="4" fill="#ececf2"/>
+<path d="M521.4 850v-40.3q0 -3 3 -3h9.0q3 0 3 3v40.3z" fill="#8b5cf6"><title>2026-12-10: 12</title></path>
+<circle cx="527.8" cy="864" r="4" fill="#ececf2"/>
+<path d="M538.3 850v-76.4q0 -3 3 -3h9.0q3 0 3 3v76.4z" fill="#8b5cf6"><title>2026-12-11: 22</title></path>
+<circle cx="544.8" cy="864" r="4" fill="#ececf2"/>
+<path d="M555.3 850v-25.9q0 -3 3 -3h9.0q3 0 3 3v25.9z" fill="#8b5cf6"><title>2026-12-12: 8</title></path>
+<circle cx="561.8" cy="864" r="4" fill="#ececf2"/>
+<path d="M572.3 850v-4.2q0 -3 3 -3h9.0q3 0 3 3v4.2z" fill="#8b5cf6"><title>2026-12-13: 2</title></path>
+<circle cx="578.8" cy="864" r="4" fill="#ececf2"/>
+<path d="M589.3 850v-18.7q0 -3 3 -3h9.0q3 0 3 3v18.7z" fill="#8b5cf6"><title>2026-12-14: 6</title></path>
+<circle cx="595.8" cy="864" r="4" fill="#ececf2"/>
+<path d="M623.2 850v-1.0q0 -3 3 -3h9.0q3 0 3 3v1.0z" fill="#8b5cf6"><title>2026-12-16: 1</title></path>
+<circle cx="629.7" cy="864" r="4" fill="#ececf2"/>
+<path d="M691.1 850v-1.0q0 -3 3 -3h9.0q3 0 3 3v1.0z" fill="#8b5cf6"><title>2026-12-20: 1</title></path>
+<circle cx="714.6" cy="864" r="4" fill="#ececf2"/>
+<path d="M742.1 850v-47.6q0 -3 3 -3h9.0q3 0 3 3v47.6z" fill="#8b5cf6"><title>2026-12-23: 14</title></path>
+<circle cx="748.6" cy="864" r="4" fill="#ececf2"/>
+<path d="M759.0 850v-105.3q0 -3 3 -3h9.0q3 0 3 3v105.3z" fill="#8b5cf6"><title>2026-12-24: 30</title></path>
+<path d="M776.0 850v-15.1q0 -3 3 -3h9.0q3 0 3 3v15.1z" fill="#8b5cf6"><title>2026-12-25: 5</title></path>
+<path d="M28 850.5H792" stroke="#33334a"/><text x="28" y="898" font-size="19" fill="#a9a3c0" font-weight="400" text-anchor="start" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">2026-11-11</text><text x="792" y="898" font-size="19" fill="#a9a3c0" font-weight="400" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">2026-12-25</text><circle cx="322" cy="892" r="4" fill="#ececf2"/><text x="334" y="898" font-size="19" fill="#a9a3c0" font-weight="400" text-anchor="start">a day with a release</text>
+</g>
+</svg>

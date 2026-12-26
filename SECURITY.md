@@ -14,7 +14,7 @@ The code in this repository: the server (`remote_fast.py`), the check before the
 
 ## What is not in scope
 
-Android Debug Bridge (a Google program), Windows, the TV and the phone's browser, and any problem that needs an attacker who already controls the computer or an unlocked paired phone. The known limits are listed in the README.
+Android Debug Bridge (a Google program), Windows, the TV and the phone's browser, and any problem that needs an attacker who already controls the computer or an unlocked paired phone. The known limits are listed in [docs/security.md](docs/security.md#known-limits).
 
 ## Supported versions
 

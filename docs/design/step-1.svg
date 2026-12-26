@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 132" width="820" height="132" role="img" aria-labelledby="t d" font-family="Inter,system-ui,-apple-system,'Segoe UI',sans-serif">
+<title id="t">Step 1: Check your TV</title><desc id="d">Android TV, Google TV, LG: yes. Samsung, Roku: no.</desc>
+<defs><marker id="a" markerWidth="12" markerHeight="12" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L9 4L0 8z" fill="#8b5cf6"/></marker><radialGradient id="g" cx="50%" cy="0%" r="80%"><stop offset="0" stop-color="#8b5cf6" stop-opacity=".2"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient></defs>
+<style>.flow,.opt{stroke:#8b5cf6;stroke-width:2.5;fill:none}.flow{stroke-dasharray:10 6}.opt{stroke-dasharray:3 6;opacity:.8}@media (prefers-reduced-motion:no-preference){.flow{animation:f 1.2s linear infinite}@keyframes f{to{stroke-dashoffset:-16}}}</style>
+<rect width="820" height="132" rx="18" fill="#0b0b13"/><rect width="820" height="132" rx="18" fill="url(#g)"/>
+<text x="36" y="88" font-size="64" fill="#b9a7f5" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">1</text>
+<text x="112" y="60" font-size="32" fill="#ececf2" font-weight="700" text-anchor="start">Check your TV</text>
+<text x="112" y="98" font-size="24" fill="#a9a3c0" font-weight="400" text-anchor="start">Android TV, Google TV, LG: yes. Samsung, Roku: no.</text>
+<text x="790" y="58" font-size="22" fill="#b9a7f5" font-weight="400" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace">the list</text>
+</svg>

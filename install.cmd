@@ -55,7 +55,7 @@ echo 4. Your phone
 echo.
 echo Done. The remote starts by itself when you sign in to Windows: keep this computer on while you use it.
 echo Another phone, or the code was too late: double-click install.cmd again.
-echo Something does not work: open the README, "When something does not work".
+echo Something does not work: open docs\troubleshooting.md, "When something does not work".
 goto end
 
 :install
@@ -72,7 +72,7 @@ goto end
 
 :nowinget
 echo    winget is not on this computer. Install "App Installer" from the Microsoft Store,
-echo    or install the programs by hand as in the README, Step 2. Then run install.cmd again.
+echo    or install the programs by hand as in docs\install.md, Step 2. Then run install.cmd again.
 goto end
 
 :failed

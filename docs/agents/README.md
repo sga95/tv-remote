@@ -1,6 +1,6 @@
 # SGA SecRemote: runbooks for AI agents
 
-The Raspberry Pi procedures of the main [README](../../README.md), rewritten so that an AI agent (or a person) can run them command by command. The README stays the reference: when the two differ, the README and the code win, and this folder must be fixed.
+The Raspberry Pi procedures of the [guide](../computers.md#running-on-a-raspberry-pi), rewritten so that an AI agent (or a person) can run them command by command. The guide stays the reference: when the two differ, the guide and the code win, and this folder must be fixed.
 
 Three versions of the same work. Pick one:
 

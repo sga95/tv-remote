@@ -15,7 +15,7 @@ python setup.py --check  does not change anything: it looks at everything that c
 python setup.py --pair   shows a one-time QR code that pairs one more phone (valid once, for 10 minutes).
 Works the same on Windows, macOS and Linux.
 Standard library only. It does not change firewall, startup or system settings: it prints the commands for you to run."""
-import ipaddress, hashlib, json, os, re, secrets, shutil, socket, ssl, subprocess, sys, tempfile, time
+import contextlib, io, ipaddress, hashlib, json, os, re, secrets, shutil, socket, ssl, subprocess, sys, tempfile, time
 
 D = os.path.dirname(os.path.abspath(__file__))  # the folder this script is in: every file is read and written here
 # Word list for the secrets: words are far easier to read and type than random letters. The list has 139 different
@@ -60,7 +60,7 @@ def read(name):
 
 def run(cmd, **k):
     """Run a program given as a list of arguments (never through a shell) and capture what it prints."""
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=k.pop("timeout", 20), creationflags=NOWIN, **k)
+    return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=k.pop("timeout", 20), creationflags=NOWIN, **k)
 
 
 def step_verify():
@@ -138,7 +138,7 @@ def remember_tv(ip, found=None):
         say("   remembered this TV: if the router gives it a new address, the remote finds it again by itself")
     else:
         say("   this TV does not say who it is on the network (no Google Cast), so the remote cannot follow it to a new address.")
-        say("   Give the TV a fixed address in your router (README, \"When addresses change\").")
+        say("   Give the TV a fixed address in your router (docs/troubleshooting.md, \"When addresses change\").")
 
 
 def pick_tv():
@@ -149,7 +149,7 @@ def pick_tv():
     found = find_tvs()
     if not found:
         say("   No TV with network debugging was found. That is fine: type its address below.")
-        say("   (On the TV: Settings, Network, your Wi-Fi, IP address. And check that network debugging is ON, README Step 1.)")
+        say("   (On the TV: Settings, Network, your Wi-Fi, IP address. And check that network debugging is ON, docs/install.md, Step 1.)")
         return ""
     for n, t in enumerate(found, 1):
         what = (t["name"] or "a device with network debugging on") + (f" ({t['model']})" if t["model"] else "")
@@ -211,7 +211,7 @@ def tv_state(adb, tv, tries=1):
             say("   Tick \"Always allow from this computer\", then choose OK.")
         elif "refused" in low or "failed" in low or "cannot connect" in low or "no route" in low or "timed out" in low:
             say("   The TV does not answer. Check: (1) the TV is switched ON, not in standby, (2) debugging is ON in its")
-            say("   developer options (README, step 1), (3) the address is right, (4) the TV and this computer are on the same Wi-Fi.")
+            say("   developer options (docs/install.md, step 1), (3) the address is right, (4) the TV and this computer are on the same Wi-Fi.")
         else:
             say(f"   adb says: {out or 'no answer'}. Wake the TV with its own remote and check that debugging is ON.")
         if left == 1:
@@ -359,7 +359,7 @@ def check():
         if me.split(".")[:3] != ip.split(".")[:3]:
             say(f"  NOTE      this computer ({me}) and the TV ({ip}) look like different networks.\n"
                 "            Fine on a large network. If the phone cannot reach the remote, a second router or an extender with its own\n"
-                "            network is in between: set it to bridge or access point mode (README, \"Home setups\").")
+                "            network is in between: set it to bridge or access point mode (docs/compatibility.md, \"Home setups\").")
     except OSError:
         me = ""
         no("this computer cannot reach the home network", "connect it to the same Wi-Fi as the TV")
@@ -382,7 +382,7 @@ def check():
             no("the remote is not running", f"start it with  {PY} remote_fast.py  (leave that window open), then run this check again")
     say("\nAll good." if not bad else f"\n{len(bad)} problem(s). Fix the first one, then run  {PY} setup.py --check  again.")
     say("If the phone still cannot open the page while everything above is OK: the phone must be on the SAME Wi-Fi (not a guest network),")
-    say("and on Windows the firewall must allow port 8765 (README, \"When something does not work\").")
+    say("and on Windows the firewall must allow port 8765 (docs/troubleshooting.md, \"When something does not work\").")
     sys.exit(1 if bad else 0)
 
 
@@ -556,9 +556,9 @@ def qr_lines(m, quiet=4):
     return ["".join(chars[(get(y, x), get(y + 1, x))] for x in range(size)) for y in range(0, size, 2)]
 
 
-def show_qr(text):
-    """Print the QR code black on white, whatever the colours of the terminal."""
-    if os.name == "nt":  # let the Windows console understand colour codes (Windows 10 and later)
+def colours():
+    """Let the Windows console understand colour codes (Windows 10 and later). Elsewhere there is nothing to do."""
+    if os.name == "nt":
         try:
             import ctypes
             k = ctypes.windll.kernel32
@@ -567,15 +567,37 @@ def show_qr(text):
                 k.SetConsoleMode(h, mode.value | 4)
         except (OSError, AttributeError):
             pass
+
+
+def tint(text, code):
+    """Text in a colour (ANSI code) on a terminal; plain when the output goes to a file."""
+    return f"\x1b[{code}m{text}\x1b[0m" if sys.stdout.isatty() or os.environ.get("TERM") else text
+
+
+RULE = "   " + "-" * 64
+
+
+def row(ok, label, text):
+    """One line of a status list: a mark, a label, what is so."""
+    say("   " + (tint("[ok]", "32") if ok else tint("[!!]", "1;33")) + f"  {label:<13}{text}")
+
+
+def show_qr(text):
+    """Print the QR code black on white, whatever the colours of the terminal."""
+    colours()
+    try:
+        "█".encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:  # Git Bash on Windows, before Python 3.15: the window reads UTF-8, Python writes cp1252 and stops
+        sys.stdout.reconfigure(encoding="utf-8")
     for line in qr_lines(qr_matrix(text)):
         print("   \x1b[30;107m" + line + "\x1b[0m", flush=True)
 
 
-def pair():
+def pair(starting=False):
     """python setup.py --pair : a QR code that pairs one phone, once, within 10 minutes.
     The code holds a new random pairing secret. Only its SHA-256 and its end time are saved (pair.txt, readable by this user
     only); the remote takes it once and then forgets it. A photo of the code taken later opens nothing."""
-    tv = read("tv.txt")
+    tv = read("tv.txt") or read("tv_webos.txt").split(" ")[0]  # an LG TV: the address webos.py saved
     if not tv or not (os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem"))):
         sys.exit(f"The remote is not set up yet. Run  {PY} setup.py  first: it ends by showing this code.")
     try:
@@ -586,6 +608,20 @@ def pair():
     fd = os.open(path("pair.txt"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(f"{hashlib.sha256(code.encode()).hexdigest()} {int(time.time()) + PAIR_SECONDS}\n")
+    if starting:  # the caller shows its own screen and starts the remote right after: the short form
+        url, fp = f"https://{me}:{PORT}/{code}", cert_fingerprint()
+        say("\n   " + tint("PAIR A PHONE", "1") + "   (a phone already paired just opens its bookmark)")
+        say("   Point the phone's camera at this square. Same Wi-Fi as the TV.\n")
+        show_qr(url)
+        say("\n   No camera? Type this into the phone's browser:")
+        say("      " + tint(url, "1;36"))
+        say('\n   The browser says "not private": expected, this computer made its own certificate.')
+        say('      iPhone: Show Details, then "visit this website"      Android: Advanced, then Proceed')
+        if fp:
+            say("   Certificate fingerprint, to compare before you accept:")
+            say("      " + fp[:47] + "\n      " + fp[48:])
+        say("   The code works once, for 10 minutes. Do not photograph this window.")
+        return
     say("\nPair your phone: point its camera at this square\n")
     show_qr(f"https://{me}:{PORT}/{code}")
     say(f"\n   No camera? Type this into the phone's browser:  https://{me}:{PORT}/{code}")
@@ -609,9 +645,237 @@ def pair():
         say(f"   The remote is not running yet: start it within 10 minutes ({PY} remote_fast.py), then scan.")
 
 
+def lg():
+    """python setup.py --lg : everything for an LG TV (no adb), in one go, after  python webos.py  connected to it once.
+    It asks the TV for the key the whole remote uses (keys, apps, volume level, typing: the TV shows "Allow?" once),
+    makes the certificate and the two secrets, shows the QR code for the phone and starts the remote.
+    Safe to run again: a key, certificate or secret that is there is kept. One short screen: what is ready, the code
+    and its link, then what the remote says."""
+    tv = read("tv_webos.txt").split(" ")[0]
+    if not tv or read("tv.txt"):
+        sys.exit("tv.txt is here: this folder is set up for an Android TV." if read("tv.txt") else
+                 f"No LG TV yet. In front of the TV, run  {PY} webos.py  once, then this again.")
+    import webos  # next to this file; only an LG setup needs it
+    webos.QUIET = True  # this screen says it in its own words
+    colours()
+    say("\n   " + tint("SGA SecRemote", "1") + "   remote for an LG TV")
+    say(RULE)
+    host = tv.rsplit(":", 1)[0]
+    if webos.saved()[2] in ("full", "signedfull"):
+        row(True, "TV key", "keys, apps, volume level, typing")
+    else:
+        say("   " + tint(">>>   LOOK AT THE TV: press OK with the TV's own remote (60 seconds).", "1;33"))
+        say("         Nothing to press on this computer.")
+        try:
+            webos.Keys(host, want="full").close()
+            row(True, "TV key", "keys, apps, volume level, typing")
+        except KeyboardInterrupt:
+            sys.exit("\nStopped while waiting for the TV. Nothing changed. Run it again, then press OK on the TV with the TV's "
+                     "own remote when it asks: on this computer there is nothing to press.")
+        except (OSError, ValueError) as e:
+            row(False, "TV key", "keys only. The TV did not give apps, volume level and typing:")
+            say(f"         {webos.clean(e)}")
+            say("         Start this again to ask the TV once more.")
+    if os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem")) and cert_ip(openssl_bin()) not in ("", lan_ip(host)):
+        cert = step_cert(host)  # this computer's address changed: the step asks its question in full
+    else:
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            cert = step_cert(host)
+        row(cert, "Certificate", "ready" if cert else "missing:")
+        if not cert:
+            say(said.getvalue().rstrip())
+    with contextlib.redirect_stdout(io.StringIO()):
+        step_secrets()
+    row(True, "Secrets", "ready")
+    if not cert:
+        sys.exit("\nThe certificate is missing: fix that first, the remote will not start without it.")
+    if webos.saved()[2] not in ("keys", "signedkeys", "full", "signedfull"):
+        sys.exit(f"\nThe TV gave no key for the buttons yet. In front of the TV, run  {PY} webos.py --remote  once, then this again.")
+    pair(starting=True)
+    say(RULE)
+    try:
+        sys.exit(subprocess.run([sys.executable, path("remote_fast.py")], cwd=D).returncode)
+    except KeyboardInterrupt:
+        say("\n   The remote stopped.")
+
+
+WIN = os.name == "nt"
+LG_PORTS = (PORT, 8770)  # the remote, and the test page of  webos.py --remote
+# What an LG setup leaves in this folder: the TV's key and address, the two secrets, the certificate, a pairing code,
+# the paired phones, the record of alerts.
+LG_LEFT = ("webos_key.txt", "tv_webos.txt", "token.txt", "admin.txt", "cert.pem", "key.pem", "cert.pem.old", "key.pem.old",
+           "pair.txt", "device.txt", "alerts.txt")
+
+
+# On the Desktop: the name (a shortcut .lnk with the icon, or a plain .cmd when a shortcut cannot be made), what it starts,
+# its icon, and what Windows shows under the pointer. The icons are the app's own picture (ios/mkicon.py ico): the TV
+# with its eye closed to start the remote, open to switch it off.
+DESK = (("SGA SecRemote - start", "lg-start.cmd", "lg-start.ico", "Start the remote for the LG TV. Close its window to stop it."),
+        ("SGA SecRemote - stop", "lg-stop.cmd", "lg-stop.ico", "Stop the remote and check that everything is off."))
+# Windows' own way to write a shortcut. The values travel in the environment, so no path is ever part of the command.
+SHORTCUT = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:SGA_LNK);$s.TargetPath=$env:SGA_TARGET;"
+            "$s.WorkingDirectory=$env:SGA_DIR;$s.IconLocation=$env:SGA_ICON;$s.Description=$env:SGA_TEXT;$s.Save()")
+
+
+def desktop_dir():
+    """The Desktop folder of this Windows user, also when Windows keeps it elsewhere (OneDrive). "" if there is none."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            d = os.path.expandvars(winreg.QueryValueEx(k, "Desktop")[0])
+    except (ImportError, OSError):
+        d = os.path.join(os.path.expanduser("~"), "Desktop")
+    return d if os.path.isdir(d) else ""
+
+
+def desktop_refresh(d):
+    """Tell Windows that this folder's files changed, so the Desktop shows what is there now: without it an icon of a
+    file that was replaced or deleted can stay drawn, and Windows then says it no longer exists and cannot delete it."""
+    if os.name != "nt" or not d:
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SHChangeNotify(0x00001000, 0x1005, ctypes.c_wchar_p(d), None)  # SHCNE_UPDATEDIR, by path, done before returning
+    except (OSError, AttributeError):
+        pass
+
+
+def lg_desktop():
+    """python setup.py --lg-desktop : two shortcuts on the Windows Desktop, with the remote's icons, that start
+    lg-start.cmd and lg-stop.cmd of this folder, so nobody has to find the folder. Where Windows will not make a
+    shortcut, two one-line .cmd files without icon do the same. --lg-off deletes them."""
+    d = desktop_dir() if WIN else ""
+    if not d:
+        sys.exit("This is for Windows, and its Desktop folder was not found here. The two files to double-click are in this folder:\n  "
+                 + D + "\n  lg-start.cmd and lg-stop.cmd")
+    plain = 0
+    for name, target, icon, text in DESK:
+        lnk, cmd = os.path.join(d, name + ".lnk"), os.path.join(d, name + ".cmd")
+        try:
+            run(["powershell", "-NoProfile", "-NonInteractive", "-Command", SHORTCUT],
+                env=dict(os.environ, SGA_LNK=lnk, SGA_TARGET=path(target), SGA_DIR=D, SGA_ICON=path(icon) + ",0", SGA_TEXT=text))
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if os.path.exists(lnk):
+            if os.path.exists(cmd):
+                os.remove(cmd)  # the plain file of an earlier run: one icon each, not two
+            continue
+        plain += 1
+        try:
+            data = f'@echo off\r\nrem Made by  setup.py --lg-desktop  of SGA SecRemote: it only starts the file below. Safe to delete.\r\ncall "{path(target)}"\r\n'.encode("ascii")
+        except UnicodeEncodeError:
+            sys.exit("This folder's path has letters a .cmd file cannot hold safely. Open the folder instead (explorer .) and make "
+                     "a shortcut to lg-start.cmd and lg-stop.cmd by hand.")
+        with open(cmd, "wb") as f:
+            f.write(data)
+    desktop_refresh(d)
+    say("On the Desktop now:")
+    say(f"   {DESK[0][0]}   (the TV with its eye closed)  double-click to start the remote; close its window to stop it")
+    say(f"   {DESK[1][0]}    (the TV with its eye open)    double-click to switch it off and check that everything is off")
+    if plain:
+        say("Windows did not make the shortcuts, so they are plain files without the icons. They work the same.")
+    say("An icon that is still drawn but \"no longer exists\": click an empty spot of the Desktop and press F5.")
+    say("They start the files of this folder:  " + D)
+    say(f"To remove them: delete them, or  {PY} setup.py --lg-off  (sh lg.sh off), which also deletes keys and secrets.")
+
+
+def answering(ports=LG_PORTS):
+    """The (address, port) pairs of this computer where something accepts a connection: the remote listens on the
+    home-network address, the test page on 127.0.0.1."""
+    mine = {"127.0.0.1"}
+    try:
+        mine.update(socket.gethostbyname_ex(socket.gethostname())[2])
+    except OSError:
+        pass
+    found = []
+    for a in sorted(mine):
+        for p in ports:
+            try:
+                socket.create_connection((a, p), 0.5).close()
+                found.append((a, p))
+            except OSError:
+                pass
+    return found
+
+
+def listeners(ports=LG_PORTS):
+    """Windows: {process id: (port, program name)} of what listens on these ports, from netstat and tasklist."""
+    found = {}
+    for line in run(["netstat", "-ano", "-p", "tcp"]).stdout.splitlines():
+        col = line.split()  # protocol, local address:port, remote address:port, state, process id
+        if len(col) == 5 and col[2].endswith(":0") and col[1].rsplit(":", 1)[-1] in map(str, ports) and col[4].isdigit():
+            name = run(["tasklist", "/FI", "PID eq " + col[4], "/FO", "CSV", "/NH"]).stdout.strip().split('","')[0].strip('"')
+            found[col[4]] = (int(col[1].rsplit(":", 1)[-1]), name)
+    return found
+
+
+def lg_off(delete):
+    """python setup.py --lg-stop : stop the remote and the test page if one is still running, and check that nothing of
+    them answers on this computer any more. python setup.py --lg-off : the same, and delete what the setup left in this
+    folder (LG_LEFT). Both end by saying what is checked, what is left, and what only a person can undo."""
+    if read("tv.txt"):
+        sys.exit("tv.txt is here: this folder is set up for an Android TV. Nothing was touched.")
+    say("SGA SecRemote: switching off (LG setup)\n")
+    bad = 0
+    say("1. Programs")
+    if not answering():
+        say("   OK  nothing was running")
+    elif WIN:
+        for pid, (port, name) in sorted(listeners().items()):
+            if name.lower().startswith("python"):
+                run(["taskkill", "/PID", pid, "/T", "/F"])
+                say(f"   stopped: {name}, process {pid}, which was listening on port {port}")
+            else:
+                say(f"   NOT stopped: port {port} is held by {name or 'another program'} (process {pid}), which is not this remote")
+        time.sleep(1)
+    left = answering()
+    for a, p in left:
+        bad += 1
+        say(f"   STILL ON  something answers on port {p}. Go to the window where it runs and press Ctrl+C, or close that window; then run this again.")
+    if not left:
+        say(f"   OK  checked: nothing answers on ports {LG_PORTS[0]} and {LG_PORTS[1]} of this computer")
+    say("2. Files in this folder")
+    desk = desktop_dir() if WIN else ""
+    where = {f: path(f) for f in LG_LEFT}
+    where.update({row[0] + ext + " (on the Desktop)": os.path.join(desk, row[0] + ext) for row in DESK for ext in (".lnk", ".cmd") if desk})
+    here = [f for f in where if os.path.exists(where[f])]
+    if delete:
+        for f in here:
+            try:
+                os.remove(where[f])
+            except OSError as e:
+                say(f"   could not delete {f}: {e}")
+        still = [f for f in here if os.path.exists(where[f])]
+        desktop_refresh(desk)
+        bad += len(still)
+        say("   deleted: " + (", ".join(f for f in here if f not in still) or "nothing was there"))
+        say("   STILL HERE  " + ", ".join(still) if still else "   OK  checked: the TV's key, the secrets, the certificate and the paired phones are gone")
+    elif here:
+        say("   kept: " + ", ".join(here))
+        say("   Among them the TV's key, the secrets and the certificate. To delete them too:  {PY} setup.py --lg-off  (or  sh lg.sh off)")
+    else:
+        say("   OK  nothing of the setup is here")
+    say("3. Not on this computer's side, to do by hand")
+    say("   - TV: Settings, Network, LG Connect Apps: off. That closes the door this remote used.")
+    say("   - Phone: delete the bookmark of the remote.")
+    if WIN:
+        say("   - Windows: if the firewall asked about Python and you allowed it, that permission is still in the firewall's list of allowed apps.")
+    if delete:
+        say("   - This folder now holds only the program and .venv: delete the folder to remove those too.")
+    say("\n" + ("ALL OFF." if not bad else "NOT ALL OFF: see the lines marked STILL above."))
+    sys.exit(1 if bad else 0)
+
+
 def main():
     if "--check" in sys.argv:
         return check()
+    if "--lg-desktop" in sys.argv:
+        return lg_desktop()
+    if "--lg-stop" in sys.argv or "--lg-off" in sys.argv:
+        return lg_off("--lg-off" in sys.argv)
+    if "--lg" in sys.argv:
+        return lg()
     if "--pair" in sys.argv:
         return pair()
     say("SGA SecRemote: guided setup\n")
@@ -640,11 +904,11 @@ def main():
     say(f"  - Pair the phone:  {PY} setup.py --pair   shows a QR code: point the phone's camera at it")
     say(f"  - Something does not work? Run  {PY} setup.py --check  and follow what it says.")
     say("  - Tip: in your router, give this computer a fixed address (\"DHCP reservation\"). If its address changes, the phone")
-    say(f"    must be paired again after  {PY} setup.py  (README, \"When addresses change\"). The TV is followed by itself.")
+    say(f"    must be paired again after  {PY} setup.py  (docs/troubleshooting.md, \"When addresses change\"). The TV is followed by itself.")
     if sys.platform == "darwin":
         say("  - macOS asks two things the first time: allow \"python3\" to accept incoming connections (firewall), and")
         say("    allow Terminal to find devices on the local network. Answer Allow to both: without them the phone or the TV cannot be reached.")
-        say("  - Start at login (optional): README, \"Start it by itself on a Mac\".")
+        say("  - Start at login (optional): docs/computers.md, \"Start it by itself on a Mac\".")
     if sys.platform == "win32":
         say("  - Windows firewall (administrator PowerShell, once), only if inbound traffic is blocked:")
         say("      New-NetFirewallRule -DisplayName 'TV Remote' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet -Program '<path to pythonw.exe>' -Profile Private")
