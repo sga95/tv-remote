@@ -48,7 +48,7 @@ A line marked `NO` that was already `NO` in the recording does not stop it: it i
 
 ## How long it takes
 
-About six minutes for the whole run: 5 min 49 s on 2026-12-26, and 7 min 55 s the run before, with the same checks (one run each). The six TVs run side by side, so the slowest one decides.
+Between five and six minutes for the whole run: 5 min 49 s and 5 min 20 s on the two runs of 2026-12-26, and 7 min 55 s the run before them, with the same checks. The six TVs run side by side, so the slowest one decides.
 
 Nothing waits a fixed time where the TV can say that it is done:
 
