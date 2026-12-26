@@ -11,6 +11,9 @@ _spec = importlib.util.spec_from_file_location("webos", os.path.join(os.path.dir
 webos = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(webos)
 real_find = webos.find
+# A connection that fails looks for LG TVs on the home network (webos.diagnose): never from a test, which stays on this
+# computer. The search itself is tried further down, on the loopback address, with real_find.
+webos.find = lambda *a, **k: []
 webos.QUICK, webos.HELLO = 0.6, 0.4  # the fake TV answers at once: no need to wait as long as for a real one
 
 # Home addresses only: names, public addresses, IPv6 and the loopback address are refused before anything is sent.
@@ -133,6 +136,7 @@ def one_visit(c, how):
             c.sendall(frame([1, 2, 3]))
         elif how == "silent":
             c.sendall(frame({"type": "response", "id": "register_0", "payload": {"pairingType": "PROMPT", "returnValue": True}}))
+            c.settimeout(2)  # longer than the client waits here; the visit then ends by itself, so the test is not kept waiting
             f.read(1)  # says nothing more, until the client gives up and closes
         else:
             if reg["payload"].get("client-key") != KEY:
@@ -278,7 +282,6 @@ with tempfile.TemporaryDirectory() as tmp:
     # Nothing listens: a plain sentence with what was seen, not a traceback, and no full address in it.
     s = socket.socket(); s.bind(("127.0.0.1", 0)); closed = s.getsockname()[1]; s.close()
     webos.PORTS = ((closed, False),)
-    webos.find = lambda *a, **k: []
     try:
         webos.pair("127.0.0.1", plain=True)
         raise AssertionError("no TV must not look like a success")
@@ -470,7 +473,7 @@ for server, home, expected in ((b"WebOS/4.1.0 UPnP/1.0 webOSTV/1.0", True, ["127
         webos.HOME = webos.HOME[:3]
     u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.bind(("127.0.0.1", 0))
     t = threading.Thread(target=upnp, args=(u, server), daemon=True); t.start()
-    assert real_find(("127.0.0.1", u.getsockname()[1]), 1.0) == expected, (server, home)
+    assert real_find(("127.0.0.1", u.getsockname()[1]), 0.5) == expected, (server, home)
     t.join(2); u.close()
     webos.HOME = saved_home
 

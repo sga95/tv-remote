@@ -34,7 +34,8 @@ TRUTH = {
     "shared permissions": "dumpsys package shared-users | grep -e SharedUser -e RECORD_AUDIO:.granted=true -e CAMERA:.granted=true | grep -B1 granted=true",
     "service names": "pm list packages | grep -e adservices -e ondevicepersonalization -e federatedcompute -e nearby.halfsheet -e tv.remote.service",
 }
-# A press: the remote's table and entry, seconds to wait, the panel to read again, its field, and what it must then say.
+# A press: the remote's table and entry, the seconds a slow TV may take to show it (and 15 more), the panel to read again,
+# its field, and what it must then say.
 PRESSES = [
     ("PRIV", "mic/block", 3, "privacy", "mic_blocked", True), ("PRIV", "mic/allow", 3, "privacy", "mic_blocked", False),
     ("PRIV", "cam/block", 3, "privacy", "cam_blocked", True), ("PRIV", "cam/allow", 3, "privacy", "cam_blocked", False),
@@ -152,20 +153,58 @@ def record(name, ns, how):
     return data
 
 
+def until(look, good, most, step=1):
+    """Look again and again until the answer is the hoped one, for `most` seconds at most; the last answer is returned.
+    A TV that is done early is not waited for, a slow one gets all its time."""
+    stop = time.monotonic() + most
+    while True:
+        got = look()
+        if good(got) or time.monotonic() >= stop:
+            return got
+        time.sleep(step)
+
+
+def report(data, old, old_took, worse):
+    """One run as a short page: the verdict, what changed since the saved recording, where the time went.
+    GitHub shows it on the run's own page (GITHUB_STEP_SUMMARY), so nobody has to open a log to know."""
+    rows, took = data["rows"], data["took"]
+    clock = lambda seconds: "%d min %02d s" % divmod(seconds, 60)
+    names = lambda some: ", ".join(some) or "nothing"
+    cell = lambda text: " ".join(str(text).replace("|", "/").split())[:200]
+    count = lambda ok: sum(1 for r in rows if r[2] is ok)
+    new = [what for what, _, _ in rows if old and what not in old]
+    out = ["### %s: Android %s, %d ok, %d NO, %d noted, in %s" % (data["name"], data["page"]["profile"].get("android"), count(True), count(False), count(None), clock(sum(took.values()))), ""]
+    if old:
+        out.append("Against the saved recording%s: worse: **%s**; better: %s; new here: %s." % (
+            " (%s)" % clock(sum(old_took.values())) if old_took else "", names(worse),
+            names([what for what, _, ok in rows if ok and old.get(what) is False]), names(new)))
+    else:
+        out.append("No saved recording to compare with.")
+    shown = [r for r in rows if r[2] is False or r[0] in new]
+    if shown:
+        out += ["", "| | What | What the TV did |", "| --- | --- | --- |"]
+        out += ["| %s | %s | %s |" % ({True: "ok", False: "NO", None: "noted"}[ok], cell(what), cell(got)) for what, got, ok in shown]
+    slow = sorted(took, key=took.get, reverse=True)[:5]
+    out += ["", "Where the time went: " + ", ".join("%s %d s%s" % (what, took[what], " (%+d)" % (took[what] - old_took[what]) if abs(took[what] - old_took.get(what, took[what])) >= 5 else "") for what in slow) + "."]
+    return "\n".join(out) + "\n"
+
+
 def check(name, address, adb):
     """Every switch pressed for real, what the page then says next to what the TV did."""
     ns = load_remote(address, adb)
     ns["adb"]("connect", address, timeout=20)
-    old = {}
+    old, old_took, clock = {}, {}, [time.monotonic()]
     if os.path.exists(os.path.join(TVS, name + ".json")):
         with open(os.path.join(TVS, name + ".json"), encoding="utf-8") as f:
-            old = {what: ok for what, _, ok in json.load(f).get("rows", [])}
+            saved = json.load(f)
+        old, old_took = {what: ok for what, _, ok in saved.get("rows", [])}, saved.get("took", {})
     data = record(name, ns, "check: every switch pressed on a running system")
     rows, page = [], data["page"]
-    data["rows"], data["after"] = rows, {}
+    data["rows"], data["after"], data["took"] = rows, {}, {}
 
     def row(what, got, ok):   # ok None: nothing to compare, noted only
         rows.append([what, str(got), ok])
+        data["took"][what], clock[0] = round(time.monotonic() - clock[0]), time.monotonic()   # the stopwatch: the seconds since the row before
         print("%-3s %s: %s" % ({True: "ok", False: "NO", None: "-"}[ok], what, got), flush=True)
         save(name, data)
 
@@ -187,6 +226,13 @@ def check(name, address, adb):
     def press(command):
         there()
         ns["tv"](command)
+
+    def done():
+        """Presses go down one open line to the TV and are done there one after the other: wait for the end of the last one.
+        A mark is written after it (a debug value that the TV forgets at its next start) and looked for."""
+        mark = str(time.monotonic_ns())
+        ns["tv"]("setprop debug.virtual_tv.done " + mark)
+        until(lambda: read(ns["ask"], "getprop debug.virtual_tv.done").strip(), lambda got: got == mark, 30)
 
     truth = lambda key: clean(read(ns["ask"], TRUTH[key], timeout=30)).strip().replace("\n", ", ")
     def adb_door(port):   # through adb itself, so that it is the TV's own door also inside an emulator
@@ -210,14 +256,14 @@ def check(name, address, adb):
             row(entry, "not on this TV", None)
             continue
         press(ns[table][entry])
-        time.sleep(wait)
+        done()
+        # The press is done: the page is looked at until it says so, and a slow TV gets as long as it always did.
+        # Bluetooth also has to finish turning, or the next press would find it halfway.
+        settled = lambda got: got == want and (field != "bt" or "TURNING" not in truth("bluetooth radio"))
+        until(lambda: (read(ns[panel]) or {}).get(field), settled, wait + 15)
         question = ns[ASK_OF[panel]]
         data["after"][table + " " + entry] = {question: clean(read(ns["ask"], question, timeout=60))}
         got = ns[panel]().get(field)
-        if got != want:   # a slow TV: one more look, and that answer is the one kept
-            time.sleep(15)
-            data["after"][table + " " + entry] = {question: clean(read(ns["ask"], question, timeout=60))}
-            got = ns[panel]().get(field)
         row(entry, "%s = %s%s" % (field, got, "; radio: " + truth("bluetooth radio") if field == "bt" else ""), got == want)
     read(ns["ask"], "svc wifi disable; sleep 6; echo done", timeout=20)   # the remote has no such switch: is "Wi-Fi off" true when it says so?
     got = ns["health"]().get("wifi")
@@ -227,31 +273,37 @@ def check(name, address, adb):
     app = lambda: (re.search(r" u\d+ ([\w./$]+)", read(ns["ask"], ns["FRONT_ASK"])) or [None, ""])[1]
     front = app()
     press(ns["TUNE"]["run"])
-    time.sleep(10)
+    done()
+    time.sleep(3)
     row("Optimize leaves the app on screen", "%s, then %s" % (front, app()), bool(front) and app() == front)
     held = ns["privacy"]()
     press(ns["PRIV"]["apps/revoke"])
-    time.sleep(10)
-    left = ns["privacy"]()
+    done()
+    left = until(lambda: read(ns["privacy"]) or {}, lambda now: now.get("mic_apps") == now.get("cam_apps") == [], 10)
     row("Revoke all permissions", "microphone held by %s, then %s; camera by %s, then %s" % (
         held.get("mic_apps"), left.get("mic_apps"), held.get("cam_apps"), left.get("cam_apps")), left.get("mic_apps") == left.get("cam_apps") == [])
     row("system parts that hold one and are not in that list", truth("shared permissions") or "none", None)
     # An app opened during the screensaver: by itself it stays hidden behind it (seen on a real TV), so the remote ends the
     # screensaver first. Tried without and with that, on the same screensaver.
-    alone = ns["launch"]("YouTube").replace(ns["WAKE"], "")
+    alone, pkg = ns["launch"]("YouTube").replace(ns["WAKE"], ""), ns["APPS"]["YouTube"][0]
+    awake = lambda: truth("awake").rpartition("=")[2]
     for what, command in (("An app opened during the screensaver, not woken first", alone), ("An app opened during the screensaver", ns["launch"]("YouTube"))):
-        read(ns["ask"], "settings put secure screensaver_enabled 1; am force-stop %s; input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_HOME; sleep 3; service call dreams 1; sleep 6; echo done" % ns["APPS"]["YouTube"][0], timeout=40)
-        before = truth("awake").rpartition("=")[2]
+        read(ns["ask"], "settings put secure screensaver_enabled 1; am force-stop %s; input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_HOME; echo done" % pkg, timeout=40)
+        until(awake, lambda got: got == "Awake", 6)
+        time.sleep(3)
+        read(ns["ask"], "service call dreams 1; echo done", timeout=20)
+        before = until(lambda: (awake(), app()), lambda now: now[0] == "Dreaming" and "Dream" in now[1], 8)[0]   # the screensaver itself is up, not only announced
         press(command)
-        time.sleep(10)
-        got = truth("awake").rpartition("=")[2]
-        row(what, "%s, then %s; in front: %s" % (before, got, app()), None if command == alone or before != "Dreaming" else got == "Awake")
+        done()
+        got, front = until(lambda: (awake(), app()), lambda now: now[0] == "Awake" and pkg in now[1], 10)
+        row(what, "%s, then %s; in front: %s" % (before, got, front), None if command == alone or before != "Dreaming" else got == "Awake")
     # Off before standby and before the restart, where some TVs turn things on again. The remote is not running here, so
     # nothing sets them back: this is what the TV does by itself.
     for entry in ("bt/off", "unused/off"):
         if page["security"].get(entry.split("/")[0]) != "none":
             press(ns["SEC"][entry])
-    time.sleep(12)
+    done()
+    until(lambda: read(ns["security"]) or {}, lambda now: now.get("bt") in ("off", "none") and now.get("unused") in ("off", "none") and "TURNING" not in truth("bluetooth radio"), 12)
     for state, want in (("Standby", ("Asleep", "Dozing", "Dreaming")), ("Standby pressed again", ("Awake",))):
         press("input keyevent " + ns["KEYS"]["Power"])
         time.sleep(8)
@@ -270,9 +322,10 @@ def check(name, address, adb):
     up, t0, h = ns["health"]().get("seconds", 0), time.time(), {}
     press(ns["TUNE"]["restart"])
     while time.time() - t0 < 400 and not ("seconds" in h and h["seconds"] < up):
-        time.sleep(5)
+        time.sleep(2)
         h = read(ns["health"]) or {}
-    row("Clean restart", "back after %d s, up for %s s (%s before)" % (time.time() - t0, h.get("seconds"), up), h.get("seconds", up) < up)
+    back = time.time() - t0
+    row("Clean restart", "back after %d s, up for %s s (%s before)" % (back, h.get("seconds"), up), h.get("seconds", up) < up)
     time.sleep(30)
     if page["profile"]["blocks"]:
         blocked = ns["privacy"]().get("mic_blocked")
@@ -282,11 +335,19 @@ def check(name, address, adb):
     row("Unused services, turned off before: after the restart", left.get("unused"), None)
     row("the home screen after the restart", app(), bool(app()))
     press(ns["TUNE"]["off"])
-    time.sleep(60)
+    # A TV that started again instead of turning off would answer after the time its restart has just taken: it is
+    # looked for after twice that time (half a minute at least, two minutes at most), not after a minute whatever the TV.
+    wait = min(max(30, 2 * back), 120)
+    time.sleep(wait)
     gone = not (read(ns["ask"], "echo here", timeout=8) or "").strip()
-    row("Turn off completely", "no answer a minute later" if gone else "still answers", gone)
+    row("Turn off completely", "no answer %d s later (its restart took %d s)" % (wait, back) if gone else "still answers", gone)
     worse = [what for what, _, ok in rows if old.get(what) and not ok] + [what for what, ok in old.items() if ok and what not in [r[0] for r in rows]]
     print("WORSE THAN THE SAVED RECORDING: " + ", ".join(worse) if worse else "nothing worse than the saved recording" if old else "no earlier recording to compare")
+    text = report(data, old, old_took, worse)
+    print(text)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(text)
     return not worse
 
 
