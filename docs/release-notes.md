@@ -1,6 +1,6 @@
 <!-- The release notes. make_notes.py fills the fields in double braces and drops this comment; the release workflow
      publishes the result. Edit the text here; what changed in each version comes from CHANGELOG.md. -->
-<p align="center"><b>Your phone becomes the remote of your Android TV or Google TV.</b><br>
+<p align="center"><b>Your phone becomes the remote of your Android TV, Google TV or LG.</b><br>
 Everything stays in your home: no account, no cloud, no app store. Free.</p>
 
 <p align="center"><img src="{{hero}}" width="640" alt="{{hero_alt}}"></p>
@@ -26,6 +26,8 @@ Every change, with how it was checked: [CHANGELOG.md]({{blob}}CHANGELOG.md).
 > [!NOTE]
 > **You need:** 💻 a Windows 10 or 11 computer that stays on at home · 📺 an Android TV or Google TV · 📱 a phone.
 > All three on the **same Wi-Fi** (not a guest network). About **10 minutes**, everything free.
+>
+> **An LG TV (webOS)?** These steps are for Android TV: an LG has [its own way to start]({{blob}}docs/lg-webos.md). Keys, apps, volume and typing work, tested by hand on one LG of 2016; the rest of the page is there, switched off.
 
 <details>
 <summary><b>A · On the TV</b> · once, 2 minutes</summary>

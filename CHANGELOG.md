@@ -2,6 +2,7 @@
 
 ## 2026-12-26 (README: the numbers)
 - Asked by the maintainer: in the picture with the numbers, the tile about how the commits are written makes room for the six virtual TVs that every release has to pass. Only the README changes, so there is no new version.
+- The text of the release pages names LG too, with the link to its own way to start; it still said Android TV and Google TV only. Noticed on the page of 3.3.0.
 
 ## 3.3.0 (2026-12-26)
 LG TVs with webOS, on the same page as Android TV. What is not tried yet is off and says so. No holes in the row of apps. A README you read in a minute.
