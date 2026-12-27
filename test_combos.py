@@ -2,7 +2,7 @@
 """Every key after every other key: the page in a real browser, tapped like a phone, against a stand-in TV.
 
   python test_combos.py            all of it, about a minute (needs Chrome or Chromium; nothing else, no package)
-  python test_combos.py walk       one part of it: walk, hands, panels, volume, typing, busy, off, questions, lg
+  python test_combos.py walk       one part of it: walk, hands, panels, volume, typing, busy, off, questions, lg, screens
 
 The page is the real one, served by the remote's own code. The TV is a stand-in that keeps a state (switches, volume, the
 text in its search field) and writes down every command that reaches it. The test says what each key must do from the word
@@ -739,12 +739,70 @@ def questions(chrome):
     return "%d questions, 5 answers each" % len(asked)
 
 
+# Screens in CSS pixels, standing: phones from the narrowest (a closed folding one, 280) on, tablets, a poster. Lying: the same turned, then laptops, monitors, a 4K TV.
+SCREENS = [(280, 653), (320, 480), (320, 568), (344, 882), (360, 640), (360, 780), (375, 667), (375, 812), (384, 832), (390, 664), (390, 844),
+           (402, 874), (412, 915), (430, 932), (440, 956), (480, 854), (540, 720), (600, 960), (673, 841), (744, 1133), (768, 1024), (800, 1280), (834, 1194),
+           (912, 1368), (1024, 1366), (1080, 1920)]
+SCREENS += [(h, w) for w, h in SCREENS] + [(1024, 600), (1280, 720), (1366, 768), (1440, 900), (1536, 864), (2560, 1440), (3440, 1440), (3840, 2160)]
+# What is wrong on the screen now: words out of their key, keys over other keys, a page wider than the screen, a remote taller than it
+SEEN = """(() => {
+  const keys = [...document.querySelectorAll('main button, #pad, #vol')].filter(e => e.checkVisibility()).map(e => [e, e.getBoundingClientRect()]), out = [];
+  const name = e => e.id || e.getAttribute('aria-label') || e.textContent, box = document.createRange();
+  for (const [key, k] of keys) for (const word of key.querySelectorAll('small')) {
+    box.selectNodeContents(word); const w = box.getBoundingClientRect();
+    if (w.left < k.left - 1 || w.right > k.right + 1 || w.top < k.top - 1 || w.bottom > k.bottom + 1) out.push('the word ' + word.textContent + ' leaves its key');
+  }
+  keys.forEach(([a, x], i) => keys.slice(i + 1).forEach(([b, y]) => {
+    if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1.5 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1.5) out.push(name(a) + ' is over ' + name(b));
+  }));
+  if (document.documentElement.scrollWidth > innerWidth) out.push('the page is wider than the screen');
+  const small = Math.min(...keys.map(([, k]) => Math.min(k.width, k.height)));
+  if (small < 25) out.push('a key of ' + small.toFixed(0) + ' px');
+  return [out, Math.round(Math.max(...keys.map(([, k]) => k.bottom)) - innerHeight), +M.style.zoom, document.body.classList.contains('ls')];
+})()"""
+
+
+def screens(chrome, sizes=SCREENS):
+    """Every layout on every size of screen: nothing cut, nothing over something else, and the whole remote in one screen
+    from 360 x 640 standing and 640 x 360 lying. Then the phone is turned, the window made lower, and the phone's keyboard opened."""
+    page = Page(chrome, virtual_tv.load_remote(), tall=844)
+    size = lambda w, h: page.cmd("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=True)
+    looks = 0
+    for w, h in sizes:
+        size(w, h)
+        for name, cls in [*LAYOUTS.items(), ("Smart, left hand", "oh")]:
+            page.js("left = %s; lay('%s'); scrollTo(0, 0)" % (str("left" in name).lower(), cls))
+            wrong, over, _, _ = page.js(SEEN)
+            looks += 1
+            for what in wrong:
+                say("screens", "%s on %d x %d: %s" % (name, w, h, what))
+            if over > 0 and (w >= 360 and h >= 640 or w >= 640 and h >= 360):
+                say("screens", "%s on %d x %d: the remote goes %d px below the screen" % (name, w, h, over))
+    page.js("left = false; lay('oh')")
+    zoom = "JSON.stringify([+(+M.style.zoom).toFixed(2), document.body.classList.contains('ls')])"
+    for (w, h), kb, what in (((390, 844), "", "standing"), ((844, 390), "", "turned"), ((390, 844), "", "turned back"),
+                             ((390, 600), "kb.hidden = false", "phone's keyboard open"), ((390, 844), "kb.hidden = true", "keyboard closed"), ((390, 600), "", "a lower window")):
+        page.js(kb or "0")
+        size(w, h)
+        if kb:
+            time.sleep(.3)
+            now = page.js(zoom)
+        else:
+            page.js("lay('oh')") if what == "standing" else 0
+            now = page.js(zoom) if page.until(zoom + (" != '%s'" % before if what != "standing" else " != ''"), 2) else before
+        want = {"standing": [1, False], "turned back": [1, False], "phone's keyboard open": [1, False], "keyboard closed": [1, False]}.get(what)
+        if want and json.loads(now) != want or what == "turned" and not json.loads(now)[1] or what == "a lower window" and json.loads(now)[0] >= 1:
+            say("screens", "%s: size and shape %s" % (what, now))
+        before = now
+    return "%d screens, %d looks, turning and resizing" % (len(sizes), looks)
+
+
 def lg(chrome):
     """The page of an LG TV, the same way: every key after every other one, and the keys that are off there send nothing."""
     return walk(chrome, {"LG, Smart": "oh", "LG, 90s": "r90"}, LG)
 
 
-PARTS = [[walk], [hands, panels, questions, volume], [typing, busy, off, lg]]   # one row after the other, the parts of a row together
+PARTS = [[walk], [hands, panels, questions, volume], [typing, busy, off, lg, screens]]   # one row after the other, the parts of a row together
 
 def run(part):
     chrome, at, before = Chrome(), time.time(), len(findings)

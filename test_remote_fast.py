@@ -398,9 +398,10 @@ for p in (owner_page, plain_page):
     assert p.index("lay('oh')\">Smart</button>") < p.index("lay('')\">Touch</button>"), "Smart first in the Layout control"
     assert "if (saved == null) saved = localStorage.lay || 'oh';" in p and "lay(saved == null ? 'oh' : saved);" in p, "Smart is the default"
     assert 'onclick="hand(false)">Right hand</button>' in p and 'onclick="hand(true)">Left hand</button>' in p, "the Hand choice"
-    assert ".oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px)}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
+    assert ".oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px + var(--more,0px))}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
+    assert ".ic small{" in p and "direction:ltr}" in p.split(".ic small{")[1][:140], "the words of the keys are never mirrored: Vol+, not +Vol"
     assert ".oh .app{height:calc(68px + var(--grow,0px))}" in p and ".oh .apps{" not in p, "Smart: taller apps, no gap under them"
-    assert "const room = Math.min(59, left / zoom)" in p and "apps.style.marginTop = room - grow * rows + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
+    assert "const room = document.body.classList.contains('oh') ? Math.min(59, left) : 0" in p and "apps.style.marginTop = room - grow * rows + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
     assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
         and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
 # Critical buttons ask before they act: in each function the question comes before the request, and no key sends Power by itself.

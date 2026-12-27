@@ -45,7 +45,7 @@ TV brands in detail: [Which TVs](#which-tvs). Each setup is drawn below. Not sur
 
 The remote does not keep a list of brands. When the page opens it asks the TV what it is and what it has, shows it at the top of the settings ("Connected to: ...") and offers only what that TV can do: buttons for the apps that are installed, the sound presets only where their settings exist, the microphone and camera blocks only from Android 12 on. What a TV lacks is hidden or greyed out with the reason. If the TV does not answer, nothing is hidden.
 
-Tried it on another TV? Please open an issue with the "Connected to" line and what worked and what did not: that is how a brand moves from "expected" to "tested".
+**Yours is not here?** [Test your TV](agents/test-your-tv.md), also with an AI next to you: it begins by only looking, and it is how a brand moves from "expected" to "tested". The most wanted ones are in [Contributing](../CONTRIBUTING.md).
 
 ## Home setups, drawn
 

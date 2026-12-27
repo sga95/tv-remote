@@ -250,6 +250,33 @@ def numbers(c):
     return svg(820, 864, "In numbers", words(c), *out, "</g>")
 
 
+# The kinds of TV nobody has tried yet (CONTRIBUTING.md has the whole table), and how long the tests of a pull request took on
+# GitHub on the day written on the picture. By hand: change them when a TV is tried, or when the times are measured again.
+WANTED = ("Sony", "TCL", "Xiaomi", "Hisense", "Shield", "Chromecast", "a newer LG", "Android 15")
+MEASURED = ("2026-12-27", ("21 s", "every check,", "and the guides too"), ("90 s", "8,400 combinations,", "60 sizes of screen"), ("5 min", "every switch,", "on 6 virtual TVs"))
+
+
+def contributing():
+    day, *times = MEASURED
+    third = [20, 284, 548]
+    out = [tv_icon(56, 52), text(190, 84, "Tried on two real TVs.", 34, weight=700), text(190, 126, "The third one could be yours.", 30, PALE, weight=600),
+           text(28, 200, "Missing from the tests", 25, weight=600)]
+    for i, name in enumerate(WANTED):
+        x, y = 20 + 198 * (i % 4), 218 + 72 * (i // 4)
+        out.append(f'<rect x="{x}" y="{y}" width="186" height="60" rx="30" fill="{INNER}" stroke="{VIOLET}" stroke-width="2" stroke-dasharray="7 6"/>' + text(x + 93, y + 38, name, 23, weight=600, anchor="middle"))
+    out.append(text(28, 408, "Three ways to help", 25, weight=600))
+    for x, (n, a, b, c) in zip(third, (("1", "Look", "one small file,", "nothing changes"), ("2", "Read", "the TV's answers,", "nothing changes"), ("3", "Press", "one key at a time,", "each with its undo"))):
+        out.append(f'<rect x="{x}" y="426" width="252" height="138" rx="12" fill="{BOX}" stroke="{LINE}" stroke-width="1.5"/>'
+                   + text(x + 20, 480, n, 44, PALE, True, 700) + text(x + 62, 478, a, 28, weight=700) + text(x + 20, 518, b, 22, SOFT) + text(x + 20, 546, c, 22, SOFT))
+    out.append(text(410, 612, "The guide is written for an AI too: it explains, you decide.", 25, weight=600, anchor="middle"))
+    out.append(text(28, 670, "What your code meets", 25, weight=600) + text(792, 670, "measured " + day, 20, PALE, True, anchor="end"))
+    for x, (n, a, b) in zip(third, times):
+        out.append(f'<rect x="{x}" y="688" width="252" height="138" rx="12" fill="{BOX}" stroke="{LINE}" stroke-width="1.5"/>'
+                   + text(x + 20, 744, n, 44, PALE, True, 700) + text(x + 20, 780, a, 22, SOFT) + text(x + 20, 808, b, 22, SOFT))
+    return svg(820, 846, "Contributing", "Tried on two real TVs; missing: " + ", ".join(WANTED) + ". Three ways to help: look, read, press one key at a time. The tests of a pull request: "
+               + "; ".join(" ".join(t) for t in times) + ".", *out)
+
+
 def pictures():
     f, c = facts(), json.loads(read("docs", "design", "counted.json"))
     return {"step-1": step(1, "Check your TV", "Android TV, Google TV, LG: yes. Samsung, Roku: no.", "the list"),
@@ -259,7 +286,7 @@ def pictures():
             "card-privacy": card("mic", "Privacy switches", "block the microphone and", "the camera, see which", "apps may use them"),
             "card-doors": card("door", "Doors you can close", "Bluetooth, Cast and the", "services of the TV you", "never use"),
             "card-flaws": card("find", "The flaws it knows", "which Android fixes your", "TV lacks, and which ways", "in are open right now"),
-            "tap": tap(), "limits": limits(), "numbers": numbers(c),
+            "tap": tap(), "limits": limits(), "contributing": contributing(), "numbers": numbers(c),
             "hero": hero(f), "blueprint": blueprint(f), "high-level": hld(f)}
 
 

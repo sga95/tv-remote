@@ -37,7 +37,13 @@ An LG has its own way to start: [LG TV](docs/lg-webos.md).
 
 ## In numbers
 
-<p align="center"><a href="docs/code.md"><img src="docs/design/numbers.svg" width="820" alt="In numbers, counted on 2026-12-25: 215 commits in 45 days, 35 releases, 79 pull requests merged, 593 checks in the tests, 977 Android fixes followed, 6 virtual TVs before each release. Languages: Python 73%, JavaScript 9%, Swift 7%, Java 6%, CSS 3%, Shell and Batch 3%"></a></p>
+<p align="center"><a href="docs/code.md"><img src="docs/design/numbers.svg" width="820" alt="In numbers, counted on 2026-12-27: 228 commits in 47 days, 38 releases, 85 pull requests merged, 633 checks in the tests, 977 Android fixes followed, 6 virtual TVs before each release. Languages: Python 75%, JavaScript 9%, Swift 6%, Java 5%, CSS 3%, Shell and Batch 3%"></a></p>
+
+## Contributing
+
+<p align="center"><a href="CONTRIBUTING.md"><img src="docs/design/contributing.svg" width="820" alt="Tried on two real TVs. The third one could be yours. Missing from the tests: Sony, TCL, Xiaomi, Hisense, Nvidia Shield, Chromecast, a newer LG, Android 15. Three ways to help: 1 look, one small file, nothing changes; 2 read the TV's answers, nothing changes; 3 press, one key at a time, each with its undo. The guide is written for an AI too: it explains, you decide. What your code meets, measured on 2026-12-27: every check in 21 seconds, 8,400 combinations and 60 sizes of screen in 90 seconds, every switch on 6 virtual TVs in 5 minutes"></a></p>
+
+**[Test your TV](docs/agents/test-your-tv.md)**, also with an AI next to you. **[Write code](CONTRIBUTING.md#if-you-write-code)**: no package to install, no account.
 
 ## License
 

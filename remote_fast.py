@@ -1561,7 +1561,7 @@ CSS = """
 :root{--bg:#0a0a0f;--s:#14141c;--s2:#1d1d29;--bd:#242431;--tx:#e9e9ef;--mu:#7d7d8c;--ac:#6ea8ff}
 *{box-sizing:border-box}
 html{touch-action:manipulation}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.2 -apple-system,system-ui,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px max(24px,env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.2 -apple-system,system-ui,sans-serif;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));-webkit-user-select:none;user-select:none}
 
 /* First screen = the remote. .scr is as tall as the screen with the browser bars hidden (lvh), so the settings (footer)
    always start below the first screen. #sv is an invisible ruler as tall as the screen with the bars shown (svh): the
@@ -1602,7 +1602,7 @@ button[aria-busy]::after{content:"";flex:none;width:12px;height:12px;margin-left
 [hidden]{display:none!important}  /* what this TV does not have (an app that is not installed, the sound presets) */
 svg{width:24px;height:24px}
 .ic{flex-direction:column;gap:3px;padding:0}  /* a key: the icon and, under it, the word that says what it does */
-.ic small{font-size:calc(10.5px / var(--z,1));line-height:1;white-space:nowrap}  /* --z: see fit(); the word stays readable when the remote shrinks */
+.ic small{font-size:calc(10.5px / var(--z,1));line-height:1;white-space:nowrap;direction:ltr}  /* --z: see fit(); the word stays readable when the remote shrinks */
 
 /* App row: each button has a short line in the app's own colour (--c) */
 .apps{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
@@ -1610,7 +1610,7 @@ svg{width:24px;height:24px}
 .app::after{content:"";position:absolute;left:22%;right:22%;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--c)}
 
 /* Touchpad: a dot grid that slides with the finger (--bx, --by), four edge arrows (.e) and a centre ring. .hit = lit for a moment. */
-.pad{position:relative;height:250px;border-radius:30px;border:1px solid var(--bd);background:radial-gradient(circle,#34344a 1.3px,transparent 1.9px) var(--bx,0) var(--by,0)/22px 22px,radial-gradient(circle,#1f1f2d,#12121a 72%);touch-action:none;overflow:hidden}
+.pad{position:relative;height:calc(250px + var(--more,0px));border-radius:30px;border:1px solid var(--bd);background:radial-gradient(circle,#34344a 1.3px,transparent 1.9px) var(--bx,0) var(--by,0)/22px 22px,radial-gradient(circle,#1f1f2d,#12121a 72%);touch-action:none;overflow:hidden}
 .e{position:absolute;color:#4a4a60;transition:color .15s}
 .e svg{width:28px;height:28px}
 .u{top:12px;left:50%;margin-left:-14px}
@@ -1695,7 +1695,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .sm .apps,.sm .pad,.sm .snd,.sm .nav button:nth-child(n+3),.sm .dock .pill:last-child,.sm .mid button:not(.pw){display:none}
 .sm .nav,.sm .dock{grid-template-columns:repeat(2,1fr)}
 .sm button{min-height:64px}
-.sm .dp{display:grid;grid-template:repeat(3,92px)/repeat(3,92px)}
+.sm .dp{display:grid;grid-template:repeat(3,calc(92px + var(--more,0px)/3))/repeat(3,min(calc(92px + var(--more,0px)/3),calc((100% - 16px)/3)))}
 .sm .dp svg{width:34px;height:34px}
 .sm .go{font-size:20px;font-weight:700}
 .sm .ic small{font-size:calc(14px / var(--z,1))}
@@ -1756,7 +1756,7 @@ body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
 .oh [aria-label=Mute]{order:-1}
 .oh .nav{order:4;direction:rtl}
 .oh .dock .pill:first-child{order:5}
-.oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px)}  /* fewer rows of apps: a larger touchpad */
+.oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px + var(--more,0px))}  /* fewer rows of apps: a larger touchpad */
 .oh.lh main{direction:rtl}
 .oh.lh .apps,.oh.lh .snd,.oh.lh .nav{direction:ltr}
 
@@ -1768,6 +1768,18 @@ body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
 .dp button{height:auto}
 .gu{grid-area:1/2}.gl{grid-area:2/1}.go{grid-area:2/2}.gr{grid-area:2/3}.gd{grid-area:3/2}
 .gl svg{transform:rotate(-90deg)}.gr svg{transform:rotate(90deg)}.gd svg{transform:rotate(180deg)}
+
+/* Lying (.ls): a wide, low screen, like a phone held sideways. fit() turns it on when the remote standing up would have to shrink.
+   The same parts of the same layout side by side: apps, keys and sound; volume, power and channels; the touchpad under the thumb. */
+.ls main{max-width:none;width:max-content;grid-template:var(--a,3fr) 2fr auto auto/310px 230px 240px}
+.ls .apps{grid-area:1/1}.ls .app{height:auto;min-height:46px;padding:0}
+.ls .nav{grid-area:2/1}.ls .nav button{height:auto;min-height:56px}
+.ls h2.snd{grid-area:3/1}.ls .seg.snd{grid-area:4/1}
+.ls .num{grid-area:1/2;grid-template-columns:repeat(5,1fr);gap:8px}.ls .num button{height:auto;min-height:44px}.ls .num button:last-child{grid-column:auto}
+.ls .dock{display:grid;grid-area:1/2/-1}.ls.fx .dock,.ls.r90 .dock{grid-row:2/-1}
+.ls .mid{grid-column:auto;flex-direction:column}.ls .dock .pill:last-child{flex-direction:column;align-items:stretch}
+.ls .pad{grid-area:1/3/-1;height:auto;min-height:200px}.ls .dp{grid-area:1/3/-1;align-content:center}
+.ls.r90 main{grid-template-columns:300px 230px 206px}.ls.sm main{grid-template-columns:200px 230px 300px}.ls.sm .nav{grid-area:1/1/-1}
 """
 
 JS = """
@@ -2477,9 +2489,10 @@ readLink(); setInterval(readLink, 20000);
 // ---------------------------------------------------------------- Fit to the screen
 // Scale the whole remote with one zoom factor so it fits the screen as it is with the browser bars showing
 // (the smallest it ever gets; #sv measures it), whether the bars sit at the top or the bottom. Never below 0.7
-// (keys too small) or above 1.6. It is done when the page opens, when the layout changes and when the phone is
-// turned, and NOT while scrolling: browser bars slide in and out during a scroll, and re-measuring on each of
-// those changes made the page stutter and jam.
+// (keys too small) or above 3. Where it would have to shrink and the screen is wide, it lies down (.ls) if its keys are larger
+// that way. It is done when the page opens, when the layout changes, when the phone is turned and when the window changes size,
+// and NOT while scrolling: browser bars slide in and out during a scroll, and re-measuring on each of those changes made the
+// page stutter and jam.
 const M = document.querySelector('main');
 // Only the apps the TV has are shown, so the row must never have a hole: 1, 2 or 4 apps are wider, and of 5 the last two.
 let rows = 2;
@@ -2488,32 +2501,43 @@ const arrange = () => {
   shown.forEach((b, i) => { b.style.gridColumn = 'span ' + (n == 1 ? 6 : n == 2 || n == 4 || (n == 5 && i > 2) ? 3 : 2); });
   rows = Math.ceil(n / 3);
   document.body.style.setProperty('--rows', rows);
+  document.body.style.setProperty('--a', rows * 1.5 + 'fr');   // lying: the height the apps take
 };
 const fit = () => {
-  const visible = document.getElementById('sv').offsetHeight || innerHeight;
-  const freeHeight = visible - parseFloat(getComputedStyle(document.body).paddingTop) - 50;   // 50 = the strip under the remote + a little air
+  const body = getComputedStyle(document.body), visible = document.getElementById('sv').offsetHeight || innerHeight;
+  const freeHeight = visible - parseFloat(body.paddingTop) - 50;   // 50 = the strip under the remote + a little air
+  const freeWidth = document.body.clientWidth - parseFloat(body.paddingLeft) - parseFloat(body.paddingRight);
+  const largest = lying => {
+    document.body.classList.toggle('ls', lying);
+    return Math.min(3, freeHeight / M.offsetHeight, freeWidth / M.offsetWidth);
+  };
   const apps = document.querySelector('.apps');
   M.style.zoom = 1;   // measure the remote at its natural size first
-  apps.style.marginTop = '';
-  document.body.style.setProperty('--grow', '0px');
-  const height = M.offsetHeight;
-  const zoom = Math.max(.7, Math.min(1.6, freeHeight / height, (innerWidth - 28) / M.offsetWidth));
+  M.style.minHeight = apps.style.marginTop = '';
+  for (const v of ['--grow', '--more']) document.body.style.setProperty(v, '0px');
+  let zoom = largest(false);
+  const height = M.offsetHeight, side = zoom < 1 ? largest(true) : 0, lies = side > Math.max(.74, zoom);   // under 0.74 its words would not fit
+  document.body.classList.toggle('ls', lies);
+  zoom = lies ? side : Math.max(.7, zoom);
+  if (lies) M.style.minHeight = freeHeight / zoom + 'px';   // the keys take the height that is left
   M.style.zoom = zoom;
+  document.querySelector('footer').style.zoom = box.style.zoom = Math.max(1, zoom / 1.6);   // on a very large screen the settings and the question grow too
   M.style.setProperty('--z', Math.min(1, zoom));
   // Smart: the whole remote, apps included, goes down by up to 59 px (where the screen has that room), so the centre of
   // the touchpad comes under the thumb. Left = the screen without its top and bottom padding and the strip (36 px).
-  if (document.body.classList.contains('oh')) {
-    const body = getComputedStyle(document.body);
-    const left = visible - parseFloat(body.paddingTop) - parseFloat(body.paddingBottom) - 36 - height * zoom;
-    if (left > 0) {   // the apps take what they can, up to 16 px a row; the rest stays above them
-      const room = Math.min(59, left / zoom), grow = rows ? Math.min(16, room / rows) : 0;
-      document.body.style.setProperty('--grow', grow + 'px');
-      apps.style.marginTop = room - grow * rows + 'px';
-    }
+  // What is still left on a tall screen makes the touchpad taller, in every layout that has one.
+  const left = (visible - parseFloat(body.paddingTop) - parseFloat(body.paddingBottom) - 36 - height * zoom) / zoom;
+  if (left > 0 && !lies) {   // the apps take what they can, up to 16 px a row; the rest stays above them
+    const room = document.body.classList.contains('oh') ? Math.min(59, left) : 0, grow = rows ? Math.min(16, room / rows) : 0;
+    document.body.style.setProperty('--grow', grow + 'px');
+    apps.style.marginTop = room - grow * rows + 'px';
+    document.body.style.setProperty('--more', Math.min(150, left - room) + 'px');
   }
 };
-let fitWidth = innerWidth;
-onresize = () => { if (innerWidth != fitWidth) { fitWidth = innerWidth; fit(); } };   // a change of height alone is a browser bar: ignore it
+// #sv does not move with the browser's bars, so a change of it is another screen or window. The phone's own keyboard is not one.
+const size = () => innerWidth + 'x' + document.getElementById('sv').offsetHeight;
+let fitted = size();
+onresize = () => { if (kb.hidden && size() != fitted) { fitted = size(); fit(); } };
 
 // ---------------------------------------------------------------- Layouts
 // A layout is just a class on <body>, and so is the hand Smart is laid out for (lh = left). Both choices are kept on

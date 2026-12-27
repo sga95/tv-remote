@@ -16,6 +16,7 @@ Which file does what, and which files appear only on your computer.
 | `make_notes.py`, `docs/release-notes.md`, `docs/release-notes-old.md`, `.github/workflows/old-notes.yml` | The text of each release: the templates (the latest release, and the older ones) and the script that fills them with the version's lines from `CHANGELOG.md` and the size and SHA-256 of its files (for maintainers; the release workflows run it; not in the download). |
 | `make_docs.py`, `docs/design/*.svg` | Draws the README's numbers and the [architecture](architecture.md) pictures from the code (for maintainers; the script is not in the download). |
 | `cve_data.json` | Known Android security fixes (Critical and High) from the official bulletins, with source and date. Read by the Known flaws panel. |
+| `CONTRIBUTING.md`, `docs/agents/test-your-tv.md` | Who wants to help: which TVs are missing, and how to try one without breaking anything, also with an AI. |
 | `virtual_tv.py`, `tvs/*.json`, `docs/virtual-tvs.md`, `.github/workflows/virtual-tvs.yml` | Virtual TVs: every switch pressed on Google's Android TV emulators, the answers saved, and how to do it with another TV (only the guide is in the download). |
 | `make_cve_data.py` | Rebuilds `cve_data.json` from the official bulletins (for maintainers; the only Python script that goes online; not in the download). |
 | `LICENSE` | GNU Affero General Public License v3. |
