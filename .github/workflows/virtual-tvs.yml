@@ -10,7 +10,7 @@
 name: Virtual TVs
 on:
   pull_request:
-    paths: [remote_fast.py, test_remote_fast.py, webos.py, test_webos.py, virtual_tv.py, "tvs/**", ".github/workflows/**", android/build.sh, install.cmd, docs/outside-code.md]
+    paths: [remote_fast.py, test_remote_fast.py, webos.py, test_webos.py, virtual_tv.py, "tvs/**", .github/workflows/virtual-tvs.yml]
   workflow_dispatch:
   workflow_call:
 permissions:

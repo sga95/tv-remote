@@ -1681,7 +1681,7 @@ for name in ("remote_fast.py", "setup.py"):
     code = open(os.path.join(here, name), encoding="utf-8").read()
     assert code.count("text=True") == code.count('text=True, errors="replace"') > 0, name + ": text=True without errors=replace"
 assert b"attivit\x85 1234".decode("utf-8", errors="replace").split()[1] == "1234"
-# Code from outside (docs/outside-code.md, the standard). An action from outside is fixed by its full commit and listed,
+# Code from outside (docs/outside-code.md: Dogana, the standard). An action from outside is fixed by its full commit and listed,
 # or it is not used; no line installs a package by name; every download carries its SHA-256; and each name that cannot
 # be frozen is on the page. A name used and not listed, or listed and no longer used, fails here. Repository only: the
 # download holds no workflow.

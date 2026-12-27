@@ -22,6 +22,7 @@ Which file does what, and which files appear only on your computer.
 | `SECURITY.md` | How to report a security problem. |
 | `docs/layouts.jpg`, `docs/parts/*.png`, `docs/setups/*.svg`, `docs/gestures/*.svg` | The pictures of the README and of `docs/`. They are in the download too, with `docs/agents/`, `docs/proofs/` and `docs/smart-layout.md`, so the links of the README inside the zip work offline. |
 | `.github/workflows/release.yml` | Publishes a release from one manual run, only after the virtual TVs pass (for maintainers; not in the download). |
+| `.github/workflows/checks.yml` | Runs the two test scripts on every pull request, whatever it changes: the tests also read the guides, the workflows and the build scripts ([Dogana](outside-code.md)). |
 | `android/` | The optional Android app: one activity, a link checker, `build.sh`. No Gradle, no library. Not in the download. |
 | `ios/` | The optional iPhone app: four Swift files (the app, the opening animation, the link checker and its self-check), `build.sh`, two small Python helpers for the icon and `Info.plist`. No Xcode project, no library. Not in the download. |
 | `.github/workflows/android.yml`, `ios.yml` | Build the apps on a pull request (nothing published) or by hand (file attached to a draft release). No third-party action. |
