@@ -1,6 +1,6 @@
 # Raspberry Pi: Telegram alerts
 
-Optional. The Pi sends you a Telegram message when the remote stops answering, when the Pi loses the network, when its address no longer matches the certificate (the phone cannot connect), when it comes back, and when the Pi has just started (a restart you did not ask for usually means a power cut). You can also write commands to the bot and get an answer within seconds: `/status` (the remote), `/pi` (temperature, CPU, memory, disk, power, fan, Wi-Fi), `/update remote`, `/update bot` or `/update all` (the remote to the latest release, these commands and alerts, or both, from GitHub, after it shows you the release and the SHA-256 of what would run and you confirm with a code), `/reboot` and `/shutdown` (clean, with a confirmation code). All messages are in English. It also forwards the remote's own security records (wrong secrets and lockouts, a phone or app paired, an outbound connection, a setting the TV changed by itself) within two minutes; this needs a remote newer than 2.1.2, which writes them to `alerts.txt` (when and what, never who). Once a day (09:07) it reminds you before the iPhone app (free Apple ID, 7 days) or the remote's certificate expires, and tells you about a new release of the remote or of Free My TV. Read the prompt and the rules in [README.md](README.md) first; the output lines are the same as in [All in one](pi-all-in-one.md) (`OK`, `CHANGED`, `PROBLEM`, `STOP`, `RESULT`).
+Optional. The Pi sends you a Telegram message when the remote stops answering, when the Pi loses the network, when its address no longer matches the certificate (the phone cannot connect), when it comes back, and when the Pi has just started (a restart you did not ask for usually means a power cut). You can also write commands to the bot and get an answer within seconds: `/status` (the remote), `/pi` (temperature, CPU, memory, disk, power, fan, Wi-Fi), `/update remote`, `/update bot` or `/update all` (the remote to the latest release, these commands and alerts, or both, from GitHub, after it shows you the release and the SHA-256 of what would run and you confirm with a code), `/stop` and `/reopen` (the [security stop](../security.md#the-security-stop): nothing is sent to the TV, with a confirmation code), `/reboot` and `/shutdown` (clean, with a confirmation code). All messages are in English. It also forwards the remote's own security records (wrong secrets and lockouts, a phone or app paired, an outbound connection, a setting the TV changed by itself) within two minutes; this needs a remote newer than 2.1.2, which writes them to `alerts.txt` (when and what, never who). Once a day (09:07) it reminds you before the iPhone app (free Apple ID, 7 days) or the remote's certificate expires, and tells you about a new release of the remote or of Free My TV. Read the prompt and the rules in [README.md](README.md) first; the output lines are the same as in [All in one](pi-all-in-one.md) (`OK`, `CHANGED`, `PROBLEM`, `STOP`, `RESULT`).
 
 What you need: a Telegram bot made with @BotFather (its token) and your chat id (write to the bot once, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and read `"chat":{"id":...}`).
 
@@ -152,6 +152,7 @@ no()  { echo "❌ $1"; }
 L=$(
   rc-service tv-remote status >/dev/null 2>&1 && yes "Service running" || no "Service stopped"
   netstat -ltn 2>/dev/null | grep -q ':8765 ' && yes "Port 8765 listening" || no "Port 8765 closed"
+  [ -e "$DIR/stop.txt" ] && no "Stopped for security: /reopen once the fix is installed"
   GW=$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')
   [ -n "$GW" ] && ping -c1 -W3 "$GW" >/dev/null 2>&1 && yes "Network and router ok" || no "Network down or router silent"
   CERT=$(openssl x509 -in "$DIR/cert.pem" -noout -ext subjectAltName 2>/dev/null | grep -o 'IP Address:[0-9.]*' | cut -d: -f2)
@@ -214,6 +215,27 @@ Careful: there are changes not saved with lbu, they will be lost. First: lbu com
     tv-notify warn "$what the Pi?" "Send $1 $code within 2 minutes to confirm. Otherwise nothing happens.$U"
   fi
 }
+asuser() { su -s /bin/sh "$TU" -c "$1" 2>/dev/null 9>&- </dev/null; }   # as the remote's user, never as root in its folder
+hold() { # $1 = /stop or /reopen, $2 = the code typed. The security stop: a file stop.txt next to the remote, which reads it at every
+  # request: the page becomes the service page and nothing is sent to the TV. Same two steps as power.
+  TU=$(sed -n 's/^command_user="\([^:"]*\).*$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+  TD=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
+  if [ -z "$TU" ] || ! asuser "grep -q '^STOP_FILE = ' '$TD/remote_fast.py'"; then
+    tv-notify warn "Not possible" "The remote installed here is older than the security stop: /update remote first. To switch it off meanwhile, on the Pi: rc-service tv-remote stop"
+  elif [ -n "$2" ] && [ -s "$CF" ] && read -r c code t < "$CF" && [ "$c" = "$1" ] && [ "$code" = "$2" ] && [ $(( $(date +%s) - ${t:-0} )) -lt 120 ]; then
+    rm -f "$CF"
+    if [ "$1" = /stop ]; then asuser "echo on > '$TD/stop.txt'"; else asuser "rm -f '$TD/stop.txt'"; fi
+    KEEP=""; [ "$(tv-save-state)" = OK ] || KEEP="
+Careful: not saved, a restart of the Pi would undo this. There are other unsaved changes: lbu commit -d"
+    if [ "$1" = /stop ] && [ -e "$TD/stop.txt" ]; then tv-notify warn "Remote stopped for security" "The page says so, and nothing is sent to the TV. Install the fix, then /reopen.$KEEP"
+    elif [ "$1" = /reopen ] && [ ! -e "$TD/stop.txt" ]; then tv-notify ok "Remote open again" "It works again within a few seconds.$KEEP"
+    else tv-notify alert "Nothing changed" "$TD/stop.txt could not be written or removed: look at it on the Pi."; fi
+  else
+    n=$(od -An -N2 -tu2 /dev/urandom 2>/dev/null | tr -dc 0-9); code=$(( ${n:-$$} % 9000 + 1000 )); echo "$1 $code $(date +%s)" > "$CF"
+    if [ "$1" = /stop ]; then tv-notify warn "Stop the remote for security?" "For a 0-day or a critical flaw in something it uses. Nothing is sent to the TV until /reopen. Send /stop $code within 2 minutes to confirm."
+    else tv-notify warn "Open the remote again?" "Only once the flaw is closed: the fix is installed. Send /reopen $code within 2 minutes to confirm."; fi
+  fi
+}
 while :; do
   if [ "$END" = 0 ]; then WAIT=50; else WAIT=$(( END - $(date +%s) )); [ "$WAIT" -gt 0 ] || break; fi
   OFF=$(cat "$W/offset" 2>/dev/null || echo 0)
@@ -250,10 +272,13 @@ Each answers with the release and a code: send it back within 2 minutes to insta
         fi ;;
       /shutdown) power /shutdown "$arg" "$id" ;;
       /reboot) power /reboot "$arg" "$id" ;;
+      /stop|/reopen) hold "$cmd" "$arg" ;;
       /start|/help) tv-notify info "Commands" "/status  the remote and the Pi
 /pi  Pi health: temperature, CPU, memory, disk, power
 /iphone  iPhone app imported today (or /iphone dd/mm): reminder before the 7 days end
 /update remote, bot or all  the remote, these commands, or both, from GitHub (asks for a code)
+/stop  security stop: the remote sends nothing to the TV (asks for a code)
+/reopen  end the security stop (asks for a code)
 /shutdown  shut the Pi down cleanly (asks for a code)
 /reboot  restart the Pi (asks for a code)" ;;
       *) tv-notify info "Unknown command" "Send /status, /pi or /help" ;;
@@ -462,12 +487,12 @@ SH
 
 put /usr/local/bin/tv-save-state <<'SH'
 #!/bin/sh
-# tv-save-state : on diskless Alpine, save /etc/tv-alerts with lbu, but only when it is the only
-# unsaved change: never commit something of yours by surprise. Prints OK / PENDING.
+# tv-save-state : on diskless Alpine, save /etc/tv-alerts and the security stop (stop.txt) with lbu, but only when they
+# are the only unsaved changes: never commit something of yours by surprise. Prints OK / PENDING.
 command -v lbu >/dev/null 2>&1 || { echo OK; exit 0; }
 P=$(lbu status 2>/dev/null)
 [ -z "$P" ] && { echo OK; exit 0; }
-if [ -z "$(echo "$P" | grep -v 'etc/tv-alerts')" ]; then lbu commit -d >/dev/null 2>&1 && { echo OK; exit 0; }; fi
+if [ -z "$(echo "$P" | grep -v -e 'etc/tv-alerts' -e '/stop\.txt$')" ]; then lbu commit -d >/dev/null 2>&1 && { echo OK; exit 0; }; fi
 echo PENDING; exit 1
 SH
 
@@ -494,6 +519,7 @@ put /usr/local/bin/tv-daily <<'SH'
 # tv-daily : once a day. Reminders before things expire, and new releases.
 #  - iPhone app (free Apple ID: 7 days from the import, date set with /iphone): reminder on day 6 and 7
 #  - certificate of the remote: reminder 30 days before it ends
+#  - the security stop: said again every day while it is on
 #  - new stable release of tv-remote (compared with version.txt) and of Free My TV (once per version)
 DIR=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
 TU=$(sed -n 's/^command_user="\([^:"]*\).*$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
@@ -506,6 +532,7 @@ fi
 if [ -f "$DIR/cert.pem" ] && ! openssl x509 -in "$DIR/cert.pem" -noout -checkend 2592000 >/dev/null 2>&1; then
   tv-notify warn "Certificate expiring" "The remote's certificate expires within 30 days ($(openssl x509 -in "$DIR/cert.pem" -noout -enddate | cut -d= -f2)). Make a new one with setup.py, then pair the phone again."
 fi
+[ -e "$DIR/stop.txt" ] && tv-notify warn "The remote is stopped for security" "Since $(date -r "$DIR/stop.txt" +"%d %b, %H:%M"). Nothing is sent to the TV. Once the fix is installed: /reopen"
 latest() { curl -sS -m 20 "https://api.github.com/repos/$1/releases/latest" 2>/dev/null | jq -r 'select(.tag_name) | "\(.tag_name)\t\(.html_url)"'; }
 V=$([ -n "$TU" ] && su -s /bin/sh "$TU" -c "head -n 1 '$DIR/version.txt'" 2>/dev/null </dev/null | cut -c1-40 | tr -cd '0-9A-Za-z.+-')   # as the remote's user
 R=$(latest sga95/tv-remote); TAG=$(echo "$R" | cut -f1); URL=$(echo "$R" | cut -f2)
@@ -539,9 +566,9 @@ else ln -s /run/tv-remote/alerts.txt "$TD/alerts.txt" && chown -h "$TU:$TU" "$TD
 [ -d /etc/tv-alerts ] && ok "/etc/tv-alerts exists" || { mkdir -p /etc/tv-alerts; changed "/etc/tv-alerts created (reminder and release state)"; }
 . "$ENV"
 tg() { TGM=$1; shift; printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$TELEGRAM_BOT_TOKEN" "$TGM" | curl -sS -m 15 -K - "$@"; }   # token never on a command line
-MENU='{"commands":[{"command":"status","description":"The remote and the Pi"},{"command":"pi","description":"Pi health: temperature, CPU, memory, disk"},{"command":"iphone","description":"iPhone app imported today (or /iphone dd/mm)"},{"command":"update","description":"remote, bot or all: update from GitHub (asks for a code)"},{"command":"reboot","description":"Restart the Pi (asks for a code)"},{"command":"shutdown","description":"Shut the Pi down (asks for a code)"},{"command":"help","description":"Commands"}]}'
+MENU='{"commands":[{"command":"status","description":"The remote and the Pi"},{"command":"pi","description":"Pi health: temperature, CPU, memory, disk"},{"command":"iphone","description":"iPhone app imported today (or /iphone dd/mm)"},{"command":"update","description":"remote, bot or all: update from GitHub (asks for a code)"},{"command":"stop","description":"Security stop: nothing is sent to the TV (asks for a code)"},{"command":"reopen","description":"End the security stop (asks for a code)"},{"command":"reboot","description":"Restart the Pi (asks for a code)"},{"command":"shutdown","description":"Shut the Pi down (asks for a code)"},{"command":"help","description":"Commands"}]}'
 if [ "$(tg getMyCommands 2>/dev/null | jq -c '[.result[]?|.command,.description]' 2>/dev/null)" = "$(echo "$MENU" | jq -c '[.commands[]|.command,.description]')" ]; then ok "bot menu up to date"
-elif tg setMyCommands -H 'Content-Type: application/json' -d "$MENU" 2>/dev/null | grep -q '"ok":true'; then changed "bot menu set: /status, /pi, /iphone, /update, /reboot, /shutdown, /help"
+elif tg setMyCommands -H 'Content-Type: application/json' -d "$MENU" 2>/dev/null | grep -q '"ok":true'; then changed "bot menu set: /status, /pi, /iphone, /update, /stop, /reopen, /reboot, /shutdown, /help"
 else problem "could not set the bot menu (Telegram not reached?): run this block again later"; fi
 rc-update show default 2>/dev/null | grep -q '^ *tv-bot ' && ok "bot service starts at boot" || { rc-update add tv-bot default >/dev/null; changed "bot service added to the default runlevel"; }
 if ! rc-service tv-bot status >/dev/null 2>&1; then
@@ -608,6 +635,8 @@ pi5 · 10 Dec, 01:40
 Thresholds: CPU 70 °C hot, 80 °C the Pi slows down; CPU use 90%; free memory under 10%; a disk 90% full; under-voltage or slow-down now or since boot (from `vcgencmd get_throttled` or the firmware's `get_throttled` file); Wi-Fi under -70 dBm. Any of these turns the card to a warning.
 
 `/reboot`: the bot answers "Reboot the Pi? Send /reboot 4821 within 2 minutes"; send exactly that, and the Pi restarts ("Pi restarted" comes back in 1-2 minutes). `/shutdown` works the same way; switch the Pi on again at its power.
+
+`/stop`: the bot answers "Stop the remote for security? Send /stop 4821 within 2 minutes"; send exactly that, and the remote's page becomes the service page and nothing is sent to the TV, also after a restart. `/status` shows it and a message repeats it every day. `/reopen` ends it the same way.
 
 `/update remote` (with the TV on): the bot answers "Update remote to v3.0.1?" with `pi-all-in-one.md  SHA-256 ` and its first 12 characters, the version installed now and "Send /update remote 4821 within 2 minutes"; send exactly that, and "Remote: updated" follows with the `CHANGED` lines and the versions. `/update bot` and `/update all` work the same way.
 

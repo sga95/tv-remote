@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.4.0 (2026-12-27)
+A security stop: with a 0-day or a critical flaw open, the remote stops, says why on a service page, and stays off until it is closed.
+What changes for you: on the Pi, send `/update all` and send back the code it gives.
+
+- **The security stop.** Asked by the owner on 2026-12-27: a 0-day or a critical flaw blocks everything until it is solved, with a service page while it lasts. While a file named `stop.txt` lies next to the script, the page is a short service page, every other request of a paired phone is answered "stopped", and nothing at all is sent to the TV: the links that were open are closed. A page already open on a phone turns into the service page within 20 seconds or at the first tap, and comes back by itself. No restart is needed, and a restart does not end it. The same for Android TV and LG. Who may not come in gets the same 404 as always.
+- **`/stop` and `/reopen` on Telegram**, for a Raspberry Pi with the alerts: each asks for a code, as `/reboot` does. `/status` shows the stop, and a message repeats it every day while it is on. Elsewhere: create `stop.txt` in the remote's folder, delete it to open again.
+- **Nothing is released while a stop is open.** While a file `SECURITY-STOP.md` is in the repository the self-check fails on purpose, on every pull request and in every release. The change that closes the flaw takes the file away. [In detail](docs/security.md#the-security-stop).
+- [Checked claims](docs/proof.md) has one more line: 37 of 53 claims tested.
+- What it does not do: nothing turns the stop on by itself, a person does. The known flaws of the TV's own system are not a reason for a stop: only the TV's maker can close them, so the remote would never open again; they stay listed in the Known flaws panel.
+- Tried with the real program, a stand-in for adb and a stand-in for Telegram: nothing reached adb during the stop, before and after a restart; a stranger's command and a wrong code did nothing. Not yet tried on the owner's Raspberry Pi and TV.
+- One check of the LG tests waited with a clock that was switched off, so it could fail by chance: it now waits for real.
+
 ## 2026-12-27 (Dogana: the standard for code from outside)
 - Asked by the owner on 2026-12-27 ("Prendiamo il meglio di ogni strategia", "possiamo creare una standard"). New page [Dogana](docs/outside-code.md) (Italian for customs: nothing crosses the border undeclared): six rules for every name the project takes from outside (do without, freeze what stays, name what cannot be frozen, a test and not a promise, a new name is the owner's decision, the price is written), and three tables with everything this repository takes today. Rules 1 and 4 were already the way of this repository, rule 2 the way of the owner's website: the page puts the two together.
 - `test_remote_fast.py` keeps the page true: it compares the tables with the six workflows, the build scripts, `install.cmd` and the guides. An action from outside passes only with its full commit and a line on the page (today there is none). A line that installs a package by name, a download without its SHA-256, a host, a runner image, an Android image, a winget program or a system program that is not on the page fails, and so does a name on the page that is no longer used. Tried by breaking one rule at a time in a copy: 14 broken copies failed with the right message; the untouched copy, and a copy with an action both fixed and listed, passed.

@@ -653,9 +653,47 @@ _sh, _lock = None, threading.Lock()  # the one long-lived `adb shell`, and a loc
 
 
 def adb(*args, timeout=4):
-    """Run adb once and return what it printed. The arguments are a list: no shell on this computer is involved."""
+    """Run adb once and return what it printed. The arguments are a list: no shell on this computer is involved.
+    During a security stop only the link's own end is asked for (see stopped)."""
+    if stopped() and args[0] != "disconnect":
+        return ""
     return subprocess.run([ADB, *args], capture_output=True, encoding="utf-8", errors="replace",  # TV names can hold any letter
                           timeout=timeout, creationflags=NOWIN).stdout
+
+
+# The security stop: with a 0-day or a critical flaw open, the remote stops until it is closed (docs/security.md). It is on
+# while a file named stop.txt lies next to this script: on a Raspberry Pi the Telegram bot's /stop and /reopen write it and
+# take it away, elsewhere its owner does. The page is then the service page, and nothing is sent to the TV.
+STOP_FILE = os.path.join(_dir, "stop.txt")
+STOP_PAGE = b"""<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta http-equiv=refresh content=20><title>Stopped for security</title><style>
+html,body{height:100%;margin:0}body{background:#0b0d10;color:#e8eaed;font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+display:flex;align-items:center;justify-content:center}main{max-width:460px;padding:32px 22px}h1{font-size:25px;line-height:1.2;margin:0 0 12px}
+p{margin:0 0 12px;color:#b6bcc6}b{color:#f5a524;font-weight:600}code{color:#e8eaed}</style></head><body><main><p><b>SGA SecRemote</b></p>
+<h1>Stopped for security</h1><p>A serious flaw is open in something this remote uses. Until it is closed the remote stays off: a choice, not a failure.
+Nothing is sent to the TV. Use the TV's own remote.</p><p>To open it again, once the fix is installed: <code>/reopen</code> to the Telegram bot, or
+delete <code>stop.txt</code> next to the remote on its computer. This page looks again by itself.</p></main></body></html>"""
+
+
+def stopped():
+    """True while the security stop is on. Asked at every request and before every line sent to the TV."""
+    return os.path.lexists(STOP_FILE)
+
+
+def let_go():
+    """Close what is already open towards the TV, so that nothing started before the stop can still carry a command."""
+    global _sh, _lg
+    with _lock:
+        if _sh:
+            _sh.kill()
+        if _lg:
+            _lg.close()
+        _sh = _lg = None
+    if not WEBOS:
+        try:
+            adb("disconnect", TV, timeout=8)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
 
 
 def link_state():
@@ -731,6 +769,20 @@ def move_tv(new):
     reconnect()
 
 
+def begin(why):
+    """The first words to the TV when the remote starts, or opens again after a security stop: the link, then the kept
+    choices. Returns what adb said."""
+    said = ""
+    try:
+        said = adb("connect", TV, timeout=10).strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass  # not fatal: tv() connects again on the first tap
+    if saved_keys():  # put the saved key-expiry choice back (a TV update or reset can restore the factory 7 days)
+        tv(SEC["keys/" + saved_keys()])
+    keep_choices(why)
+    return said
+
+
 def keep_linked():
     """Every 5 seconds: a TV that is missing or offline gets one adb connect. An unauthorized TV is left alone, since
     connecting again only raises another prompt on the TV; that one needs a person with the TV's own remote.
@@ -741,9 +793,20 @@ def keep_linked():
     restart the kept choices are checked (see keep_choices), and Bluetooth found on is set off again within seconds,
     at most once a minute, so a TV that keeps turning it on cannot keep the remote busy."""
     global MOVED
+    held = False
     last_up, missing, bt_look = None, 0, 0.0
     while True:
         time.sleep(5)
+        if stopped():  # the security stop: the links are closed once and the TV is left alone
+            if not held:
+                held = True
+                let_go()
+                ev("stopped for security: nothing is sent to the TV", "stop.txt")
+            continue
+        if held:
+            held = False
+            ev("open again after the security stop", "stop.txt")
+            begin("after the security stop")
         state = link_state()
         missing = missing + 1 if state in ("none", "offline") else 0
         if not missing:
@@ -792,6 +855,9 @@ def tv(cmd, tap=False):
     is ended after 2 seconds, so one stalled link can never hold the remote for good.
     Returns True when the line was handed to adb, False when it was dropped. What the TV did with it is not known here."""
     global _sh
+    if stopped():
+        ST["dropped"] += 1
+        return False
     t0, sent = time.perf_counter(), False
     if not _lock.acquire(timeout=1 if tap else -1):  # another tap is still reaching the TV
         ST["dropped"] += 1
@@ -867,8 +933,11 @@ def lg(names, tap=False):
 
 
 def lg_open():
-    """The link to the LG TV, opened with the saved key if it is closed."""
+    """The link to the LG TV, opened with the saved key if it is closed. During a security stop: refused, and whoever
+    asked closes the link that was still open."""
     global _lg
+    if stopped():
+        raise OSError("stopped for security")
     if _lg is None:
         ST["restarts"] += 1
         _lg = webos.Keys(TV.rpartition(":")[0], prompt=False)
@@ -1694,7 +1763,7 @@ JS = """
 // Every request goes back to the server this page came from, under the secret path T.
 const T = '@TOK@';
 // A press: a short buzz where the phone supports it, then the request. Nothing waits for the answer.
-const press = path => { navigator.vibrate && navigator.vibrate(10); fetch('/'+T+'/'+path, {method: 'POST'}); };
+const press = path => { navigator.vibrate && navigator.vibrate(10); fetch('/'+T+'/'+path, {method: 'POST'}).then(r => { if (r.status == 503) readLink(); }).catch(() => {}); };
 const k = name => press('key/' + encodeURIComponent(name));   // a remote key
 const a = name => press('app/' + encodeURIComponent(name));   // open an app
 // Critical buttons ask a second time (confirm) before they act: what the phone cannot undo, and what takes a protection away.
@@ -2344,7 +2413,8 @@ const moveTv = () => {
   if (!confirm('Use the new address? Every key then goes to the device that answers there. Say yes only if your TV is on now.')) return;
   press('link/move'); setTimeout(readLink, 3000);
 };
-const readLink = () => fetch('/'+T+'/link').then(r => r.json()).then(showLink).catch(() => showLink({}));  // the remote itself unreachable: the page is dead anyway, no TV warning
+// /link is answered 503 only while the remote is stopped for security: the page is loaded again and is then the service page.
+const readLink = () => fetch('/'+T+'/link').then(r => { if (r.status == 503) location.reload(); return r.json(); }).then(showLink).catch(() => showLink({}));  // the remote itself unreachable: the page is dead anyway, no TV warning
 const reconnectTv = () => { press('link/reconnect'); setTimeout(readLink, 3000); };
 readLink(); setInterval(readLink, 20000);
 
@@ -2769,8 +2839,16 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         """GET only reads: the page, the volume level, the owner's status numbers."""
-        rest = self.allowed(self.path, may_pair=True)
-        if rest == "" and self.qr:  # the QR code: on to the owner page, which pairs this phone
+        stop = stopped()
+        rest = self.allowed(self.path, may_pair=not stop)  # no phone is paired during a stop: its code stays good for later
+        if stop and rest is not None:  # who may not come in gets the same 404 as always, below
+            if _lg:
+                let_go()
+            if rest == "":
+                self.reply(200, STOP_PAGE)  # 200: at any other answer the phone apps show their own screen instead of this page
+            else:
+                self.reply(503, b"stopped", "text/plain")
+        elif rest == "" and self.qr:  # the QR code: on to the owner page, which pairs this phone
             self.reply(303, location="/" + ADMIN)
         elif rest == "" and self.ticket:  # the app, pairing: it gets the cookie and nothing to read, then loads the plain remote
             self.reply(200, b"<!doctype html><title>Paired</title>", cookie="" if cookie_ok(self.headers) else new_device())
@@ -2818,6 +2896,8 @@ class H(BaseHTTPRequestHandler):
             self.close_connection = True  # a body is never read, so a connection that sent one is not reused
         kind, _, name = (self.allowed(self.path) or "").partition("/")
         name = unquote(name)
+        if kind and stopped():
+            return self.reply(503, b"stopped", "text/plain")
         if WEBOS:  # an LG TV: the keys of LG_KEYS and nothing else; no command line exists on this way in
             if kind == "link" and name == "reconnect":
                 reconnect()
@@ -2892,18 +2972,15 @@ class S(ThreadingHTTPServer):
 # ============================================================ 8. Start
 if __name__ == "__main__":
     connected = ""
-    if WEBOS:  # an LG TV: no adb, nothing kept or watched on the TV; the link opens here or on the first tap
+    if stopped():
+        connected = "STOPPED FOR SECURITY: nothing is sent to the TV until stop.txt is taken away."
+    elif WEBOS:  # an LG TV: no adb, nothing kept or watched on the TV; the link opens here or on the first tap
         connected = "LG TV: link open." if lg(()) else "LG TV: no link yet (is the TV on, and LG Connect Apps on?). It is tried again on the first tap."
         if _lg:
             lg_note("SGA SecRemote is on")
     else:
-        try:
-            connected = adb("connect", TV, timeout=10).strip()
-        except (OSError, subprocess.TimeoutExpired):
-            pass  # not fatal: tv() connects again on the first tap
-        if saved_keys():  # put the saved key-expiry choice back (a TV update or reset can restore the factory 7 days)
-            tv(SEC["keys/" + saved_keys()])
-        keep_choices("when the remote started")
+        connected = begin("when the remote started")
+    if not WEBOS:
         threading.Thread(target=keep_linked, daemon=True).start()
     while True:
         try:
@@ -2914,7 +2991,7 @@ if __name__ == "__main__":
     if WEBOS:  # an LG TV: one short block to read, the same shape as the setup's screen above it
         f = lg_facts()
         print(f"\n   REMOTE ON      {('LG ' + str(f.get('modelName', 'TV'))).strip()}, webOS {f.get('deviceOSReleaseVersion', '?')}" if f
-              else "\n   REMOTE ON      the TV does not answer yet (is it on, with LG Connect Apps on?): tried again on the first tap")
+              else "\n   REMOTE ON      " + (connected if stopped() else "the TV does not answer yet (is it on, with LG Connect Apps on?): tried again on the first tap"))
         print(f"   Phone          https://{ip}:{PORT}/{TOKEN}\n   Owner panel    https://{ip}:{PORT}/{ADMIN}")
         print("   Paired phones  " + (str(len(DEVS)) if DEVS else "none yet: scan the square above"))
         print("   Stop           close this window, or press Ctrl+C\n")

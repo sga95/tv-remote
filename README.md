@@ -1,6 +1,6 @@
 # SGA SecRemote
 
-<p align="center"><img src="docs/design/hero.svg" width="820" alt="SGA SecRemote, the TV remote that stays at home. Phone, computer, TV. No third-party packages, no packets to the internet in a ten-minute capture, six virtual TVs try every release, 36 of 52 claims tested and the rest say so"></p>
+<p align="center"><img src="docs/design/hero.svg" width="820" alt="SGA SecRemote, the TV remote that stays at home. Phone, computer, TV. No third-party packages, no packets to the internet in a ten-minute capture, six virtual TVs try every release, 37 of 53 claims tested and the rest say so"></p>
 
 <p align="center"><b><a href="docs/install.md">Install</a></b> &nbsp;·&nbsp; <a href="docs/features.md">Features</a> &nbsp;·&nbsp; <a href="docs/architecture.md">Architecture</a> &nbsp;·&nbsp; <a href="docs/security.md">Security</a> &nbsp;·&nbsp; <a href="docs/proof.md">Proof</a> &nbsp;·&nbsp; <a href="docs/README.md">All docs</a></p>
 
