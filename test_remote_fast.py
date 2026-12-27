@@ -1118,6 +1118,61 @@ ns["MOVED"] = "192.0.2.31:5555"
 run_linked(["device"])
 assert ns["MOVED"] == "", "the TV answers where it was: the offer is withdrawn"
 assert "look" not in run_linked(["device"] * 0 + ["offline", "none", "unauthorized", "none", "none"]), "an unauthorized TV resets the count"
+# The security stop: while stop.txt is there the page is the service page, every other request of a paired phone is answered
+# "stopped", nothing at all is sent to the TV, and who may not come in gets the same 404 as always.
+sf = os.path.join(tmp, "stop.txt")
+assert ns["STOP_FILE"] == sf and not ns["stopped"](), "open unless the file is there"
+ns5 = {"__name__": "t5", "__file__": path}   # the real ways to the TV, not the stand-ins used so far; only the programs are pretend
+exec(compile(src, path, "exec"), ns5)
+ran = []
+ns5["subprocess"] = type("SP", (), {"Popen": _Shell, "PIPE": -1, "DEVNULL": -3, "TimeoutExpired": subprocess.TimeoutExpired,
+                                    "run": staticmethod(lambda cmd, **k: ran.append(cmd[1:]) or type("R", (), {"stdout": "said"}))})
+assert ns5["adb"]("devices") == "said" and ns5["tv"]("input keyevent KEYCODE_HOME") and ns5["_sh"], "open: both ways work, the shell stays open"
+shell, naps = ns5["_sh"], []
+
+
+def nap(s):   # stands in for the 5 seconds between two looks: the stop comes, stays for a few looks, and ends
+    naps.append(list(ran))
+    if len(naps) == 1:
+        open(sf, "w").close()
+    if len(naps) == 4:
+        assert ns5["adb"]("-s", old_tv, "shell", "echo 1") == "" and not ns5["tv"]("input keyevent KEYCODE_POWER") and not ns5["tv"]("x", tap=True)
+        assert ns5["ask"]("echo 1") == "" and ns5["link_state"]() == "none", "no question either"
+        os.remove(sf)
+    if len(naps) == 5:
+        raise _Stop()
+
+
+ns5["time"] = type("T", (), {"sleep": staticmethod(nap), "time": staticmethod(_time.time), "strftime": staticmethod(_time.strftime), "perf_counter": staticmethod(_time.perf_counter)})
+ns5["saved_choices"] = lambda: []
+del ran[:]
+try:
+    ns5["keep_linked"]()
+except _Stop:
+    pass
+assert naps[1] == naps[3] == [["disconnect", old_tv]] and shell.stdin.killed.is_set(), "the stop closes both links once, then the TV is left alone: %r" % (naps,)
+assert naps[4][1] == ["connect", old_tv] and len(naps[4]) > 1, "opened again by the end of the stop, with no restart"
+told = [e[1] for e in ns5["EV"]]
+assert "stopped for security: nothing is sent to the TV" in told and "open again after the security stop" in told, "both are told: %r" % told
+assert len(shell.stdin.lines) == 1, "nothing went through the shell that was open"
+open(sf, "w").close()
+ns["FAILS"].clear()
+before, dropped = len(tried), len(sent)
+paired = "dev=" + made[-1]
+for who, k in ((TOKEN, {"cookie": paired}), (ADMIN, {})):
+    assert get("/" + who + "/", **k) == (200, "") and F.body == ns["STOP_PAGE"], "the service page, and no phone is paired meanwhile"
+    for part in ("vol", "tv", "privacy", "security", "song", "kb", "health", "link", "stats", "applink", "nothing"):
+        assert get("/" + who + "/" + part, **k)[0] == 503 and F.body == b"stopped", part
+    for tap in ("key/OK", "key/Power", "app/Netflix", "vol/up/3", "type/abc", "tune/off", "sec/bt/off", "link/reconnect", "song/on"):
+        assert post("/" + who + "/" + tap, **k)[0] == 503 and F.body == b"stopped", tap
+assert get("/" + TOKEN + "/")[0] == get("/wrong/")[0] == post("/wrong/key/OK")[0] == 404 and F.body == b"", "a stranger learns nothing about the stop"
+assert len(tried) == before and len(sent) == dropped, "nothing is started, opened or sent"
+for secret in (TOKEN, ADMIN, old_tv, "192."):
+    assert secret.encode() not in ns["STOP_PAGE"], "no secret and no address on the service page"
+assert b"<script" not in ns["STOP_PAGE"] and b"http://" not in ns["STOP_PAGE"] and b"https://" not in ns["STOP_PAGE"]
+os.remove(sf)
+ns["FAILS"].clear()
+assert get("/" + TOKEN + "/", cookie=paired)[0] == 200 and F.body != ns["STOP_PAGE"], "the file is gone: the remote is back, no restart"
 # Opt-in alerts file for the Telegram notifier: nothing without alerts.txt; with it, when and what, never who.
 af = os.path.join(tmp, "alerts.txt")
 assert ns["ALERTS_FILE"] == af and not os.path.exists(af)
@@ -1540,13 +1595,22 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     assert lg_ask("POST", "key/OK") == 200 and lns["TV"] == "192.0.2.77:3001", lns["TV"]
     FakeKeys.at = ""
     assert lg_ask("POST", "type/no") == 503 and lns["_lg"] is not None, "a refusal by the TV is not answered ok, and the link stays"
+    # The security stop on an LG TV: the same service page, the link closed at the first request, nothing pressed.
+    held = os.path.join(lgdir, "stop.txt")
+    open(held, "w").close()
+    n = len(FakeKeys.sent)
+    assert lns["_lg"] and lg_ask("GET", "") == 200 and LF.body == lns["STOP_PAGE"] and lns["_lg"] is None, "stopped: the link is closed"
+    assert lg_ask("POST", "key/OK") == lg_ask("GET", "health") == 503 and not lns["lg"](("ENTER",)) and lns["lg_call"]("volume") is None
+    assert len(FakeKeys.sent) == n and lns["_lg"] is None, "nothing pressed, nothing asked, the link not opened again"
+    os.remove(held)
+    assert lg_ask("POST", "key/OK") == 200 and len(FakeKeys.sent) == n + 1, "open again: the next tap opens the link"
     assert not [t for t in tried[before:] if t[0].startswith(("subprocess.", "os."))], "no adb, no program at all, on the LG way in"
     # A phone paired by the QR code is also told on the TV's own screen, and the request does not wait for the TV.
     lns["lg_note"]("SGA SecRemote: a phone was paired")
     for _ in range(100):
         if FakeKeys.sent[-1] == ("note", {"message": "SGA SecRemote: a phone was paired"}):
             break
-        _time.sleep(0.02)
+        _th.Event().wait(0.02)  # a real wait: time.sleep is a stand-in by now
     assert FakeKeys.sent[-1] == ("note", {"message": "SGA SecRemote: a phone was paired"})
     assert 'lg_note("SGA SecRemote: a phone was paired")' in open(lpath, encoding="utf-8").read().split('ev("phone paired with the QR code", ip)')[1][:200]
     # setup.py --lg: one command. It asks the TV for the wider key (once: a key that is there is kept), makes the
@@ -1710,4 +1774,7 @@ if flows:
     guides = "\n".join(open(p, encoding="utf-8").read() for p in pages)   # the Pi runbooks install from a list: for pkg in ...; do
     asked = re.findall(r"(?:apk add|apt install|apt-get install -y|dnf install)(?: -q)?((?: [a-z0-9][a-z0-9-]*)+)", guides + read("setup.py") + scripts) + re.findall(r"for (?:p|pkg) in((?: [a-z0-9][a-z0-9-]*)+); do", guides)
     assert set(" ".join(asked).split()) == want("system"), "the system programs the guides ask for are on the page"
+# The security stop on the code side (SECURITY.md): while SECURITY-STOP.md is in the repository a 0-day or a critical flaw is
+# open, and this fails on purpose, on every pull request and in every release. The change that closes it takes the file away.
+assert not os.path.exists(os.path.join(here, "SECURITY-STOP.md")), "SECURITY STOP: read SECURITY-STOP.md. Nothing is merged or released until the change that closes it"
 print("all checks passed")

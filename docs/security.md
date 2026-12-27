@@ -33,6 +33,19 @@ flowchart TD
 - **Exclusive port bind.** A second server cannot share the port, except, on Windows, a program of the same user that asks to share it (`SO_EXCLUSIVEADDRUSE` is not set; not tested).
 - **One slow connection holds up only itself.** The encrypted handshake runs in each connection's own thread, so a device that connects and sends nothing cannot stop the remote from answering the others.
 
+## The security stop
+
+With a 0-day or a critical flaw open in something the remote uses, the remote stops until it is closed. Being off is safer than being useful.
+
+| | How |
+| --- | --- |
+| Turn it on | Raspberry Pi with the [Telegram alerts](agents/pi-telegram-alerts.md): `/stop`, then the code. Any computer: create a file named `stop.txt` in the remote's folder. |
+| While it is on | Every page is a short service page. Every other request of a paired phone is answered 503, "stopped". Nothing is sent to the TV, by a tap or by the remote itself, and the links that were open are closed (Android TV within 5 seconds, LG at the first request). No phone can be paired. Who may not come in gets the same 404 as always. |
+| Turn it off | Only by hand, once the fix is installed: `/reopen` and the code, or delete `stop.txt`. No restart. |
+| On this repository | While `SECURITY-STOP.md` is here (one line on what is open), the self-check fails, so no pull request is green and no release is built. The change that closes the flaw takes the file away. |
+
+Limits: nothing turns it on by itself, a person does. It is made by the same program, so a flaw that lets someone run code on the computer goes past it: then switch the service off (`rc-service tv-remote stop`) or unplug the computer. `/update remote` asks the TV whether it answers also during a stop, because the installer needs it. The known flaws of the TV's own system do not count: only its maker can close them ([When updates stop](#when-updates-stop)).
+
 ## Known limits
 
 - The volume bar shows the level read when the Future layout opens, when the page comes back to the front and after each drag, so a change made meanwhile with another remote shows only then.

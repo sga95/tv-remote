@@ -705,7 +705,7 @@ LG_PORTS = (PORT, 8770)  # the remote, and the test page of  webos.py --remote
 # What an LG setup leaves in this folder: the TV's key and address, the two secrets, the certificate, a pairing code,
 # the paired phones, the record of alerts.
 LG_LEFT = ("webos_key.txt", "tv_webos.txt", "token.txt", "admin.txt", "cert.pem", "key.pem", "cert.pem.old", "key.pem.old",
-           "pair.txt", "device.txt", "alerts.txt")
+           "pair.txt", "device.txt", "alerts.txt", "stop.txt")
 
 
 # On the Desktop: the name (a shortcut .lnk with the icon, or a plain .cmd when a shortcut cannot be made), what it starts,

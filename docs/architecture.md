@@ -139,6 +139,7 @@ Every address starts with the secret, left out here. Anything not in the table i
 | A stalled shell is closed after | 2 seconds | one bad link cannot hold the rest |
 | Text in one go | 40 characters (`TYPE_MAX`) | titles, not documents |
 | Volume bar | 50 by day, 30 by night (`VOL_LIMITS`) | ears, and neighbours |
+| Security stop | everything, while `stop.txt` is there (`STOP_FILE`) | a 0-day or a critical flaw is open: off is safer than useful |
 
 ### Choices, and what each one costs
 

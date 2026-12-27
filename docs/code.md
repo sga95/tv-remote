@@ -47,6 +47,7 @@ Files that exist only on your computer, next to the script:
 | `trial.txt` | Only if you create it, with `on` in it: the parts not yet tried on a real TV (the Language key, the flick gesture, the song finder) can then be used. Without it they are on the page, off, as work in progress. |
 | `songfinder.txt` | Only after you pressed Song finder on the owner page: `on` or `off`. Without it the song finder is off. |
 | `tv-changes.log` | Only when the TV undid a kept choice: date, time and what changed; for Bluetooth also the TV's start reason and the app it says turned the radio on, never the radio's address or name. |
+| `stop.txt` | Only during a [security stop](security.md#the-security-stop): while it is there the remote shows the service page and sends nothing to the TV. Written and deleted by `/stop` and `/reopen`, or by you. |
 | `alerts.txt` | Only if you create it (the Telegram alerts on a Raspberry Pi do); the remote never creates it. Each security record is then added with when and what, never who: any address in the text is masked. Emptied when it grows past 64 KB. |
 
 The secret files and the key are never committed or published. `token.txt`, `admin.txt`, `device.txt`, `pair.txt` and `key.pem` are written readable by your user only; an older secret file or `key.pem` readable by everyone is closed when the remote starts. On Windows that cannot be set this way, and the rights of your user folder apply. The code holds no personal data.
