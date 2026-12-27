@@ -253,7 +253,7 @@ def numbers(c):
 # The kinds of TV nobody has tried yet (CONTRIBUTING.md has the whole table), and how long the tests of a pull request took on
 # GitHub on the day written on the picture. By hand: change them when a TV is tried, or when the times are measured again.
 WANTED = ("Sony", "TCL", "Xiaomi", "Hisense", "Shield", "Chromecast", "a newer LG", "Android 15")
-MEASURED = ("2026-12-27", ("21 s", "every check,", "and the guides too"), ("90 s", "8,400 combinations,", "60 sizes of screen"), ("5 min", "every switch,", "on 6 virtual TVs"))
+MEASURED = ("2026-12-27", ("21 s", "every check,", "and the guides too"), ("81 s", "8,400 combinations,", "60 sizes of screen"), ("5 min", "every switch,", "on 6 virtual TVs"))
 
 
 def contributing():

@@ -27,7 +27,7 @@ Measured on 2026-12-27 on a computer with four processors.
 | `off` | 21 keys and four switches with the TV off, then on again | 3 |
 | `screens` | five layouts and the left hand on 60 sizes of screen, from a closed folding phone to a 4K monitor: nothing cut, nothing over something else, the remote in one screen; then turned, resized, and with the keyboard open | 16 |
 
-More than 8,400 combinations and 360 looks at the screen in 85 seconds, because the parts that only wait run side by side. It runs on every push to a pull request and to main, and before every release.
+More than 8,400 combinations and 360 looks at the screen in about 80 seconds, because the parts that only wait run side by side. It runs on every push to a pull request and to main, and before every release.
 
 To press each of `n` keys after each other one takes `n x n` presses, not twice as many: the order is chosen so that every press ends one pair and starts the next.
 
@@ -40,8 +40,9 @@ All fixed in 3.4.1. None had been noticed in daily use.
 | Text typed on the phone, then Home at once: Home reached the TV first and the letters after it, on another screen. With Prime Video, where the text opens its search, Prime would have opened again by itself. | The letters wait 0.4 s; the keys of the remote did not wait for them. |
 | A second finger that only touched the volume bar moved the volume: from 20 to 30, or down to 7. | The bar followed any finger. Now it follows the first one, like the touchpad. |
 | A very quick swipe on the touchpad could count as OK. | Its last movement was told only when the finger left, and was not looked at. |
-| With the left hand chosen, the Smart layout wrote `+Vol`, `-Vol`, `+Ch` and `-Ch`. | The mirrored page also read the words from right to left. |
 | After a tap and a very quick swipe the page itself could scroll, and the next taps landed on other keys. | The touchpad trusted the style of the page to stop that. Now it takes the whole touch. |
+
+One more was seen in the pictures taken while the screens were checked: with the left hand chosen, the Smart layout wrote `+Vol` and `-Ch`, because the mirrored page also read the words from right to left.
 
 And one that works though nobody planned it: with a finger resting on the touchpad, pushed to one side, the TV keeps scrolling while another finger changes the volume or presses any other key. Seen in this test, not yet on a real TV.
 
