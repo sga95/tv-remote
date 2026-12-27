@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27 (Code from outside: the standard)
+- Asked by the owner on 2026-12-27 ("Prendiamo il meglio di ogni strategia", "possiamo creare una standard"). New page [Code from outside](docs/outside-code.md): six rules for every name the project takes from outside (do without, freeze what stays, name what cannot be frozen, a test and not a promise, a new name is the owner's decision, the price is written), and three tables with everything this repository takes today. Rules 1 and 4 were already the way of this repository, rule 2 the way of the owner's website: the page puts the two together.
+- `test_remote_fast.py` keeps the page true: it compares the tables with the five workflows, the build scripts, `install.cmd` and the guides. An action from outside passes only with its full commit and a line on the page (today there is none). A line that installs a package by name, a download without its SHA-256, a host, a runner image, an Android image, a winget program or a system program that is not on the page fails, and so does a name on the page that is no longer used. Tried by breaking one rule at a time in a copy: 14 broken copies failed with the right message; the untouched copy, and a copy with an action both fixed and listed, passed.
+- The checks now also run on a pull request that changes a workflow, `android/build.sh`, `install.cmd` or the page, not only on a change to the code and before a release.
+- Nothing changes in the remote, so there is no new version. The names that are not frozen (GitHub's runner images, Google's Android images, the three programs winget installs, the system programs the guides ask for) are used as before: now they are listed, with who answers for each.
+- [Checked claims](docs/proof.md) has one more line: 36 of 52 claims tested.
+
 ## 3.3.1 (2026-12-26)
 An app button works during the screensaver too, and the tests before a release take two minutes less.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives.

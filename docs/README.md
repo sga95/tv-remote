@@ -20,6 +20,7 @@ Start from what you want to do.
 | how the program is built | [Architecture, levels 1 and 2](architecture.md#level-1-high-level-design) |
 | who can get in, and what stays open | [Security model](security.md) |
 | which promises are tested, and which are not | [Checked claims](proof.md) |
+| what it takes from outside, and how that is held still | [Code from outside](outside-code.md) |
 | the evidence itself | [traffic capture](proofs/capture-2026-11-18.md), [outbound rule](proofs/outbound-rule-2026-11-18.md), [Bluetooth](proofs/bluetooth-2026-12-14.md) |
 
 | I want to work on it | Page |
