@@ -1,0 +1,26 @@
+# Quick checks: the two test scripts, on every pull request, whatever it changes. Seconds, not minutes.
+# The tests read more than the code: the guides (every link), the workflows and the build scripts
+# (docs/outside-code.md). The virtual TVs (virtual-tvs.yml) run only when the code changes, so without
+# this a pull request on the docs or on a workflow ran no test at all. No third-party action.
+name: Quick checks
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test
+        env:
+          REF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src && git checkout --quiet "$REF"
+          python3 test_remote_fast.py
+          python3 test_webos.py

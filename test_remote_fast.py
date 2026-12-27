@@ -1681,4 +1681,33 @@ for name in ("remote_fast.py", "setup.py"):
     code = open(os.path.join(here, name), encoding="utf-8").read()
     assert code.count("text=True") == code.count('text=True, errors="replace"') > 0, name + ": text=True without errors=replace"
 assert b"attivit\x85 1234".decode("utf-8", errors="replace").split()[1] == "1234"
+# Code from outside (docs/outside-code.md: Dogana, the standard). An action from outside is fixed by its full commit and listed,
+# or it is not used; no line installs a package by name; every download carries its SHA-256; and each name that cannot
+# be frozen is on the page. A name used and not listed, or listed and no longer used, fails here. Repository only: the
+# download holds no workflow.
+flows = sorted(glob.glob(os.path.join(here, ".github", "workflows", "*.yml")))
+if flows:
+    read = lambda *p: open(os.path.join(here, *p), encoding="utf-8").read()
+    table = read("docs", "outside-code.md").split("\n## This repository\n")[1].split("\n## ")[0]
+    listed = {n for cell in re.findall(r"^\| (`[^|]*)\|", table, re.M) for n in re.findall(r"`([^`]+)`", cell)}
+    kind = lambda n: ("action" if "/" in n else "host" if re.fullmatch(r"[a-z0-9.-]+\.[a-z]+", n) else "winget" if "." in n else "runner" if re.match(r"(ubuntu|macos|windows)-", n)
+                      else "sdk" if n in ("platform-tools", "emulator") or n.startswith("system-images;") else "system")
+    want = lambda k: {n for n in listed if kind(n) == k}
+    work = "\n".join(open(p, encoding="utf-8").read() for p in flows)
+    files = [p for e in ("sh", "cmd") for p in glob.glob(os.path.join(here, "**", "*." + e), recursive=True)]
+    scripts = work + "\n".join(open(p, encoding="utf-8").read() for p in files)
+    outside = [u for u in re.findall(r"^\s*-?\s*uses:\s*(\S+)", work, re.M) if not u.startswith("./")]
+    assert all(re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", u) for u in outside) and {u.split("@")[0] for u in outside} == want("action"), "an action from outside: its full commit and a line in docs/outside-code.md, or not used: %s" % outside
+    assert not re.search(r"\b(pip3?|npm|pnpm|yarn|gem|cargo|go) +(install|add|i)\b|\bnpx +\S|\| *(sudo +)?(ba)?sh\b", scripts), "no line installs a package by name or pipes a download into a shell"
+    assert set(re.findall(r"https?://([A-Za-z0-9.-]+)", scripts)) == want("host"), "the hosts the workflows and the scripts name are the ones on the page"
+    assert set(re.findall(r"https://github\.com/([^\s\"]+)", scripts)) == {"$GITHUB_REPOSITORY.git"}, "from github.com the workflows take this repository and nothing else"
+    assert [os.path.relpath(p, here).replace(os.sep, "/") for p in files if re.search(r"\b(curl|wget|Invoke-WebRequest|iwr)\b", open(p, encoding="utf-8").read())] == ["android/build.sh"] and not re.search(r"\b(curl|wget)\b", work), "one script downloads, no workflow does"
+    build = read("android", "build.sh")
+    assert len(re.findall(r"^\s*fetch \"?https://", build, re.M)) == len(set(re.findall(r"\b[0-9a-f]{64}\b", build))) > 0 and "sha256sum --check" in build and build.count("curl -") == 1, "android/build.sh: every download goes through fetch, with its SHA-256 written in the script"
+    assert set(re.findall(r"^\s*runs-on:\s*(\S+)", work, re.M)) == want("runner"), "the runner images are the ones on the page"
+    assert set(re.findall(r'"([^"$ ]+)"', " ".join(re.findall(r'sdkmanager" --install ([^<\n]*)', work)))) | set(re.findall(r'image: "([^"]+)"', work)) == want("sdk"), "what Google's installer takes is on the page"
+    assert set(re.findall(r'MISSING=%MISSING% (\S+)"', read("install.cmd"))) == want("winget"), "the three programs of install.cmd are on the page"
+    guides = "\n".join(open(p, encoding="utf-8").read() for p in pages)   # the Pi runbooks install from a list: for pkg in ...; do
+    asked = re.findall(r"(?:apk add|apt install|apt-get install -y|dnf install)(?: -q)?((?: [a-z0-9][a-z0-9-]*)+)", guides + read("setup.py") + scripts) + re.findall(r"for (?:p|pkg) in((?: [a-z0-9][a-z0-9-]*)+); do", guides)
+    assert set(" ".join(asked).split()) == want("system"), "the system programs the guides ask for are on the page"
 print("all checks passed")
