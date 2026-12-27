@@ -81,7 +81,7 @@ assert post("/" + TOKEN + "/key/OK; reboot", cookie="dev=" + cookie)[0] == 404, 
 assert post("/" + TOKEN + "/snd/Evil", cookie="dev=" + cookie)[0] == 404
 assert post("/" + TOKEN + "/key/7", cookie="dev=" + cookie)[0] == 200 and sent[-1].endswith("KEYCODE_7"), "number pad"
 assert post("/" + TOKEN + "/key/Audio", cookie="dev=" + cookie)[0] == 200 and sent[-1].endswith("KEYCODE_MEDIA_AUDIO_TRACK"), \
-    "Audio: the next audio track, for the original language"
+    "Audio: the next audio track, or the list of the app on screen"
 assert post("/" + TOKEN + "/vol/down/2", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "input keyevent KEYCODE_VOLUME_DOWN & input keyevent KEYCODE_VOLUME_DOWN & ", "volume bar presses the volume key"
 assert post("/" + TOKEN + "/vol/up/6", cookie="dev=" + cookie)[0] == 404, "at most 5 volume steps per request"
 assert post("/" + TOKEN + "/vol/up/1; reboot", cookie="dev=" + cookie)[0] == 404, "volume steps come from a fixed table"
@@ -412,11 +412,14 @@ assert "press Power to turn the TV off" not in owner_page, "Power is standby: it
 words = re.findall(r'<button (?:disabled data-wip title="Work in progress" )?class="ic[^>]*aria-label="([^"]+)"><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
 assert all(spoken == shown for spoken, shown in words) and [shown for _, shown in words] == \
     ["Back", "Home", "Menu", "Keyboard", "Language", "Vol+", "Mute", "Vol-", "Standby", "Play/Pause", "Input", "Ch+", "Ch-"], "a word under every icon"
-# What nobody has tried on a real TV yet stays in its place, switched off, and says so: the Language key, the flick, the song finder.
+# What nobody has tried on a real TV yet stays in its place, switched off, and says so: the flick, the song finder.
 off = lambda p: [re.search(r"id=\w+|data-g=\d|aria-label=\"[^\"]+|onclick=\"[^\"]+", b)[0] for b in re.findall(r"<button disabled data-wip[^>]*>", p)]
-assert not ns["TRIAL"] and off(plain_page) == ['aria-label="Language', "data-g=0", "data-g=1", "id=sngb"] and off(owner_page)[-1] == "id=sngo", off(plain_page)
+assert not ns["TRIAL"] and off(plain_page) == ["data-g=0", "data-g=1", "id=sngb"] and off(owner_page)[-1] == "id=sngo", off(plain_page)
 assert plain_page.count("data-wip>Work in progress</p>") == 2 and "querySelector('#gst [data-wip]') && localStorage.gest" in plain_page, "a flick saved on earlier is off too"
 assert "if (document.querySelector('#' + id + '[data-wip]')) return;" in plain_page, "and nothing is asked for it"
+# Off means that nothing is sent: `disabled` stops a click, not the finger landing, so a key that is off carries no command at all.
+acts = lambda p: [b for b in re.findall(r"<button disabled[^>]*>", p) if "onpointer" in b or "ontouch" in b or "onmouse" in b]
+assert acts(plain_page) == acts(owner_page) == [] and """onpointerdown="k('Audio')" aria-label="Language\"""" in plain_page, "Language is on: tried on a real TV"
 ns["TRIAL"] = True
 assert "<button disabled data-wip" not in ns["page"]("x", True) and "data-wip>Work" not in ns["page"]("x", True), "trial.txt with on: everything can be tried"
 ns["TRIAL"] = False
@@ -1543,8 +1546,9 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     # The same page as on Android TV: the same words and buttons in the same order; what needs adb is off and says so.
     bare = lambda p: re.sub(r" &middot; Work in progress|<script>.*?</script>|<p id=\w+[^>]*>[^<]*</p>| disabled| data-wip| title=\"Work in progress\"| class=lg", "", p, flags=re.S)
     lg_page, tv_page = lns["page"]("x", True), ns["page"]("x", True)
-    assert bare(lg_page) == bare(tv_page), "one page for every TV"
-    assert set(off(lg_page)) - set(off(tv_page)) == {'aria-label="Play/Pause'} | {"onclick=\"s('%s',this)" % x for x in ns["SND"]} | {"id=" + x for x in
+    keys_off = lambda p: p.replace(""" onpointerdown="k('Audio')\"""", "").replace(""" onpointerdown="k('Play/Pause')\"""", "")
+    assert bare(lg_page) == keys_off(bare(tv_page)) != bare(tv_page) and acts(lg_page) == [], "one page for every TV; the two keys that are off send nothing"
+    assert set(off(lg_page)) - set(off(tv_page)) == {'aria-label="Play/Pause', 'aria-label="Language'} | {"onclick=\"s('%s',this)" % x for x in ns["SND"]} | {"id=" + x for x in
         ("mic", "cam", "rev", "cast", "adl", "ext", "kex", "btb", "tunebtn", "rst", "offb")}, off(lg_page)
     assert "Sound &middot; Work in progress" in lg_page and lg_page.count("data-wip>Work in progress</p>") == 5 and "Sound &middot;" not in tv_page
     assert lg_ask("POST", "key/OK") == 200 and FakeKeys.sent == ["ENTER"] and FakeKeys.opened == [("192.0.2.9", False)], "one key, the TV never made to ask"

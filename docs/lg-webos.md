@@ -173,7 +173,7 @@ What can be measured: the TV's remote service gives no memory figure. It gives w
 | Keyboard | With the wider key: types into the field that is open on the TV (a search box), deletes, sends Enter. Letters, digits and spaces only, as on Android. |
 | App buttons | With the wider key: the ones the TV has installed. The others leave no hole. |
 | Removing an app | Not in the remote: it is done on the TV, with its own remote. |
-| Play/Pause, Language | In their place, off, marked WIP. The TV has separate Play and Pause keys and does not say which is due; in most apps OK does it. |
+| Play/Pause, Language | In their place, off, marked WIP: a tap sends nothing. The TV has separate Play and Pause keys and does not say which is due; in most apps OK does it. |
 | Sound, Song, Privacy, Security, Optimize TV, Clean restart, Turn off completely | In their place, off, marked **Work in progress**: on Android they read or change the system through adb. Nothing is asked of the TV for them. |
 | Known flaws | Shows the LG's own: model, webOS version and firmware as the TV states them, how the remote is let in, and the known flaws of the service it uses (section 10), each marked "confirmed on this generation" or "not tried on this version". Nothing is tried on the TV. |
 

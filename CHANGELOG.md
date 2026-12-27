@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.4.1 (2026-12-27)
+The Language key is on: with Netflix playing it opens the list of audio and subtitle languages. And a button that is off now really does nothing.
+What changes for you: on the Pi, send `/update remote` and send back the code it gives. Then reload the remote's page on the phone.
+
+- **The Language key is on, on Android TV.** The owner pressed it on 2026-12-27 while Netflix was playing: Netflix opened its own list, subtitles above and audio below, with the original language in it. So the key is tried on a real TV and is no longer marked WIP. It was made for "the next audio track"; what happens is up to the app on screen. Other apps and the TV's channels are not tried yet. On an LG it stays off.
+- **Fixed: a button marked WIP could still send its key.** That is how it was found: the Language key was grey and worked all the same. A browser stops a click on a button that is off, but not the finger landing on it, and the keys of the remote act when the finger lands. Two buttons were like this: Language, and Play/Pause on an LG, where the remote refused it and nothing reached the TV. Now a button that is off carries no command.
+- Checked in Chromium at phone size: every visible button tapped in all five layouts, the name on it compared with what it sends, and every button that is off tapped on the Android TV page and on the LG page: before, three taps sent a request; now none. A new check in the tests fails without the fix.
+- **Tried on the owner's Raspberry Pi and TV on 2026-12-27**: `/stop` and `/reopen` of 3.4.0, and an app opened during the screensaver, fixed in 3.3.1. Both notes below said "not yet tried".
+- New pictures of the page, with the Language key on.
+
 ## 3.4.0 (2026-12-27)
 A security stop: with a 0-day or a critical flaw open, the remote stops, says why on a service page, and stays off until it is closed.
 What changes for you: on the Pi, send `/update all` and send back the code it gives.

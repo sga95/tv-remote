@@ -76,7 +76,7 @@ KEYS = {  # button name -> Android key code
     "Vol+": "KEYCODE_VOLUME_UP", "Vol-": "KEYCODE_VOLUME_DOWN", "Mute": "KEYCODE_VOLUME_MUTE",
     "Ch+": "KEYCODE_CHANNEL_UP", "Ch-": "KEYCODE_CHANNEL_DOWN",
     "Play/Pause": "KEYCODE_MEDIA_PLAY_PAUSE", "Input": "KEYCODE_TV_INPUT",
-    "Audio": "KEYCODE_MEDIA_AUDIO_TRACK",  # the next audio track: on a channel or film with two, the original language
+    "Audio": "KEYCODE_MEDIA_AUDIO_TRACK",  # the next audio track, or the app's own list of them (Netflix opens Audio and Subtitles)
     "Pause": "KEYCODE_MEDIA_PAUSE",  # not on the page: for phone automations (pause only, never toggles)
     "Enter": "KEYCODE_ENTER",        # the keyboard's Search button
 }
@@ -2630,9 +2630,12 @@ def page(tok, admin=False, app=""):
     Every name written into the page comes from the tables in this file, never from a visitor."""
     def wip(html, off):
         """The same block, switched off and marked "Work in progress" when `off`: not tried on a real TV yet (trial.txt with
-        "on" in it switches those on), or only for Android TV while the TV is an LG. The page looks the same for every TV."""
+        "on" in it switches those on), or only for Android TV while the TV is an LG. The page looks the same for every TV.
+        The key's own command goes too: `disabled` stops a click, but a phone still reports the finger landing (pointerdown),
+        so until 3.4.1 a key that was off went on sending."""
         if not off:
             return html
+        html = re.sub(r' onpointerdown="[^"]*"', "", html)
         html = re.sub("<button (?!class=q)", '<button disabled data-wip title="Work in progress" ', html.replace(" disabled", ""))
         html = html.replace("<h2 class=snd>Sound", "<h2 class=snd>Sound &middot; Work in progress")
         return re.sub(r"(<p id=\w+)>[^<]*</p>", r"\1 data-wip>Work in progress</p>", html)
@@ -2657,7 +2660,7 @@ def page(tok, admin=False, app=""):
         f'<section class=pad id=pad role=application aria-label="Touchpad: swipe to move, tap to select">{arrows}<i class=ring></i><i class=ghost></i></section>'
         f'<section class=dp>{dpad}</section>'
         f'<section class=nav>{key("Back")}{key("Home")}{key("Menu")}'
-        f'{key("Keyboard", act="kbOpen()")}{wip(key("Audio", word="Language"), not TRIAL or WEBOS)}</section>'
+        f'{key("Keyboard", act="kbOpen()")}{wip(key("Audio", word="Language"), WEBOS)}</section>'
         '<section class=dock>'
         f'<div class=pill>{key("Vol+", "v")}<div id=vol role=slider aria-label="Volume: drag up or down"><i></i><b>--</b></div>{key("Mute")}{key("Vol-", "v")}</div>'
         f'<div class=mid>{key("Power", "pw", word="Standby", act="standby()")}{wip(key("Play/Pause"), WEBOS)}{key("Input")}</div>'
