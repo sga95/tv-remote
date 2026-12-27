@@ -1553,6 +1553,7 @@ ICONS = {
     "Play/Pause": _i('<path d="M4 5l8 7-8 7z"/><path d="M17 5v14M21 5v14"/>'),
     "Ch+": CHEV,
     "Ch-": _i('<path d="M6 9l6 6 6-6"/>'),
+    "!": _i('<path d="M12 5v9M12 18.5v.01"/>'),  # in the question before a critical button
 }
 
 CSS = """
@@ -1587,6 +1588,17 @@ button:disabled{opacity:.4}  /* nothing to act on (for example: no camera found)
 button[aria-busy]:disabled{opacity:1;color:var(--tx)}  /* at work: see flip() */
 button[aria-busy]::after{content:"";flex:none;width:12px;height:12px;margin-left:8px;border:2px solid;border-right-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
 @keyframes turn{to{transform:rotate(1turn)}}
+/* The question before a critical button (see sure() in the script): the remote's own window, so it takes the colours and the letters of
+   the layout in use. The padding is on the inner box: a tap on the dialog itself is then a tap outside the window. */
+#sure{border:0;padding:0;background:none;color:var(--tx);font:inherit;width:min(340px,calc(100vw - 32px))}
+#sure::backdrop{background:#000b;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#sure div{background:var(--s);border:1px solid var(--bd);border-radius:26px;padding:22px 20px 18px;text-align:center}
+#sure i{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;color:#ff6b5e;background:#ff6b5e24}
+#sure b{display:block;font-size:18px;margin-bottom:8px}
+#sure p{margin:0 0 18px;font-size:14px;line-height:1.45;color:var(--tx);opacity:.8}
+#sure section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#sure button{height:52px;font-size:16px}
+#sure button:last-child{background:#c22d24;border-color:#c22d24;color:#fff;font-weight:600}
 [hidden]{display:none!important}  /* what this TV does not have (an app that is not installed, the sound presets) */
 svg{width:24px;height:24px}
 .ic{flex-direction:column;gap:3px;padding:0}  /* a key: the icon and, under it, the word that says what it does */
@@ -1766,10 +1778,29 @@ const T = '@TOK@';
 const press = path => { navigator.vibrate && navigator.vibrate(10); fetch('/'+T+'/'+path, {method: 'POST'}).then(r => { if (r.status == 503) readLink(); }).catch(() => {}); };
 const k = name => press('key/' + encodeURIComponent(name));   // a remote key
 const a = name => press('app/' + encodeURIComponent(name));   // open an app
-// Critical buttons ask a second time (confirm) before they act: what the phone cannot undo, and what takes a protection away.
+// The question before a critical button, in the remote's own window. Only a tap on the red button is a yes: Cancel, Esc and a tap
+// outside are a no. For the first 0.4 s it hears nothing, so a double tap on the key that asked cannot answer it.
+// The page goes on while it waits: what will be sent is decided before the question, and a yes is always sent, also when the panel
+// behind it has lost the TV in the meantime and greyed its buttons.
+const box = document.getElementById('sure');
+let askedAt = 0;
+const reply = yes => { if (Date.now() - askedAt > 400) box.close(yes ? 'yes' : ''); };
+const sure = (title, text, word) => new Promise(answer => {
+  if (!box.showModal) return answer(confirm(title + ' ' + text));   // a browser from before 2022: its own question
+  if (box.open) return answer(false);
+  const [power, mark] = box.querySelectorAll('svg'), off = ['Standby', 'Turn off', 'Restart'].includes(word);
+  power.toggleAttribute('hidden', !off); mark.toggleAttribute('hidden', off);
+  box.querySelector('b').textContent = title; box.querySelector('p').textContent = text;
+  box.querySelector('button:last-child').textContent = word;
+  box.returnValue = ''; askedAt = Date.now();
+  box.onclose = () => { if (!box.open) answer(box.returnValue == 'yes'); };   // open again: the late word of the question before this one
+  box.showModal();
+});
+box.onclick = e => { if (e.target == box) reply(false); };
+// Critical buttons ask a second time (sure) before they act: what the phone cannot undo, and what takes a protection away.
 // Standby is one: Android's power key, not a shutdown, but a TV in standby usually stops answering over the network.
 // The key is a toggle: a TV already in standby that still answers wakes up.
-const standby = () => { if (confirm('Put the TV in standby? The phone usually cannot wake it: you need the TV\\'s own remote or button. A TV already in standby that still answers wakes up instead.')) k('Power'); };
+const standby = async () => { if (await sure('Put the TV in standby?', 'The phone usually cannot wake it: you need the TV\\'s own remote or button. A TV already in standby that still answers wakes up instead.', 'Standby')) k('Power'); };
 // A sound preset: send it, mark its button at once, then ask the TV which one it has: the mark follows the answer.
 const s = (name, el) => { press('snd/' + encodeURIComponent(name)); el.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el)); setTimeout(readTv, 1500); };
 // Light an element up for a moment (feedback for swipes and taps).
@@ -2064,17 +2095,18 @@ const showPrivacy = j => {
 // (phone off the Wi-Fi, the remote's computer asleep) is shown as "no answer", never left on "Asking the TV...".
 const readPrivacy = () => ask('pvt', 'privacy', ['mic', 'cam'], privacy, showPrivacy);
 // A switch: ask for the opposite of what the TV last reported, then read the TV again.
-const priv = what => {
-  if (!privacy || document.getElementById(what).disabled) return;
-  if (privacy[what + '_blocked'] && !confirm('Remove the block? Apps with the permission can use the ' + (what == 'mic' ? 'microphone' : 'camera') + ' again.')) return;
+const priv = async what => {
+  const el = document.getElementById(what);
+  if (!privacy || el.disabled) return;
   const block = !privacy[what + '_blocked'];
+  if (!block && !await sure('Remove the block?', 'Apps with the permission can use the ' + (what == 'mic' ? 'microphone' : 'camera') + ' again.', 'Remove')) return;
   flip({panel: 'pvt', all: ['mic', 'cam', 'rev'], id: what, label: (what == 'mic' ? 'Microphone' : 'Camera') + (block ? ': blocking' : ': allowing'), path: 'priv/' + what + '/' + (block ? 'block' : 'allow'),
     wait: 700, part: 'privacy', show: showPrivacy, done: j => j[what + '_blocked'] == block});
 };
 // Revoke all: take the microphone and camera permission away from every app, then read the TV again (it needs a few seconds).
 // Android may refuse for some apps, so there is no "done" to wait for: the list that comes back says who still holds one.
-const revoke = el => {
-  if (el.disabled || !confirm('Take the microphone and camera permission away from the apps that hold it? There is no undo button, and an app on screen may restart.')) return;
+const revoke = async el => {
+  if (el.disabled || !await sure('Revoke all permissions?', 'The apps that hold the microphone and camera permission lose it. There is no undo button, and an app on screen may restart.', 'Revoke')) return;
   flip({panel: 'pvt', all: ['mic', 'cam', 'rev'], id: 'rev', label: 'Revoking', path: 'priv/apps/revoke', wait: 5000, part: 'privacy', show: showPrivacy, done: () => true});
 };
 // Reading takes the TV about 2 seconds, so it is done when the panel scrolls into view, not on every page load.
@@ -2179,16 +2211,16 @@ const help = (id, q) => {
 };
 const readSecurity = () => ask('sct', 'security', SECB, secState, showSecurity);
 // A switch: ask for the opposite of what the TV last reported, then read the TV again (Cast needs a few seconds to start or stop).
-const secure = what => {
-  const id = {cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex', bt: 'btb'}[what];
-  if (!secState || document.getElementById(id).disabled) return;
-  const ask = what == 'bt' ? (secState.bt == 'on' ? 'Turn the Bluetooth of the TV off? Bluetooth remotes, headphones and speakers stop working, the TV\\'s own remote too if it is a Bluetooth one.'
-      : 'Turn the Bluetooth of the TV on? The flaws that arrive by radio are open again.')
-    : what == 'keys' && secState.keys != 'never' ? 'Never let accepted remote keys expire? A key accepted on the TV then works until someone removes it.' : '';
-  if (ask && !confirm(ask)) return;
+const secure = async what => {
+  const id = {cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex', bt: 'btb'}[what], el = document.getElementById(id);
+  if (!secState || el.disabled) return;
+  const question = what == 'bt' ? (secState.bt == 'on' ? ['Turn the Bluetooth of the TV off?', 'Bluetooth remotes, headphones and speakers stop working, the TV\\'s own remote too if it is a Bluetooth one.', 'Turn it off']
+      : ['Turn the Bluetooth of the TV on?', 'The flaws that arrive by radio are open again.', 'Turn it on'])
+    : what == 'keys' && secState.keys != 'never' ? ['Never let accepted remote keys expire?', 'A key accepted on the TV then works until someone removes it.', 'Never expire'] : null;
   const [name, field, now] = {ads: ['Ad limit request', 'ads_limited', secState.ads_limited], keys: ['Key expiry', 'keys', secState.keys]}[what]
     || [{cast: 'Cast', unused: 'Unused services', bt: 'Bluetooth'}[what], what, secState[what]];
   const next = what == 'ads' ? !now : what == 'keys' ? (now == 'never' ? 'week' : 'never') : now == 'on' ? 'off' : 'on';
+  if (question && !await sure(...question)) return;
   flip({panel: 'sct', all: SECB, id, label: name + ': ' + (what == 'ads' || what == 'keys' ? 'changing' : 'turning ' + next),
     path: 'sec/' + what + '/' + (what == 'ads' ? (next ? 'limit' : 'free') : next),
     wait: what == 'cast' ? 7000 : 800, part: 'security', show: showSecurity, done: j => j[field] == next});
@@ -2341,7 +2373,7 @@ const worse = (was, now) => {
   return found;
 };
 const restart = async el => {
-  if (el.disabled || !confirm('Restart the TV now? It takes about a minute and stops whatever is playing.')) return;
+  if (el.disabled || !await sure('Restart the TV now?', 'It takes about a minute and stops whatever is playing.', 'Restart')) return;
   const text = document.getElementById('opt'), optimize = document.getElementById('tunebtn');
   el.disabled = optimize.disabled = restarting = true;   // one job at a time: no second restart, no Optimize, no refresh
   try {
@@ -2373,7 +2405,7 @@ const restart = async el => {
 // Turn off completely: a real shutdown, unlike the Standby key. The TV may not be reachable again from here, so it asks first.
 // Whether the TV obeyed is not assumed: half a minute later it is asked again, and the page says what came back.
 const shutdown = async el => {
-  if (el.disabled || !confirm('Turn the TV off completely? Android shuts down. The phone cannot turn it on again: use the TV\\'s own remote or button, or the plug.')) return;
+  if (el.disabled || !await sure('Turn the TV off completely?', 'Android shuts down. The phone cannot turn it on again: use the TV\\'s own remote or button, or the plug.', 'Turn off')) return;
   const text = document.getElementById('opt');
   el.disabled = restarting = true;   // no refresh may write over the answer
   try {
@@ -2409,8 +2441,8 @@ const showLink = j => {
     + (j.moved ? ' A device that claims to be your TV answers at ' + j.moved + '. Use it only if your TV is on now.' : ''); }
   if (mv) mv.hidden = !j.moved;
 };
-const moveTv = () => {
-  if (!confirm('Use the new address? Every key then goes to the device that answers there. Say yes only if your TV is on now.')) return;
+const moveTv = async () => {
+  if (!await sure('Use the new address?', 'Every key then goes to the device that answers there. Say yes only if your TV is on now.', 'Use it')) return;
   press('link/move'); setTimeout(readLink, 3000);
 };
 // /link is answered 503 only while the remote is stopped for security: the page is loaded again and is then the service page.
@@ -2721,7 +2753,9 @@ def page(tok, admin=False, app=""):
         '<section class="sw act"><button id=offb onclick="shutdown(this)">Turn off completely</button><button class=q onclick="help(\'offb\',this)" aria-label="What Turn off completely does">?</button></section><p class=hlp hidden></p>', WEBOS)
         + (f'<a id=app href="{app}">Open in the app</a>' if admin and app else "")
         + ("<pre id=st></pre>" if admin else "")
-        + (f'<p id=ver>tv-remote {VERSION} {CHANNEL}</p>' if VERSION else "") + '</footer>')
+        + (f'<p id=ver>tv-remote {VERSION} {CHANNEL}</p>' if VERSION else "") + '</footer>'
+        f'<dialog id=sure role=alertdialog aria-labelledby=surt aria-describedby=surp><div><i>{ICONS["Power"]}{ICONS["!"]}</i><b id=surt></b><p id=surp></p>'
+        '<section><button onclick="reply(false)">Cancel</button><button onclick="reply(true)"></button></section></div></dialog>')
     script = JS.replace("@TOK@", tok).replace("@TYPE_MAX@", str(TYPE_MAX)).replace("@LIMITS@", json.dumps(VOL_LIMITS)) + (STATS_JS if admin else "")
     return ('<!doctype html><html' + (" class=lg" if WEBOS else "") + '><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
             '<meta name=color-scheme content=dark><meta name=theme-color content="#0a0a0f"><meta name=apple-mobile-web-app-capable content=yes>'

@@ -1,12 +1,14 @@
 # Changelog
 
 ## 3.4.1 (2026-12-27)
-The Language key is on: with Netflix playing it opens the list of audio and subtitle languages. And a button that is off now really does nothing.
+The Language key is on: with Netflix playing it opens the list of audio and subtitle languages. And a button that is off now really does nothing. The question before a critical button has the look of the remote.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives. Then reload the remote's page on the phone.
 
 - **The Language key is on, on Android TV.** The owner pressed it on 2026-12-27 while Netflix was playing: Netflix opened its own list, subtitles above and audio below, with the original language in it. So the key is tried on a real TV and is no longer marked WIP. It was made for "the next audio track"; what happens is up to the app on screen. Other apps and the TV's channels are not tried yet. On an LG it stays off.
 - **Fixed: a button marked WIP could still send its key.** That is how it was found: the Language key was grey and worked all the same. A browser stops a click on a button that is off, but not the finger landing on it, and the keys of the remote act when the finger lands. Two buttons were like this: Language, and Play/Pause on an LG, where the remote refused it and nothing reached the TV. Now a button that is off carries no command.
 - Checked in Chromium at phone size: every visible button tapped in all five layouts, the name on it compared with what it sends, and every button that is off tapped on the Android TV page and on the LG page: before, three taps sent a request; now none. A new check in the tests fails without the fix.
+- **New: the question before a critical button is the remote's own window.** Asked by the owner on 2026-12-27: the grey box of the browser cannot be given a colour or a font. Now Standby, Turn off completely, Clean restart, Revoke, Bluetooth, Key expiry, unblocking the microphone or the camera and Use the new address ask in the colours and letters of the layout in use, with the name of the action on the red button. Only that button is a yes. For the first 0.4 s the window hears nothing, so a double tap on Standby cannot confirm itself. A browser that does not know such windows (before 2022) shows its own box, as before.
+- Checked in Chromium at phone size, in all five layouts: each of the ten questions answered in five ways (Cancel, outside, Esc, too early, yes), 556 checks. Two mistakes of the new window were found this way and fixed before the release: a yes was lost when the panel behind it lost the TV while the question was open, and when a question was opened right after another was closed.
 - **Tried on the owner's Raspberry Pi and TV on 2026-12-27**: `/stop` and `/reopen` of 3.4.0, and an app opened during the screensaver, fixed in 3.3.1. Both notes below said "not yet tried".
 - New pictures of the page, with the Language key on.
 

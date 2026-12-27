@@ -405,7 +405,13 @@ for p in (owner_page, plain_page):
 for start, sends in (("const standby =", "k('Power')"), ("const shutdown =", "press("), ("const priv =", "press("), ("const revoke =", "press("), ("const secure =", "press("),
                      ("const moveTv =", "press("), ("const restart =", "press(")):
     body = owner_page.split(start, 1)[1]
-    assert 0 <= body.find("confirm(") < body.index(sends), start + " asks for a confirmation first"
+    assert 0 <= body.find("await sure(") < body.index(sends), start + " asks for a confirmation first"
+# The question is the remote's own window: Cancel comes first, a tap in the first 0.4 s is not heard, anything but the red button is a no.
+for p in (owner_page, plain_page):
+    assert p.count("confirm(") == 1 and "if (!box.showModal) return answer(confirm(" in p, "the browser's own question only where there is no other"
+    assert p.count("<dialog id=sure ") == 1 and p.index('onclick="reply(false)">Cancel') < p.index('onclick="reply(true)"'), "Cancel first"
+    assert "if (Date.now() - askedAt > 400) box.close(yes ? 'yes' : '')" in p and "box.returnValue = ''; askedAt" in p and "if (!box.open) answer(box.returnValue == 'yes')" in p, "yes only from the red button"
+    assert not re.search(r"await sure\(.*\) \|\| ", p), "a yes is always sent: nothing that changed behind the question drops it"
 assert owner_page.count("k('Power')") == 1 and 'onclick="standby()"' in plain_page, "Standby goes through its question only"
 assert "press Power to turn the TV off" not in owner_page, "Power is standby: it is never offered as a way to cut the TV off"
 # Every key with an icon says what it does: a word under the icon, the same word a screen reader speaks.
