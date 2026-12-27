@@ -30,7 +30,7 @@ Everything SGA SecRemote takes from outside, on 2026-12-27. `python test_remote_
 | What | How many | Kept true by |
 | --- | --- | --- |
 | Python packages outside the standard library | 0 | the imports check, on every script |
-| GitHub Actions from outside | 0 | the workflows check. One of the six workflows calls another one of this repository, and that is all. |
+| GitHub Actions from outside | 0 | the workflows check. One of the six workflows calls two others of this repository, and that is all. |
 | Lines that install a package by name, or pipe a download into a shell, in the workflows and the scripts | 0 | the workflows check |
 
 **Frozen by its content (rule 2)**
@@ -45,7 +45,7 @@ Everything SGA SecRemote takes from outside, on 2026-12-27. `python test_remote_
 
 | Name | What it is | Who answers for it | Why it is not frozen |
 | --- | --- | --- | --- |
-| `ubuntu-latest`, `macos-26` | the computers GitHub lends to the workflows, with Python, git, Java, the Android SDK tools and Xcode on them | GitHub | the label is GitHub's, and it moves when GitHub renews the image |
+| `ubuntu-latest`, `macos-26` | the computers GitHub lends to the workflows, with Python, git, Java, Chrome, the Android SDK tools and Xcode on them | GitHub | the label is GitHub's, and it moves when GitHub renews the image |
 | `platform-tools`, `emulator`, `system-images;android-31;android-tv;x86`, `system-images;android-33;android-tv;x86`, `system-images;android-34;android-tv;x86`, `system-images;android-34;google-tv;x86`, `system-images;android-36;android-tv;x86`, `system-images;android-36;google-tv;x86` | the six [virtual TVs](virtual-tvs.md) and what starts them | Google | Google's installer takes the current revision of each and checks it against Google's own list |
 | `Python.Python.3.13`, `Google.PlatformTools`, `Git.Git` | the three programs the Windows installer of this project installs | winget, the installer that comes with Windows | winget takes the current version and checks the maker's file against the hash in its own list |
 | `python3`, `adb`, `android-tools`, `openssl`, `curl`, `jq` | what the guides ask you to install on Linux and on the Pi | your distribution (Debian, Alpine, Fedora and the others) | the distribution signs its own packages |

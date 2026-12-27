@@ -27,6 +27,7 @@ Start from what you want to do.
 | --- | --- |
 | read the code | [Read the code](code.md) |
 | try it without a TV | [Virtual TVs](virtual-tvs.md) |
+| press every key after every other key | [Key combinations](combinations.md) |
 | let an AI agent set up the Pi | [Runbooks](agents/README.md), [Telegram alerts](agents/pi-telegram-alerts.md) |
 | see how the Smart layout was measured | [Smart layout](smart-layout.md) |
 | publish a release | [Publishing a release](releasing.md) |

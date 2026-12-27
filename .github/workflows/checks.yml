@@ -1,14 +1,18 @@
-# Quick checks: the two test scripts, on every pull request, whatever it changes. Seconds, not minutes.
+# Quick checks, on every push to a pull request and to main, whatever it changes, and before every release (release.yml):
+# the two test scripts, and next to them every key of the page pressed after every other key in a real browser (test_combos.py).
 # The tests read more than the code: the guides (every link), the workflows and the build scripts
 # (docs/outside-code.md). The virtual TVs (virtual-tvs.yml) run only when the code changes, so without
 # this a pull request on the docs or on a workflow ran no test at all. No third-party action.
 name: Quick checks
 on:
   pull_request:
+  push:
+    branches: [main]
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   tests:
@@ -18,9 +22,23 @@ jobs:
     steps:
       - name: Test
         env:
-          REF: ${{ github.event.pull_request.head.sha }}
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
           cd src && git checkout --quiet "$REF"
           python3 test_remote_fast.py
           python3 test_webos.py
+  combinations:   # about a minute, with the Chrome that is on GitHub's computer already
+    name: Key combinations
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Every key after every other key
+        env:
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src && git checkout --quiet "$REF"
+          python3 test_combos.py | tee said.txt; ok=${PIPESTATUS[0]}
+          { echo "### Key combinations"; echo; echo '```'; cat said.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$ok"

@@ -1774,8 +1774,13 @@ JS = """
 // ---------------------------------------------------------------- Sending
 // Every request goes back to the server this page came from, under the secret path T.
 const T = '@TOK@';
-// A press: a short buzz where the phone supports it, then the request. Nothing waits for the answer.
-const press = path => { navigator.vibrate && navigator.vibrate(10); fetch('/'+T+'/'+path, {method: 'POST'}).then(r => { if (r.status == 503) readLink(); }).catch(() => {}); };
+// A press: a short buzz where the phone supports it, then the request. Nothing waits for the answer, except with the keyboard panel
+// open: letters still waiting for their 0.4 s go first, or Home would leave the app and the letters would arrive after it.
+const press = path => {
+  navigator.vibrate && navigator.vibrate(10);
+  const go = () => fetch('/'+T+'/'+path, {method: 'POST'}).then(r => { if (r.status == 503) readLink(); }).catch(() => {});
+  if (kb.hidden) go(); else { kbSync(); kbQ = kbQ.then(go); }
+};
 const k = name => press('key/' + encodeURIComponent(name));   // a remote key
 const a = name => press('app/' + encodeURIComponent(name));   // open an app
 // The question before a critical button, in the remote's own window. Only a tap on the red button is a yes: Cancel, Esc and a tap
@@ -1951,10 +1956,24 @@ pad.onpointermove = e => {
 };
 pad.onpointerup = e => {
   if (e.pointerId != finger) return;
+  pad.onpointermove(e);   // a very quick swipe can end before its last move was told: it is a step, never an OK
   if (startX != null && reach < TAP && Date.now() - downAt < 600) { k('OK'); flash(pad.querySelector('.ring'), 'hit'); }
   release();
 };
 pad.onpointercancel = e => { if (e.pointerId == finger) release(); };
+
+// Two quick taps never zoom the page. touch-action in the style says so already, but Safari on the iPhone does not follow it on
+// what is laid over something else (bugs.webkit.org 218015), like the arrows on the touchpad. So the second tap of a quick pair
+// is taken out of the browser's hands, and a button under it gets its click from here. Two fingers still zoom.
+let liftedAt = 0;
+document.addEventListener('touchend', e => {
+  const quick = e.timeStamp - liftedAt < 500, at = e.changedTouches[0];
+  liftedAt = e.timeStamp;
+  if (!quick || !e.cancelable || e.touches.length || e.target == kbt) return;
+  e.preventDefault();
+  const b = e.target.closest('button, summary, a');
+  if (b && b.contains(document.elementFromPoint(at.clientX, at.clientY))) b.click();   // not after the finger slid off it
+}, {passive: false});
 
 // ---------------------------------------------------------------- Volume bar (Future layout)
 // The number follows the finger at once; the TV walks to it. The TV only obeys volume keys, so the page asks for
@@ -1974,7 +1993,11 @@ let volMax = 100,
     dragFrom = null,    // the bar's number when the finger landed (null = no finger on the bar)
     dragY,              // where the finger landed
     dragTop,            // the highest number this drag may reach
+    dragBy,             // the one finger the bar follows: a second one would make the number jump
     busy = 0;           // 1 while the TV is still working through the last presses
+// The touchpad and the bar take the whole touch: nothing that starts on them scrolls or zooms the page. Their touch-action says so
+// too, but a browser can miss it (Safari, see above; Chrome with a swipe a moment after a tap), and every key then moves away.
+[pad, vol].forEach(part => part.addEventListener('touchstart', e => e.preventDefault(), {passive: false}));
 const showVol = v => { wanted = v; vol.style.setProperty('--v', v / volMax * 100 + '%'); vol.lastChild.textContent = v; };
 // Ask the server for the TV's real level. Ignored while a drag or key presses are in progress.
 const readVol = () => fetch('/'+T+'/vol').then(r => r.json()).then(j => {
@@ -1991,7 +2014,8 @@ const walk = () => {
 // The drag is relative, 3 px per step: touching the bar never jumps the volume, only moving the finger changes it.
 vol.onpointerdown = e => {
   if (wanted == null) { readVol(); return; }   // the level could not be read yet (the TV was slow): ask again, so the bar comes back
-  vol.setPointerCapture(e.pointerId);
+  if (dragFrom != null) return;
+  vol.setPointerCapture(dragBy = e.pointerId);
   dragFrom = wanted; dragY = e.clientY;
   // Safety ceiling for this drag: the day or night maximum and at most LIMIT.drag steps up, whichever is lower.
   // If the TV is already louder than that (set with another remote), the bar simply cannot raise it further.
@@ -2000,13 +2024,13 @@ vol.onpointerdown = e => {
   dragTop = Math.max(dragFrom, Math.min(volMax, scaled(isNight() ? LIMIT.night : LIMIT.day), dragFrom + scaled(LIMIT.drag)));
 };
 vol.onpointermove = e => {
-  if (dragFrom == null) return;
+  if (dragFrom == null || e.pointerId != dragBy) return;
   const asked = dragFrom + Math.round((dragY - e.clientY) / 3);
   vol.classList.toggle('cap', asked > dragTop);
   showVol(Math.max(0, Math.min(dragTop, asked)));   // lowering is never limited
   walk();
 };
-vol.onpointerup = vol.onpointercancel = () => { if (dragFrom != null) { dragFrom = null; vol.classList.remove('cap'); walk(); } };
+vol.onpointerup = vol.onpointercancel = e => { if (dragFrom != null && e.pointerId == dragBy) { dragFrom = null; vol.classList.remove('cap'); walk(); } };
 
 // ---------------------------------------------------------------- Privacy panel (in the settings)
 // Shows what the TV itself reports about cameras and microphones, and two switches for Android's system-wide blocks.

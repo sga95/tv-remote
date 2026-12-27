@@ -91,6 +91,8 @@ assert post("/" + TOKEN + "/jump/Down", cookie="")[0] == 404, "a block jump need
 pg = ns["page"]("x", False)
 assert "html{touch-action:manipulation}" in pg and "maximum-scale" not in pg and "user-scalable" not in pg, \
     "a double tap anywhere on the page never zooms; two fingers still can"
+assert "if (!quick || !e.cancelable || e.touches.length || e.target == kbt) return;\n  e.preventDefault();" in pg and "gesturestart" not in pg, \
+    "nor in Safari on the iPhone, where touch-action is not enough: the second tap is stopped in the script (tried in test_combos.py)"
 assert pg.count('onclick="gest(') == 2 and "gest(gestures);" in pg and "localStorage.gest == '1'" in pg, "the gesture has a switch, off unless this phone saved it on"
 # "How can I do it?": the four gesture drawings are in the page, and the same drawings (plus xmlns) are the files of docs/features.md.
 import xml.etree.ElementTree as ET
