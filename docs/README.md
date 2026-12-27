@@ -25,8 +25,11 @@ Start from what you want to do.
 
 | I want to work on it | Page |
 | --- | --- |
+| help, with or without code | [Contributing](../CONTRIBUTING.md) |
+| try it on my TV, with an AI next to me | [Test your TV](agents/test-your-tv.md) |
 | read the code | [Read the code](code.md) |
 | try it without a TV | [Virtual TVs](virtual-tvs.md) |
+| press every key after every other key | [Key combinations](combinations.md) |
 | let an AI agent set up the Pi | [Runbooks](agents/README.md), [Telegram alerts](agents/pi-telegram-alerts.md) |
 | see how the Smart layout was measured | [Smart layout](smart-layout.md) |
 | publish a release | [Publishing a release](releasing.md) |

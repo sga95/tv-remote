@@ -94,6 +94,13 @@ Privacy, Security, Known flaws and Optimize: what each line reads, what each swi
 
 ## How the page fits your screen
 
-- Every layout is scaled as one piece (between 0.7 and 1.6 times) to the screen as it is with the browser bars showing (address bar at the top or at the bottom, notch and home indicator), so a normal phone shows the whole remote without scrolling and a tablet shows it larger.
-- It is sized when the page opens, when the layout changes and when the phone is turned, never while scrolling. Very small screens and phones held sideways stop at 0.7 and scroll.
+<p align="center"><img src="parts/lying.png" width="820" alt="The remote on a phone held sideways, in the Smart, Future, 90s and Simple layouts: apps and keys on the left, volume and channels in the middle, the touchpad or the arrows on the right"></p>
+
+- Every layout is scaled as one piece (between 0.7 and 3 times) to the screen as it is with the browser bars showing (address bar at the top or at the bottom, notch and home indicator). Nothing to choose: a phone, a folding phone, a tablet and a 4K monitor each get the largest keys that fit.
+- **Held sideways, it lies down.** Where the remote standing up would have to shrink and the screen is wide enough, its parts go side by side: apps, keys and sound; volume, power and channels; the touchpad under the thumb (on the other side for the left hand, in Smart). It lies down only if its keys come out larger that way.
+- **A tall phone** gives the height that is left to the touchpad (in Simple, to the arrows).
+- **The whole remote in one screen**, in all five layouts, from 360 x 640 standing and from 640 x 360 lying, up to 3840 x 2160. These are the numbers a web page sees, not the pixels on the box: an iPhone 16 is 393 x 852. Smaller screens stop at 0.7, so that the keys stay large enough, and scroll. Under 280 wide it no longer fits the width.
+- It is sized when the page opens, when the layout changes, when the phone is turned and when the window changes size; never while scrolling, and not when the phone's keyboard opens.
+- The iPhone app stays upright; in Safari or Brave the page turns.
+- Tried at every push on 60 sizes of screen, in every layout and for both hands ([Key combinations](combinations.md)), and once on 500 sizes on 2026-12-27.
 - The first screen is the remote only. The settings (the Layout control and, for the owner, the status panel) start below it. Keys act the moment they are touched, so start a scroll on the small arrow strip under the remote, or tap that strip to jump to the settings. The Sound presets and the buttons of the settings act only on a full tap (touch, then lift on the same button), so a scroll that starts on them changes nothing.

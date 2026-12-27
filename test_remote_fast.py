@@ -81,7 +81,7 @@ assert post("/" + TOKEN + "/key/OK; reboot", cookie="dev=" + cookie)[0] == 404, 
 assert post("/" + TOKEN + "/snd/Evil", cookie="dev=" + cookie)[0] == 404
 assert post("/" + TOKEN + "/key/7", cookie="dev=" + cookie)[0] == 200 and sent[-1].endswith("KEYCODE_7"), "number pad"
 assert post("/" + TOKEN + "/key/Audio", cookie="dev=" + cookie)[0] == 200 and sent[-1].endswith("KEYCODE_MEDIA_AUDIO_TRACK"), \
-    "Audio: the next audio track, for the original language"
+    "Audio: the next audio track, or the list of the app on screen"
 assert post("/" + TOKEN + "/vol/down/2", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "input keyevent KEYCODE_VOLUME_DOWN & input keyevent KEYCODE_VOLUME_DOWN & ", "volume bar presses the volume key"
 assert post("/" + TOKEN + "/vol/up/6", cookie="dev=" + cookie)[0] == 404, "at most 5 volume steps per request"
 assert post("/" + TOKEN + "/vol/up/1; reboot", cookie="dev=" + cookie)[0] == 404, "volume steps come from a fixed table"
@@ -91,6 +91,8 @@ assert post("/" + TOKEN + "/jump/Down", cookie="")[0] == 404, "a block jump need
 pg = ns["page"]("x", False)
 assert "html{touch-action:manipulation}" in pg and "maximum-scale" not in pg and "user-scalable" not in pg, \
     "a double tap anywhere on the page never zooms; two fingers still can"
+assert "if (!quick || !e.cancelable || e.touches.length || e.target == kbt) return;\n  e.preventDefault();" in pg and "gesturestart" not in pg, \
+    "nor in Safari on the iPhone, where touch-action is not enough: the second tap is stopped in the script (tried in test_combos.py)"
 assert pg.count('onclick="gest(') == 2 and "gest(gestures);" in pg and "localStorage.gest == '1'" in pg, "the gesture has a switch, off unless this phone saved it on"
 # "How can I do it?": the four gesture drawings are in the page, and the same drawings (plus xmlns) are the files of docs/features.md.
 import xml.etree.ElementTree as ET
@@ -396,27 +398,37 @@ for p in (owner_page, plain_page):
     assert p.index("lay('oh')\">Smart</button>") < p.index("lay('')\">Touch</button>"), "Smart first in the Layout control"
     assert "if (saved == null) saved = localStorage.lay || 'oh';" in p and "lay(saved == null ? 'oh' : saved);" in p, "Smart is the default"
     assert 'onclick="hand(false)">Right hand</button>' in p and 'onclick="hand(true)">Left hand</button>' in p, "the Hand choice"
-    assert ".oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px)}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
+    assert ".oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px + var(--more,0px))}" in p and ".oh.lh main{direction:rtl}" in p, "touchpad under the thumb, mirrored for the left hand"
+    assert ".ic small{" in p and "direction:ltr}" in p.split(".ic small{")[1][:140], "the words of the keys are never mirrored: Vol+, not +Vol"
     assert ".oh .app{height:calc(68px + var(--grow,0px))}" in p and ".oh .apps{" not in p, "Smart: taller apps, no gap under them"
-    assert "const room = Math.min(59, left / zoom)" in p and "apps.style.marginTop = room - grow * rows + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
+    assert "const room = document.body.classList.contains('oh') ? Math.min(59, left) : 0" in p and "apps.style.marginTop = room - grow * rows + 'px';" in p, "Smart: the whole remote up to 59 px lower, where the screen has room"
     assert ".oh .mid{order:2;" in p and ".oh .dock .pill:last-child{order:3;" in p and '.oh .mid [aria-label="Play/Pause"]{order:1}' in p \
         and ".oh .nav [aria-label=Back],.oh .nav [aria-label=Menu]{order:-1}" in p and ".oh [aria-label=Mute]{order:-1}" in p, "Smart: keys that harm away from the keys used most"
 # Critical buttons ask before they act: in each function the question comes before the request, and no key sends Power by itself.
 for start, sends in (("const standby =", "k('Power')"), ("const shutdown =", "press("), ("const priv =", "press("), ("const revoke =", "press("), ("const secure =", "press("),
                      ("const moveTv =", "press("), ("const restart =", "press(")):
     body = owner_page.split(start, 1)[1]
-    assert 0 <= body.find("confirm(") < body.index(sends), start + " asks for a confirmation first"
+    assert 0 <= body.find("await sure(") < body.index(sends), start + " asks for a confirmation first"
+# The question is the remote's own window: Cancel comes first, a tap in the first 0.4 s is not heard, anything but the red button is a no.
+for p in (owner_page, plain_page):
+    assert p.count("confirm(") == 1 and "if (!box.showModal) return answer(confirm(" in p, "the browser's own question only where there is no other"
+    assert p.count("<dialog id=sure ") == 1 and p.index('onclick="reply(false)">Cancel') < p.index('onclick="reply(true)"'), "Cancel first"
+    assert "if (Date.now() - askedAt > 400) box.close(yes ? 'yes' : '')" in p and "box.returnValue = ''; askedAt" in p and "if (!box.open) answer(box.returnValue == 'yes')" in p, "yes only from the red button"
+    assert not re.search(r"await sure\(.*\) \|\| ", p), "a yes is always sent: nothing that changed behind the question drops it"
 assert owner_page.count("k('Power')") == 1 and 'onclick="standby()"' in plain_page, "Standby goes through its question only"
 assert "press Power to turn the TV off" not in owner_page, "Power is standby: it is never offered as a way to cut the TV off"
 # Every key with an icon says what it does: a word under the icon, the same word a screen reader speaks.
 words = re.findall(r'<button (?:disabled data-wip title="Work in progress" )?class="ic[^>]*aria-label="([^"]+)"><svg.*?</svg><small>([^<]+)</small></button>', plain_page)
 assert all(spoken == shown for spoken, shown in words) and [shown for _, shown in words] == \
     ["Back", "Home", "Menu", "Keyboard", "Language", "Vol+", "Mute", "Vol-", "Standby", "Play/Pause", "Input", "Ch+", "Ch-"], "a word under every icon"
-# What nobody has tried on a real TV yet stays in its place, switched off, and says so: the Language key, the flick, the song finder.
+# What nobody has tried on a real TV yet stays in its place, switched off, and says so: the flick, the song finder.
 off = lambda p: [re.search(r"id=\w+|data-g=\d|aria-label=\"[^\"]+|onclick=\"[^\"]+", b)[0] for b in re.findall(r"<button disabled data-wip[^>]*>", p)]
-assert not ns["TRIAL"] and off(plain_page) == ['aria-label="Language', "data-g=0", "data-g=1", "id=sngb"] and off(owner_page)[-1] == "id=sngo", off(plain_page)
+assert not ns["TRIAL"] and off(plain_page) == ["data-g=0", "data-g=1", "id=sngb"] and off(owner_page)[-1] == "id=sngo", off(plain_page)
 assert plain_page.count("data-wip>Work in progress</p>") == 2 and "querySelector('#gst [data-wip]') && localStorage.gest" in plain_page, "a flick saved on earlier is off too"
 assert "if (document.querySelector('#' + id + '[data-wip]')) return;" in plain_page, "and nothing is asked for it"
+# Off means that nothing is sent: `disabled` stops a click, not the finger landing, so a key that is off carries no command at all.
+acts = lambda p: [b for b in re.findall(r"<button disabled[^>]*>", p) if "onpointer" in b or "ontouch" in b or "onmouse" in b]
+assert acts(plain_page) == acts(owner_page) == [] and """onpointerdown="k('Audio')" aria-label="Language\"""" in plain_page, "Language is on: tried on a real TV"
 ns["TRIAL"] = True
 assert "<button disabled data-wip" not in ns["page"]("x", True) and "data-wip>Work" not in ns["page"]("x", True), "trial.txt with on: everything can be tried"
 ns["TRIAL"] = False
@@ -1543,8 +1555,9 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
     # The same page as on Android TV: the same words and buttons in the same order; what needs adb is off and says so.
     bare = lambda p: re.sub(r" &middot; Work in progress|<script>.*?</script>|<p id=\w+[^>]*>[^<]*</p>| disabled| data-wip| title=\"Work in progress\"| class=lg", "", p, flags=re.S)
     lg_page, tv_page = lns["page"]("x", True), ns["page"]("x", True)
-    assert bare(lg_page) == bare(tv_page), "one page for every TV"
-    assert set(off(lg_page)) - set(off(tv_page)) == {'aria-label="Play/Pause'} | {"onclick=\"s('%s',this)" % x for x in ns["SND"]} | {"id=" + x for x in
+    keys_off = lambda p: p.replace(""" onpointerdown="k('Audio')\"""", "").replace(""" onpointerdown="k('Play/Pause')\"""", "")
+    assert bare(lg_page) == keys_off(bare(tv_page)) != bare(tv_page) and acts(lg_page) == [], "one page for every TV; the two keys that are off send nothing"
+    assert set(off(lg_page)) - set(off(tv_page)) == {'aria-label="Play/Pause', 'aria-label="Language'} | {"onclick=\"s('%s',this)" % x for x in ns["SND"]} | {"id=" + x for x in
         ("mic", "cam", "rev", "cast", "adl", "ext", "kex", "btb", "tunebtn", "rst", "offb")}, off(lg_page)
     assert "Sound &middot; Work in progress" in lg_page and lg_page.count("data-wip>Work in progress</p>") == 5 and "Sound &middot;" not in tv_page
     assert lg_ask("POST", "key/OK") == 200 and FakeKeys.sent == ["ENTER"] and FakeKeys.opened == [("192.0.2.9", False)], "one key, the TV never made to ask"

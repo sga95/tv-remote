@@ -31,7 +31,7 @@ What these TVs do by themselves, useful to tell Android from a maker's addition:
 - **Port 5555 takes certificates too**, with Wireless debugging off, on all six: see [Known flaws](panels.md#optimize-tv-and-known-flaws), CVE-2026-0073. Only the door was looked at; the flaw was not tried.
 - **Wi-Fi off stops the program where CVE-2026-49878 is** (`wpa_supplicant`), on Android 12, 13 and 14. On Android 16 Wi-Fi was already off.
 - **No page to ask for a Google Play system update** answers on any of them.
-- **An app opened during the screensaver stays hidden behind it on Android 12 and 13**: the TV goes on showing the screensaver. On Android 14 and 16 it shows. The one real TV here (Android 14) kept it hidden all the same, so since 3.3.1 the remote ends the screensaver first on every TV; with that, the screensaver ends on all six.
+- **An app opened during the screensaver stays hidden behind it on Android 12 and 13**: the TV goes on showing the screensaver. On Android 14 and 16 it shows. The one real TV here (Android 14) kept it hidden all the same, so since 3.3.1 the remote ends the screensaver first on every TV; with that, the screensaver ends on all six, and on the real one the app shows at once (tried on 2026-12-27).
 
 What an emulator cannot tell:
 

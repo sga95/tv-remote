@@ -76,7 +76,7 @@ KEYS = {  # button name -> Android key code
     "Vol+": "KEYCODE_VOLUME_UP", "Vol-": "KEYCODE_VOLUME_DOWN", "Mute": "KEYCODE_VOLUME_MUTE",
     "Ch+": "KEYCODE_CHANNEL_UP", "Ch-": "KEYCODE_CHANNEL_DOWN",
     "Play/Pause": "KEYCODE_MEDIA_PLAY_PAUSE", "Input": "KEYCODE_TV_INPUT",
-    "Audio": "KEYCODE_MEDIA_AUDIO_TRACK",  # the next audio track: on a channel or film with two, the original language
+    "Audio": "KEYCODE_MEDIA_AUDIO_TRACK",  # the next audio track, or the app's own list of them (Netflix opens Audio and Subtitles)
     "Pause": "KEYCODE_MEDIA_PAUSE",  # not on the page: for phone automations (pause only, never toggles)
     "Enter": "KEYCODE_ENTER",        # the keyboard's Search button
 }
@@ -1553,6 +1553,7 @@ ICONS = {
     "Play/Pause": _i('<path d="M4 5l8 7-8 7z"/><path d="M17 5v14M21 5v14"/>'),
     "Ch+": CHEV,
     "Ch-": _i('<path d="M6 9l6 6 6-6"/>'),
+    "!": _i('<path d="M12 5v9M12 18.5v.01"/>'),  # in the question before a critical button
 }
 
 CSS = """
@@ -1560,7 +1561,7 @@ CSS = """
 :root{--bg:#0a0a0f;--s:#14141c;--s2:#1d1d29;--bd:#242431;--tx:#e9e9ef;--mu:#7d7d8c;--ac:#6ea8ff}
 *{box-sizing:border-box}
 html{touch-action:manipulation}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.2 -apple-system,system-ui,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px max(24px,env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.2 -apple-system,system-ui,sans-serif;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));-webkit-user-select:none;user-select:none}
 
 /* First screen = the remote. .scr is as tall as the screen with the browser bars hidden (lvh), so the settings (footer)
    always start below the first screen. #sv is an invisible ruler as tall as the screen with the bars shown (svh): the
@@ -1587,10 +1588,21 @@ button:disabled{opacity:.4}  /* nothing to act on (for example: no camera found)
 button[aria-busy]:disabled{opacity:1;color:var(--tx)}  /* at work: see flip() */
 button[aria-busy]::after{content:"";flex:none;width:12px;height:12px;margin-left:8px;border:2px solid;border-right-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
 @keyframes turn{to{transform:rotate(1turn)}}
+/* The question before a critical button (see sure() in the script): the remote's own window, so it takes the colours and the letters of
+   the layout in use. The padding is on the inner box: a tap on the dialog itself is then a tap outside the window. */
+#sure{border:0;padding:0;background:none;color:var(--tx);font:inherit;width:min(340px,calc(100vw - 32px))}
+#sure::backdrop{background:#000b;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#sure div{background:var(--s);border:1px solid var(--bd);border-radius:26px;padding:22px 20px 18px;text-align:center}
+#sure i{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;color:#ff6b5e;background:#ff6b5e24}
+#sure b{display:block;font-size:18px;margin-bottom:8px}
+#sure p{margin:0 0 18px;font-size:14px;line-height:1.45;color:var(--tx);opacity:.8}
+#sure section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#sure button{height:52px;font-size:16px}
+#sure button:last-child{background:#c22d24;border-color:#c22d24;color:#fff;font-weight:600}
 [hidden]{display:none!important}  /* what this TV does not have (an app that is not installed, the sound presets) */
 svg{width:24px;height:24px}
 .ic{flex-direction:column;gap:3px;padding:0}  /* a key: the icon and, under it, the word that says what it does */
-.ic small{font-size:calc(10.5px / var(--z,1));line-height:1;white-space:nowrap}  /* --z: see fit(); the word stays readable when the remote shrinks */
+.ic small{font-size:calc(10.5px / var(--z,1));line-height:1;white-space:nowrap;direction:ltr}  /* --z: see fit(); the word stays readable when the remote shrinks */
 
 /* App row: each button has a short line in the app's own colour (--c) */
 .apps{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
@@ -1598,7 +1610,7 @@ svg{width:24px;height:24px}
 .app::after{content:"";position:absolute;left:22%;right:22%;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--c)}
 
 /* Touchpad: a dot grid that slides with the finger (--bx, --by), four edge arrows (.e) and a centre ring. .hit = lit for a moment. */
-.pad{position:relative;height:250px;border-radius:30px;border:1px solid var(--bd);background:radial-gradient(circle,#34344a 1.3px,transparent 1.9px) var(--bx,0) var(--by,0)/22px 22px,radial-gradient(circle,#1f1f2d,#12121a 72%);touch-action:none;overflow:hidden}
+.pad{position:relative;height:calc(250px + var(--more,0px));border-radius:30px;border:1px solid var(--bd);background:radial-gradient(circle,#34344a 1.3px,transparent 1.9px) var(--bx,0) var(--by,0)/22px 22px,radial-gradient(circle,#1f1f2d,#12121a 72%);touch-action:none;overflow:hidden}
 .e{position:absolute;color:#4a4a60;transition:color .15s}
 .e svg{width:28px;height:28px}
 .u{top:12px;left:50%;margin-left:-14px}
@@ -1683,7 +1695,7 @@ h2{margin:6px 2px 0;font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .sm .apps,.sm .pad,.sm .snd,.sm .nav button:nth-child(n+3),.sm .dock .pill:last-child,.sm .mid button:not(.pw){display:none}
 .sm .nav,.sm .dock{grid-template-columns:repeat(2,1fr)}
 .sm button{min-height:64px}
-.sm .dp{display:grid;grid-template:repeat(3,92px)/repeat(3,92px)}
+.sm .dp{display:grid;grid-template:repeat(3,calc(92px + var(--more,0px)/3))/repeat(3,min(calc(92px + var(--more,0px)/3),calc((100% - 16px)/3)))}
 .sm .dp svg{width:34px;height:34px}
 .sm .go{font-size:20px;font-weight:700}
 .sm .ic small{font-size:calc(14px / var(--z,1))}
@@ -1744,7 +1756,7 @@ body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
 .oh [aria-label=Mute]{order:-1}
 .oh .nav{order:4;direction:rtl}
 .oh .dock .pill:first-child{order:5}
-.oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px)}  /* fewer rows of apps: a larger touchpad */
+.oh .pad{order:6;grid-column:span 2;height:calc(300px + (2 - var(--rows,2)) * 76px + var(--more,0px))}  /* fewer rows of apps: a larger touchpad */
 .oh.lh main{direction:rtl}
 .oh.lh .apps,.oh.lh .snd,.oh.lh .nav{direction:ltr}
 
@@ -1756,20 +1768,56 @@ body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
 .dp button{height:auto}
 .gu{grid-area:1/2}.gl{grid-area:2/1}.go{grid-area:2/2}.gr{grid-area:2/3}.gd{grid-area:3/2}
 .gl svg{transform:rotate(-90deg)}.gr svg{transform:rotate(90deg)}.gd svg{transform:rotate(180deg)}
+
+/* Lying (.ls): a wide, low screen, like a phone held sideways. fit() turns it on when the remote standing up would have to shrink.
+   The same parts of the same layout side by side: apps, keys and sound; volume, power and channels; the touchpad under the thumb. */
+.ls main{max-width:none;width:max-content;grid-template:var(--a,3fr) 2fr auto auto/310px 230px 240px}
+.ls .apps{grid-area:1/1}.ls .app{height:auto;min-height:46px;padding:0}
+.ls .nav{grid-area:2/1}.ls .nav button{height:auto;min-height:56px}
+.ls h2.snd{grid-area:3/1}.ls .seg.snd{grid-area:4/1}
+.ls .num{grid-area:1/2;grid-template-columns:repeat(5,1fr);gap:8px}.ls .num button{height:auto;min-height:44px}.ls .num button:last-child{grid-column:auto}
+.ls .dock{display:grid;grid-area:1/2/-1}.ls.fx .dock,.ls.r90 .dock{grid-row:2/-1}
+.ls .mid{grid-column:auto;flex-direction:column}.ls .dock .pill:last-child{flex-direction:column;align-items:stretch}
+.ls .pad{grid-area:1/3/-1;height:auto;min-height:200px}.ls .dp{grid-area:1/3/-1;align-content:center}
+.ls.r90 main{grid-template-columns:300px 230px 206px}.ls.sm main{grid-template-columns:200px 230px 300px}.ls.sm .nav{grid-area:1/1/-1}
 """
 
 JS = """
 // ---------------------------------------------------------------- Sending
 // Every request goes back to the server this page came from, under the secret path T.
 const T = '@TOK@';
-// A press: a short buzz where the phone supports it, then the request. Nothing waits for the answer.
-const press = path => { navigator.vibrate && navigator.vibrate(10); fetch('/'+T+'/'+path, {method: 'POST'}).then(r => { if (r.status == 503) readLink(); }).catch(() => {}); };
+// A press: a short buzz where the phone supports it, then the request. Nothing waits for the answer, except with the keyboard panel
+// open: letters still waiting for their 0.4 s go first, or Home would leave the app and the letters would arrive after it.
+const press = path => {
+  navigator.vibrate && navigator.vibrate(10);
+  const go = () => fetch('/'+T+'/'+path, {method: 'POST'}).then(r => { if (r.status == 503) readLink(); }).catch(() => {});
+  if (kb.hidden) go(); else { kbSync(); kbQ = kbQ.then(go); }
+};
 const k = name => press('key/' + encodeURIComponent(name));   // a remote key
 const a = name => press('app/' + encodeURIComponent(name));   // open an app
-// Critical buttons ask a second time (confirm) before they act: what the phone cannot undo, and what takes a protection away.
+// The question before a critical button, in the remote's own window. Only a tap on the red button is a yes: Cancel, Esc and a tap
+// outside are a no. For the first 0.4 s it hears nothing, so a double tap on the key that asked cannot answer it.
+// The page goes on while it waits: what will be sent is decided before the question, and a yes is always sent, also when the panel
+// behind it has lost the TV in the meantime and greyed its buttons.
+const box = document.getElementById('sure');
+let askedAt = 0;
+const reply = yes => { if (Date.now() - askedAt > 400) box.close(yes ? 'yes' : ''); };
+const sure = (title, text, word) => new Promise(answer => {
+  if (!box.showModal) return answer(confirm(title + ' ' + text));   // a browser from before 2022: its own question
+  if (box.open) return answer(false);
+  const [power, mark] = box.querySelectorAll('svg'), off = ['Standby', 'Turn off', 'Restart'].includes(word);
+  power.toggleAttribute('hidden', !off); mark.toggleAttribute('hidden', off);
+  box.querySelector('b').textContent = title; box.querySelector('p').textContent = text;
+  box.querySelector('button:last-child').textContent = word;
+  box.returnValue = ''; askedAt = Date.now();
+  box.onclose = () => { if (!box.open) answer(box.returnValue == 'yes'); };   // open again: the late word of the question before this one
+  box.showModal();
+});
+box.onclick = e => { if (e.target == box) reply(false); };
+// Critical buttons ask a second time (sure) before they act: what the phone cannot undo, and what takes a protection away.
 // Standby is one: Android's power key, not a shutdown, but a TV in standby usually stops answering over the network.
 // The key is a toggle: a TV already in standby that still answers wakes up.
-const standby = () => { if (confirm('Put the TV in standby? The phone usually cannot wake it: you need the TV\\'s own remote or button. A TV already in standby that still answers wakes up instead.')) k('Power'); };
+const standby = async () => { if (await sure('Put the TV in standby?', 'The phone usually cannot wake it: you need the TV\\'s own remote or button. A TV already in standby that still answers wakes up instead.', 'Standby')) k('Power'); };
 // A sound preset: send it, mark its button at once, then ask the TV which one it has: the mark follows the answer.
 const s = (name, el) => { press('snd/' + encodeURIComponent(name)); el.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el)); setTimeout(readTv, 1500); };
 // Light an element up for a moment (feedback for swipes and taps).
@@ -1920,10 +1968,24 @@ pad.onpointermove = e => {
 };
 pad.onpointerup = e => {
   if (e.pointerId != finger) return;
+  pad.onpointermove(e);   // a very quick swipe can end before its last move was told: it is a step, never an OK
   if (startX != null && reach < TAP && Date.now() - downAt < 600) { k('OK'); flash(pad.querySelector('.ring'), 'hit'); }
   release();
 };
 pad.onpointercancel = e => { if (e.pointerId == finger) release(); };
+
+// Two quick taps never zoom the page. touch-action in the style says so already, but Safari on the iPhone does not follow it on
+// what is laid over something else (bugs.webkit.org 218015), like the arrows on the touchpad. So the second tap of a quick pair
+// is taken out of the browser's hands, and a button under it gets its click from here. Two fingers still zoom.
+let liftedAt = 0;
+document.addEventListener('touchend', e => {
+  const quick = e.timeStamp - liftedAt < 500, at = e.changedTouches[0];
+  liftedAt = e.timeStamp;
+  if (!quick || !e.cancelable || e.touches.length || e.target == kbt) return;
+  e.preventDefault();
+  const b = e.target.closest('button, summary, a');
+  if (b && b.contains(document.elementFromPoint(at.clientX, at.clientY))) b.click();   // not after the finger slid off it
+}, {passive: false});
 
 // ---------------------------------------------------------------- Volume bar (Future layout)
 // The number follows the finger at once; the TV walks to it. The TV only obeys volume keys, so the page asks for
@@ -1943,7 +2005,11 @@ let volMax = 100,
     dragFrom = null,    // the bar's number when the finger landed (null = no finger on the bar)
     dragY,              // where the finger landed
     dragTop,            // the highest number this drag may reach
+    dragBy,             // the one finger the bar follows: a second one would make the number jump
     busy = 0;           // 1 while the TV is still working through the last presses
+// The touchpad and the bar take the whole touch: nothing that starts on them scrolls or zooms the page. Their touch-action says so
+// too, but a browser can miss it (Safari, see above; Chrome with a swipe a moment after a tap), and every key then moves away.
+[pad, vol].forEach(part => part.addEventListener('touchstart', e => e.preventDefault(), {passive: false}));
 const showVol = v => { wanted = v; vol.style.setProperty('--v', v / volMax * 100 + '%'); vol.lastChild.textContent = v; };
 // Ask the server for the TV's real level. Ignored while a drag or key presses are in progress.
 const readVol = () => fetch('/'+T+'/vol').then(r => r.json()).then(j => {
@@ -1960,7 +2026,8 @@ const walk = () => {
 // The drag is relative, 3 px per step: touching the bar never jumps the volume, only moving the finger changes it.
 vol.onpointerdown = e => {
   if (wanted == null) { readVol(); return; }   // the level could not be read yet (the TV was slow): ask again, so the bar comes back
-  vol.setPointerCapture(e.pointerId);
+  if (dragFrom != null) return;
+  vol.setPointerCapture(dragBy = e.pointerId);
   dragFrom = wanted; dragY = e.clientY;
   // Safety ceiling for this drag: the day or night maximum and at most LIMIT.drag steps up, whichever is lower.
   // If the TV is already louder than that (set with another remote), the bar simply cannot raise it further.
@@ -1969,13 +2036,13 @@ vol.onpointerdown = e => {
   dragTop = Math.max(dragFrom, Math.min(volMax, scaled(isNight() ? LIMIT.night : LIMIT.day), dragFrom + scaled(LIMIT.drag)));
 };
 vol.onpointermove = e => {
-  if (dragFrom == null) return;
+  if (dragFrom == null || e.pointerId != dragBy) return;
   const asked = dragFrom + Math.round((dragY - e.clientY) / 3);
   vol.classList.toggle('cap', asked > dragTop);
   showVol(Math.max(0, Math.min(dragTop, asked)));   // lowering is never limited
   walk();
 };
-vol.onpointerup = vol.onpointercancel = () => { if (dragFrom != null) { dragFrom = null; vol.classList.remove('cap'); walk(); } };
+vol.onpointerup = vol.onpointercancel = e => { if (dragFrom != null && e.pointerId == dragBy) { dragFrom = null; vol.classList.remove('cap'); walk(); } };
 
 // ---------------------------------------------------------------- Privacy panel (in the settings)
 // Shows what the TV itself reports about cameras and microphones, and two switches for Android's system-wide blocks.
@@ -2064,17 +2131,18 @@ const showPrivacy = j => {
 // (phone off the Wi-Fi, the remote's computer asleep) is shown as "no answer", never left on "Asking the TV...".
 const readPrivacy = () => ask('pvt', 'privacy', ['mic', 'cam'], privacy, showPrivacy);
 // A switch: ask for the opposite of what the TV last reported, then read the TV again.
-const priv = what => {
-  if (!privacy || document.getElementById(what).disabled) return;
-  if (privacy[what + '_blocked'] && !confirm('Remove the block? Apps with the permission can use the ' + (what == 'mic' ? 'microphone' : 'camera') + ' again.')) return;
+const priv = async what => {
+  const el = document.getElementById(what);
+  if (!privacy || el.disabled) return;
   const block = !privacy[what + '_blocked'];
+  if (!block && !await sure('Remove the block?', 'Apps with the permission can use the ' + (what == 'mic' ? 'microphone' : 'camera') + ' again.', 'Remove')) return;
   flip({panel: 'pvt', all: ['mic', 'cam', 'rev'], id: what, label: (what == 'mic' ? 'Microphone' : 'Camera') + (block ? ': blocking' : ': allowing'), path: 'priv/' + what + '/' + (block ? 'block' : 'allow'),
     wait: 700, part: 'privacy', show: showPrivacy, done: j => j[what + '_blocked'] == block});
 };
 // Revoke all: take the microphone and camera permission away from every app, then read the TV again (it needs a few seconds).
 // Android may refuse for some apps, so there is no "done" to wait for: the list that comes back says who still holds one.
-const revoke = el => {
-  if (el.disabled || !confirm('Take the microphone and camera permission away from the apps that hold it? There is no undo button, and an app on screen may restart.')) return;
+const revoke = async el => {
+  if (el.disabled || !await sure('Revoke all permissions?', 'The apps that hold the microphone and camera permission lose it. There is no undo button, and an app on screen may restart.', 'Revoke')) return;
   flip({panel: 'pvt', all: ['mic', 'cam', 'rev'], id: 'rev', label: 'Revoking', path: 'priv/apps/revoke', wait: 5000, part: 'privacy', show: showPrivacy, done: () => true});
 };
 // Reading takes the TV about 2 seconds, so it is done when the panel scrolls into view, not on every page load.
@@ -2179,16 +2247,16 @@ const help = (id, q) => {
 };
 const readSecurity = () => ask('sct', 'security', SECB, secState, showSecurity);
 // A switch: ask for the opposite of what the TV last reported, then read the TV again (Cast needs a few seconds to start or stop).
-const secure = what => {
-  const id = {cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex', bt: 'btb'}[what];
-  if (!secState || document.getElementById(id).disabled) return;
-  const ask = what == 'bt' ? (secState.bt == 'on' ? 'Turn the Bluetooth of the TV off? Bluetooth remotes, headphones and speakers stop working, the TV\\'s own remote too if it is a Bluetooth one.'
-      : 'Turn the Bluetooth of the TV on? The flaws that arrive by radio are open again.')
-    : what == 'keys' && secState.keys != 'never' ? 'Never let accepted remote keys expire? A key accepted on the TV then works until someone removes it.' : '';
-  if (ask && !confirm(ask)) return;
+const secure = async what => {
+  const id = {cast: 'cast', ads: 'adl', unused: 'ext', keys: 'kex', bt: 'btb'}[what], el = document.getElementById(id);
+  if (!secState || el.disabled) return;
+  const question = what == 'bt' ? (secState.bt == 'on' ? ['Turn the Bluetooth of the TV off?', 'Bluetooth remotes, headphones and speakers stop working, the TV\\'s own remote too if it is a Bluetooth one.', 'Turn it off']
+      : ['Turn the Bluetooth of the TV on?', 'The flaws that arrive by radio are open again.', 'Turn it on'])
+    : what == 'keys' && secState.keys != 'never' ? ['Never let accepted remote keys expire?', 'A key accepted on the TV then works until someone removes it.', 'Never expire'] : null;
   const [name, field, now] = {ads: ['Ad limit request', 'ads_limited', secState.ads_limited], keys: ['Key expiry', 'keys', secState.keys]}[what]
     || [{cast: 'Cast', unused: 'Unused services', bt: 'Bluetooth'}[what], what, secState[what]];
   const next = what == 'ads' ? !now : what == 'keys' ? (now == 'never' ? 'week' : 'never') : now == 'on' ? 'off' : 'on';
+  if (question && !await sure(...question)) return;
   flip({panel: 'sct', all: SECB, id, label: name + ': ' + (what == 'ads' || what == 'keys' ? 'changing' : 'turning ' + next),
     path: 'sec/' + what + '/' + (what == 'ads' ? (next ? 'limit' : 'free') : next),
     wait: what == 'cast' ? 7000 : 800, part: 'security', show: showSecurity, done: j => j[field] == next});
@@ -2341,7 +2409,7 @@ const worse = (was, now) => {
   return found;
 };
 const restart = async el => {
-  if (el.disabled || !confirm('Restart the TV now? It takes about a minute and stops whatever is playing.')) return;
+  if (el.disabled || !await sure('Restart the TV now?', 'It takes about a minute and stops whatever is playing.', 'Restart')) return;
   const text = document.getElementById('opt'), optimize = document.getElementById('tunebtn');
   el.disabled = optimize.disabled = restarting = true;   // one job at a time: no second restart, no Optimize, no refresh
   try {
@@ -2373,7 +2441,7 @@ const restart = async el => {
 // Turn off completely: a real shutdown, unlike the Standby key. The TV may not be reachable again from here, so it asks first.
 // Whether the TV obeyed is not assumed: half a minute later it is asked again, and the page says what came back.
 const shutdown = async el => {
-  if (el.disabled || !confirm('Turn the TV off completely? Android shuts down. The phone cannot turn it on again: use the TV\\'s own remote or button, or the plug.')) return;
+  if (el.disabled || !await sure('Turn the TV off completely?', 'Android shuts down. The phone cannot turn it on again: use the TV\\'s own remote or button, or the plug.', 'Turn off')) return;
   const text = document.getElementById('opt');
   el.disabled = restarting = true;   // no refresh may write over the answer
   try {
@@ -2409,8 +2477,8 @@ const showLink = j => {
     + (j.moved ? ' A device that claims to be your TV answers at ' + j.moved + '. Use it only if your TV is on now.' : ''); }
   if (mv) mv.hidden = !j.moved;
 };
-const moveTv = () => {
-  if (!confirm('Use the new address? Every key then goes to the device that answers there. Say yes only if your TV is on now.')) return;
+const moveTv = async () => {
+  if (!await sure('Use the new address?', 'Every key then goes to the device that answers there. Say yes only if your TV is on now.', 'Use it')) return;
   press('link/move'); setTimeout(readLink, 3000);
 };
 // /link is answered 503 only while the remote is stopped for security: the page is loaded again and is then the service page.
@@ -2421,9 +2489,10 @@ readLink(); setInterval(readLink, 20000);
 // ---------------------------------------------------------------- Fit to the screen
 // Scale the whole remote with one zoom factor so it fits the screen as it is with the browser bars showing
 // (the smallest it ever gets; #sv measures it), whether the bars sit at the top or the bottom. Never below 0.7
-// (keys too small) or above 1.6. It is done when the page opens, when the layout changes and when the phone is
-// turned, and NOT while scrolling: browser bars slide in and out during a scroll, and re-measuring on each of
-// those changes made the page stutter and jam.
+// (keys too small) or above 3. Where it would have to shrink and the screen is wide, it lies down (.ls) if its keys are larger
+// that way. It is done when the page opens, when the layout changes, when the phone is turned and when the window changes size,
+// and NOT while scrolling: browser bars slide in and out during a scroll, and re-measuring on each of those changes made the
+// page stutter and jam.
 const M = document.querySelector('main');
 // Only the apps the TV has are shown, so the row must never have a hole: 1, 2 or 4 apps are wider, and of 5 the last two.
 let rows = 2;
@@ -2432,32 +2501,43 @@ const arrange = () => {
   shown.forEach((b, i) => { b.style.gridColumn = 'span ' + (n == 1 ? 6 : n == 2 || n == 4 || (n == 5 && i > 2) ? 3 : 2); });
   rows = Math.ceil(n / 3);
   document.body.style.setProperty('--rows', rows);
+  document.body.style.setProperty('--a', rows * 1.5 + 'fr');   // lying: the height the apps take
 };
 const fit = () => {
-  const visible = document.getElementById('sv').offsetHeight || innerHeight;
-  const freeHeight = visible - parseFloat(getComputedStyle(document.body).paddingTop) - 50;   // 50 = the strip under the remote + a little air
+  const body = getComputedStyle(document.body), visible = document.getElementById('sv').offsetHeight || innerHeight;
+  const freeHeight = visible - parseFloat(body.paddingTop) - 50;   // 50 = the strip under the remote + a little air
+  const freeWidth = document.body.clientWidth - parseFloat(body.paddingLeft) - parseFloat(body.paddingRight);
+  const largest = lying => {
+    document.body.classList.toggle('ls', lying);
+    return Math.min(3, freeHeight / M.offsetHeight, freeWidth / M.offsetWidth);
+  };
   const apps = document.querySelector('.apps');
   M.style.zoom = 1;   // measure the remote at its natural size first
-  apps.style.marginTop = '';
-  document.body.style.setProperty('--grow', '0px');
-  const height = M.offsetHeight;
-  const zoom = Math.max(.7, Math.min(1.6, freeHeight / height, (innerWidth - 28) / M.offsetWidth));
+  M.style.minHeight = apps.style.marginTop = '';
+  for (const v of ['--grow', '--more']) document.body.style.setProperty(v, '0px');
+  let zoom = largest(false);
+  const height = M.offsetHeight, side = zoom < 1 ? largest(true) : 0, lies = side > Math.max(.74, zoom);   // under 0.74 its words would not fit
+  document.body.classList.toggle('ls', lies);
+  zoom = lies ? side : Math.max(.7, zoom);
+  if (lies) M.style.minHeight = freeHeight / zoom + 'px';   // the keys take the height that is left
   M.style.zoom = zoom;
+  document.querySelector('footer').style.zoom = box.style.zoom = Math.max(1, zoom / 1.6);   // on a very large screen the settings and the question grow too
   M.style.setProperty('--z', Math.min(1, zoom));
   // Smart: the whole remote, apps included, goes down by up to 59 px (where the screen has that room), so the centre of
   // the touchpad comes under the thumb. Left = the screen without its top and bottom padding and the strip (36 px).
-  if (document.body.classList.contains('oh')) {
-    const body = getComputedStyle(document.body);
-    const left = visible - parseFloat(body.paddingTop) - parseFloat(body.paddingBottom) - 36 - height * zoom;
-    if (left > 0) {   // the apps take what they can, up to 16 px a row; the rest stays above them
-      const room = Math.min(59, left / zoom), grow = rows ? Math.min(16, room / rows) : 0;
-      document.body.style.setProperty('--grow', grow + 'px');
-      apps.style.marginTop = room - grow * rows + 'px';
-    }
+  // What is still left on a tall screen makes the touchpad taller, in every layout that has one.
+  const left = (visible - parseFloat(body.paddingTop) - parseFloat(body.paddingBottom) - 36 - height * zoom) / zoom;
+  if (left > 0 && !lies) {   // the apps take what they can, up to 16 px a row; the rest stays above them
+    const room = document.body.classList.contains('oh') ? Math.min(59, left) : 0, grow = rows ? Math.min(16, room / rows) : 0;
+    document.body.style.setProperty('--grow', grow + 'px');
+    apps.style.marginTop = room - grow * rows + 'px';
+    document.body.style.setProperty('--more', Math.min(150, left - room) + 'px');
   }
 };
-let fitWidth = innerWidth;
-onresize = () => { if (innerWidth != fitWidth) { fitWidth = innerWidth; fit(); } };   // a change of height alone is a browser bar: ignore it
+// #sv does not move with the browser's bars, so a change of it is another screen or window. The phone's own keyboard is not one.
+const size = () => innerWidth + 'x' + document.getElementById('sv').offsetHeight;
+let fitted = size();
+onresize = () => { if (kb.hidden && size() != fitted) { fitted = size(); fit(); } };
 
 // ---------------------------------------------------------------- Layouts
 // A layout is just a class on <body>, and so is the hand Smart is laid out for (lh = left). Both choices are kept on
@@ -2630,9 +2710,12 @@ def page(tok, admin=False, app=""):
     Every name written into the page comes from the tables in this file, never from a visitor."""
     def wip(html, off):
         """The same block, switched off and marked "Work in progress" when `off`: not tried on a real TV yet (trial.txt with
-        "on" in it switches those on), or only for Android TV while the TV is an LG. The page looks the same for every TV."""
+        "on" in it switches those on), or only for Android TV while the TV is an LG. The page looks the same for every TV.
+        The key's own command goes too: `disabled` stops a click, but a phone still reports the finger landing (pointerdown),
+        so until 3.4.1 a key that was off went on sending."""
         if not off:
             return html
+        html = re.sub(r' onpointerdown="[^"]*"', "", html)
         html = re.sub("<button (?!class=q)", '<button disabled data-wip title="Work in progress" ', html.replace(" disabled", ""))
         html = html.replace("<h2 class=snd>Sound", "<h2 class=snd>Sound &middot; Work in progress")
         return re.sub(r"(<p id=\w+)>[^<]*</p>", r"\1 data-wip>Work in progress</p>", html)
@@ -2657,7 +2740,7 @@ def page(tok, admin=False, app=""):
         f'<section class=pad id=pad role=application aria-label="Touchpad: swipe to move, tap to select">{arrows}<i class=ring></i><i class=ghost></i></section>'
         f'<section class=dp>{dpad}</section>'
         f'<section class=nav>{key("Back")}{key("Home")}{key("Menu")}'
-        f'{key("Keyboard", act="kbOpen()")}{wip(key("Audio", word="Language"), not TRIAL or WEBOS)}</section>'
+        f'{key("Keyboard", act="kbOpen()")}{wip(key("Audio", word="Language"), WEBOS)}</section>'
         '<section class=dock>'
         f'<div class=pill>{key("Vol+", "v")}<div id=vol role=slider aria-label="Volume: drag up or down"><i></i><b>--</b></div>{key("Mute")}{key("Vol-", "v")}</div>'
         f'<div class=mid>{key("Power", "pw", word="Standby", act="standby()")}{wip(key("Play/Pause"), WEBOS)}{key("Input")}</div>'
@@ -2718,7 +2801,9 @@ def page(tok, admin=False, app=""):
         '<section class="sw act"><button id=offb onclick="shutdown(this)">Turn off completely</button><button class=q onclick="help(\'offb\',this)" aria-label="What Turn off completely does">?</button></section><p class=hlp hidden></p>', WEBOS)
         + (f'<a id=app href="{app}">Open in the app</a>' if admin and app else "")
         + ("<pre id=st></pre>" if admin else "")
-        + (f'<p id=ver>tv-remote {VERSION} {CHANNEL}</p>' if VERSION else "") + '</footer>')
+        + (f'<p id=ver>tv-remote {VERSION} {CHANNEL}</p>' if VERSION else "") + '</footer>'
+        f'<dialog id=sure role=alertdialog aria-labelledby=surt aria-describedby=surp><div><i>{ICONS["Power"]}{ICONS["!"]}</i><b id=surt></b><p id=surp></p>'
+        '<section><button onclick="reply(false)">Cancel</button><button onclick="reply(true)"></button></section></div></dialog>')
     script = JS.replace("@TOK@", tok).replace("@TYPE_MAX@", str(TYPE_MAX)).replace("@LIMITS@", json.dumps(VOL_LIMITS)) + (STATS_JS if admin else "")
     return ('<!doctype html><html' + (" class=lg" if WEBOS else "") + '><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
             '<meta name=color-scheme content=dark><meta name=theme-color content="#0a0a0f"><meta name=apple-mobile-web-app-capable content=yes>'
