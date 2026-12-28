@@ -4,11 +4,7 @@
 A revoked microphone stays revoked, a help desk on Telegram for who gets stuck, and the network cable is now in the guides.
 What changes for you: if you ever pressed "Revoke all permissions", press it once more after the update. With the phone held sideways, the words on the small keys have more room.
 
-**Security**
 - **"Revoke all permissions" did not last.** Android gave the microphone back to Google's speech app by itself as soon as another app was turned off and on, for example with this remote's own Cast switch: on all six virtual TVs. The revoke now marks the choice as a person's, and on Android 13, 14 and 16 it stays. Android 12 has no command for that: there the permission can come back, the panel says so, and the microphone block is what holds. The block was never affected: it silences every app, whatever permission it has. Found because one of the six virtual TVs failed once, on a change that had nothing to do with it; the check only looked right after the revoke. Now it also turns another app off and on, and stops a release if the permission returns where it did not before. Measured on virtual TVs, not on a real one.
-
-**The rest**
-
 - **A help desk.** Asked by the owner: [a bot](https://t.me/sga_secremote_help_bot) that follows the guides one step at a time, reads line by line what the checks print, and calls a person when that is not enough. The guides link to it. It is optional, and the remote never talks to it: nothing in the code of the remote changed for it.
 - **The help desk has its place in the README**, asked by the owner: a picture with one question, its answer and what the bot knows. 61 problems and 9 false alarms, any fix at most four taps from the start, 41 messages it reads, 443 screens in two languages, no message kept. Its code is not in this repository: a test there counts these numbers again.
 - **The network cable.** On the first LG the Wi-Fi went off, and a cable from the router to the TV was the way out. No guide said so, and it came out only when the owner tried the bot with that very problem. Now the LG page, the table of problems and the list of setups do.
