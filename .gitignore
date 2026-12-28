@@ -25,6 +25,7 @@
 !lg-start.ico
 !lg-stop.ico
 !test_webos.py
+!test_first_start.py
 !test_combos.py
 !tvs/
 !tvs/*.json

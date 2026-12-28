@@ -15,7 +15,7 @@ python setup.py --check  does not change anything: it looks at everything that c
 python setup.py --pair   shows a one-time QR code that pairs one more phone (valid once, for 10 minutes).
 Works the same on Windows, macOS and Linux.
 Standard library only. It does not change firewall, startup or system settings: it prints the commands for you to run."""
-import contextlib, io, ipaddress, hashlib, json, os, re, secrets, shutil, socket, ssl, subprocess, sys, tempfile, time
+import contextlib, io, ipaddress, hashlib, json, os, re, secrets, shutil, socket, ssl, subprocess, sys, tempfile, textwrap, time
 
 D = os.path.dirname(os.path.abspath(__file__))  # the folder this script is in: every file is read and written here
 # Word list for the secrets: words are far easier to read and type than random letters. The list has 139 different
@@ -237,31 +237,70 @@ def openssl_bin():
     return shutil.which("openssl") or next((p for p in (r"C:\Program Files\Git\usr\bin\openssl.exe", r"C:\Program Files\Git\mingw64\bin\openssl.exe") if os.path.exists(p)), "")
 
 
-def cert_ip(ssl_bin):
-    """The address the saved certificate was made for ("" if it cannot be read)."""
-    if not ssl_bin or not os.path.exists(path("cert.pem")):
-        return ""
-    m = re.search(r"IP Address:([0-9.]+)", run([ssl_bin, "x509", "-in", path("cert.pem"), "-noout", "-text"]).stdout)  # -text: also LibreSSL
-    return m.group(1) if m else ""
+def cert_der():
+    """The certificate in cert.pem (its first one) as it travels: DER. b"" if there is none."""
+    m = re.search(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", read("cert.pem"), re.S)
+    try:
+        return ssl.PEM_cert_to_DER_cert(m.group(0)) if m else b""
+    except ValueError:
+        return b""
+
+
+def cert_ip():
+    """The address the saved certificate was made for ("" if it cannot be read): in its subjectAltName (2.5.29.17), one
+    entry of type IP address (0x87), four bytes. Read here, so that a computer without openssl can tell too."""
+    m = re.search(rb"\x55\x1d\x11\x04.\x30.\x87\x04(.{4})", cert_der(), re.S)
+    return socket.inet_ntoa(m.group(1)) if m else ""
 
 
 def cert_fingerprint():
-    """SHA-256 of the certificate in cert.pem (its first one, as it travels: DER), as browsers show it: 32 pairs of hex
-    digits. The same number the phone apps pin (cert_pin in remote_fast.py). "" if cert.pem holds no certificate."""
-    m = re.search(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", read("cert.pem"), re.S)
-    try:
-        d = hashlib.sha256(ssl.PEM_cert_to_DER_cert(m.group(0))).hexdigest().upper() if m else ""
-    except ValueError:
-        d = ""
+    """SHA-256 of the certificate in cert.pem, as browsers show it: 32 pairs of hex digits. The same number the phone apps
+    pin (cert_pin in remote_fast.py). "" if cert.pem holds no certificate."""
+    der = cert_der()
+    d = hashlib.sha256(der).hexdigest().upper() if der else ""
     return ":".join(d[i:i + 2] for i in range(0, len(d), 2))
 
 
+# On Windows the certificate is made by Windows itself (.NET Framework 4.7.2 or later, part of Windows 10 since 2018), so
+# nothing has to be installed for it: 2048-bit RSA, one year, this computer's address in it, the same as openssl's. The key has no name, so Windows keeps no copy of it. Certificate and key
+# come back on this program's pipe, never on a command line or in a temporary file; the address goes in the environment.
+WIN_CERT = """$ErrorActionPreference='Stop'
+$c='System.Security.Cryptography.'; $x=$c+'X509Certificates.'
+$p=New-Object ($c+'CngKeyCreationParameters'); $p.ExportPolicy='AllowPlaintextExport'
+$p.Parameters.Add((New-Object ($c+'CngProperty') -ArgumentList 'Length',([BitConverter]::GetBytes(2048)),'None'))
+$k=[System.Security.Cryptography.CngKey]::Create([System.Security.Cryptography.CngAlgorithm]::Rsa,[NullString]::Value,$p)
+$r=New-Object ($c+'RSACng') -ArgumentList $k
+$q=New-Object ($x+'CertificateRequest') -ArgumentList 'CN=tv-remote',$r,([System.Security.Cryptography.HashAlgorithmName]::SHA256),([System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+$s=New-Object ($x+'SubjectAlternativeNameBuilder'); $s.AddIpAddress([Net.IPAddress]::Parse($env:SGA_IP))
+$q.CertificateExtensions.Add($s.Build($false))
+$q.CertificateExtensions.Add((New-Object ($x+'X509BasicConstraintsExtension') -ArgumentList $true,$false,0,$true))
+$q.CertificateExtensions.Add((New-Object ($x+'X509SubjectKeyIdentifierExtension') -ArgumentList $q.PublicKey,$false))
+$n=[DateTimeOffset]::UtcNow; $e=$q.CreateSelfSigned($n.AddMinutes(-5),$n.AddDays(365))
+[Convert]::ToBase64String($e.RawData)
+[Convert]::ToBase64String($k.Export([System.Security.Cryptography.CngKeyBlobFormat]::Pkcs8PrivateBlob))"""
+
+
+def windows_cert(me):
+    """cert.pem and key.pem made by Windows itself. Returns what went wrong, "" when both are written."""
+    try:
+        r = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", WIN_CERT], timeout=60, env=dict(os.environ, SGA_IP=me))
+    except (OSError, subprocess.SubprocessError) as e:
+        return type(e).__name__
+    out = r.stdout.split()
+    if r.returncode or len(out) != 2:
+        return (r.stderr.strip() or "Windows gave no certificate")[:200]
+    for name, kind, body in (("key.pem", "PRIVATE KEY", out[1]), ("cert.pem", "CERTIFICATE", out[0])):
+        with open(path(name), "w") as f:
+            f.write(f"-----BEGIN {kind}-----\n" + "\n".join(textwrap.wrap(body, 64)) + f"\n-----END {kind}-----\n")
+    return ""
+
+
 def step_cert(tv_ip):
-    """Create the TLS certificate with openssl, for this computer's home-network address. Returns False if it could not."""
+    """Create the TLS certificate for this computer's home-network address: Windows makes it by itself, elsewhere
+    openssl does. Returns False if it could not."""
     say("4. Encrypted connection (TLS certificate)")
-    ssl_bin = openssl_bin()
     if os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem")):
-        old, me = cert_ip(ssl_bin), lan_ip(tv_ip)
+        old, me = cert_ip(), lan_ip(tv_ip)
         if not old or old == me:
             say("   certificate already there: kept")
             return True
@@ -276,11 +315,19 @@ def step_cert(tv_ip):
         os.replace(path("cert.pem"), path("cert.pem.old"))
         os.replace(path("key.pem"), path("key.pem.old"))
         say("   old certificate kept as cert.pem.old and key.pem.old")
-    if not ssl_bin:
-        say("   openssl not found (it ships with Git for Windows and with most Linux/macOS systems).")
-        say("   Install it or Git, then run setup again. The remote never starts without a certificate.")
-        return False
     me = lan_ip(tv_ip)
+    if WIN:  # every Windows computer the same way: nothing to install for it
+        why = windows_cert(me)
+        if not why:
+            say(f"   created by Windows for this computer's address {me}, valid one year")
+            say("   If this computer's address changes, run setup again: it notices and offers a new one.")
+            return True
+        say(f"   Windows did not make it ({why}): trying openssl")
+    ssl_bin = openssl_bin()
+    if not ssl_bin:
+        say("   openssl not found (most Linux and macOS systems have it; on Windows it comes with Git for Windows).")
+        say("   Install it, then run setup again. The remote never starts without a certificate.")
+        return False
     r = run([ssl_bin, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "365", "-keyout", path("key.pem"), "-out", path("cert.pem"),
              "-subj", "/CN=tv-remote", "-addext", f"subjectAltName=IP:{me}"], timeout=60)
     ok = os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem"))
@@ -364,7 +411,7 @@ def check():
         me = ""
         no("this computer cannot reach the home network", "connect it to the same Wi-Fi as the TV")
     if os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem")):
-        made = cert_ip(openssl_bin())
+        made = cert_ip()
         if made and me and made != me:
             no(f"the certificate was made for {made}, this computer is now {me}", f"run  {PY} setup.py  and answer Y to the new certificate; then open the links again on the phone")
         else:
@@ -646,15 +693,21 @@ def pair(starting=False):
 
 
 def lg():
-    """python setup.py --lg : everything for an LG TV (no adb), in one go, after  python webos.py  connected to it once.
+    """python setup.py --lg : everything for an LG TV (no adb), in one go. The first time it runs  webos.py  to meet the TV.
     It asks the TV for the key the whole remote uses (keys, apps, volume level, typing: the TV shows "Allow?" once),
     makes the certificate and the two secrets, shows the QR code for the phone and starts the remote.
     Safe to run again: a key, certificate or secret that is there is kept. One short screen: what is ready, the code
     and its link, then what the remote says."""
     tv = read("tv_webos.txt").split(" ")[0]
-    if not tv or read("tv.txt"):
-        sys.exit("tv.txt is here: this folder is set up for an Android TV." if read("tv.txt") else
-                 f"No LG TV yet. In front of the TV, run  {PY} webos.py  once, then this again.")
+    if read("tv.txt"):
+        sys.exit("tv.txt is here: this folder is set up for an Android TV.")
+    if not tv:  # the first time: get to know the TV, with one permission, before the whole remote asks for more
+        step_verify()
+        say("\nFirst the TV and this computer meet. The TV asks twice: now only to show a note, then for the keys.\n")
+        code = subprocess.run([sys.executable, "-u", path("webos.py")], cwd=D).returncode
+        tv = read("tv_webos.txt").split(" ")[0]
+        if code or not tv:
+            sys.exit(f"\nNot connected yet: do what the line above says, then start this again. ({PY} setup.py --lg)")
     import webos  # next to this file; only an LG setup needs it
     webos.QUIET = True  # this screen says it in its own words
     colours()
@@ -676,7 +729,7 @@ def lg():
             row(False, "TV key", "keys only. The TV did not give apps, volume level and typing:")
             say(f"         {webos.clean(e)}")
             say("         Start this again to ask the TV once more.")
-    if os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem")) and cert_ip(openssl_bin()) not in ("", lan_ip(host)):
+    if os.path.exists(path("cert.pem")) and os.path.exists(path("key.pem")) and cert_ip() not in ("", lan_ip(host)):
         cert = step_cert(host)  # this computer's address changed: the step asks its question in full
     else:
         said = io.StringIO()
@@ -853,7 +906,7 @@ def lg_off(delete):
         say("   STILL HERE  " + ", ".join(still) if still else "   OK  checked: the TV's key, the secrets, the certificate and the paired phones are gone")
     elif here:
         say("   kept: " + ", ".join(here))
-        say("   Among them the TV's key, the secrets and the certificate. To delete them too:  {PY} setup.py --lg-off  (or  sh lg.sh off)")
+        say(f"   Among them the TV's key, the secrets and the certificate. To delete them too:  {PY} setup.py --lg-off  (or  sh lg.sh off)")
     else:
         say("   OK  nothing of the setup is here")
     say("3. Not on this computer's side, to do by hand")

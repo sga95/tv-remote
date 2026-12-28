@@ -1,5 +1,5 @@
 # Quick checks, on every push to a pull request and to main, whatever it changes, and before every release (release.yml):
-# the two test scripts, and next to them every key of the page pressed after every other key in a real browser (test_combos.py).
+# the test scripts, the first start of the remote on Linux and on Windows, and next to them every key of the page pressed after every other key in a real browser (test_combos.py).
 # The tests read more than the code: the guides (every link), the workflows and the build scripts
 # (docs/outside-code.md). The virtual TVs (virtual-tvs.yml) run only when the code changes, so without
 # this a pull request on the docs or on a workflow ran no test at all. No third-party action.
@@ -28,6 +28,23 @@ jobs:
           cd src && git checkout --quiet "$REF"
           python3 test_remote_fast.py
           python3 test_webos.py
+          python3 test_first_start.py
+  windows:   # a real Windows: the certificate made by Windows, and the first start by double-click, without git and openssl
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: The first start, on Windows
+        env:
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src && git checkout --quiet "$REF"
+          python test_first_start.py
+          python test_webos.py
   combinations:   # about a minute, with the Chrome that is on GitHub's computer already
     name: Key combinations
     runs-on: ubuntu-latest

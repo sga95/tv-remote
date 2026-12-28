@@ -1306,7 +1306,7 @@ def fake_openssl(cmd, **k):
     return type("R", (), {"stdout": "", "stderr": ""})
 
 
-st["run"], st["openssl_bin"] = fake_openssl, lambda: "openssl"
+st["run"], st["openssl_bin"], st["WIN"] = fake_openssl, lambda: "openssl", False
 old, sys.stdout = sys.stdout, io.StringIO()
 try:
     assert st["step_cert"]("192.0.2.20") is True and made_cert[0][:3] == ["openssl", "req", "-x509"]
@@ -1314,6 +1314,28 @@ finally:
     sys.stdout = old
 if os.name != "nt":
     assert os.stat(os.path.join(st_dir, "key.pem")).st_mode & 0o777 == 0o600, "setup makes key.pem readable by this user only"
+# On Windows it is Windows that makes the certificate (setup.py: WIN_CERT), so nothing is installed for it; tried on a real
+# Windows by test_first_start.py. Here: what it prints becomes the two files, the address is read back from the certificate
+# without any program, the key is never on a command line, and what went wrong is said before openssl is tried.
+der, asked = b"\x30\x82\x55\x1d\x11\x04\x08\x30\x06\x87\x04\xc0\x00\x02\x07\x01", []
+said = {"stdout": base64.b64encode(der).decode() + "\r\n" + base64.b64encode(b"k" * 90).decode() + "\r\n", "stderr": "", "returncode": 0}
+st["run"], st["WIN"] = (lambda cmd, **k: asked.append((cmd, k)) or type("R", (), said)), True
+for f in ("cert.pem", "key.pem"):
+    os.remove(os.path.join(st_dir, f))
+old, sys.stdout = sys.stdout, io.StringIO()
+try:
+    assert st["step_cert"]("192.0.2.20") is True and st["cert_ip"]() == "192.0.2.7" and st["cert_der"]() == der
+    assert open(os.path.join(st_dir, "key.pem")).read().startswith("-----BEGIN PRIVATE KEY-----\n" + base64.b64encode(b"k" * 48).decode() + "\n")
+    assert [c[0][0] for c in asked] == ["powershell"] and asked[0][1]["env"]["SGA_IP"] == "192.0.2.7" and "192.0.2" not in "".join(asked[0][0]), "one program, the address in the environment"
+    for f in ("cert.pem", "key.pem"):
+        os.remove(os.path.join(st_dir, f))
+    said.update(stdout="", stderr="no such type", returncode=1)
+    st["openssl_bin"] = lambda: ""
+    assert st["step_cert"]("192.0.2.20") is False and "Windows did not make it (no such type)" in sys.stdout.getvalue() and st["cert_ip"]() == ""
+finally:
+    sys.stdout = old
+st["run"], st["openssl_bin"], st["WIN"] = fake_openssl, lambda: "openssl", False
+fake_openssl([])
 # The secrets: SECRET_WORDS words from the list, at least 64 bits, in the shape the server and the apps' pairing link accept.
 old, sys.stdout = sys.stdout, io.StringIO()
 try:
@@ -1393,7 +1415,7 @@ with open(os.path.join(here, "install.cmd"), "rb") as f:
     cmd = f.read()
 text = cmd.decode("ascii")   # ASCII only
 assert cmd.count(b"\r\n") == cmd.count(b"\n"), "Windows line ends everywhere: cmd.exe misreads labels without them"
-assert set(re.findall(r"--id (\S+)", text)) == {"%%p"} and re.findall(r"MISSING=%MISSING% (\S+)\"", text) == ["Python.Python.3.13", "Google.PlatformTools", "Git.Git"], "winget installs three fixed programs, nothing else"
+assert set(re.findall(r"--id (\S+)", text)) == {"%%p"} and re.findall(r"MISSING=%MISSING% (\S+)\"", text) == ["Python.Python.3.13", "Google.PlatformTools"], "winget installs two fixed programs, nothing else"
 assert not re.search(r"https?://|Invoke-WebRequest|curl|bitsadmin|certutil|Set-ExecutionPolicy|-Verb RunAs|reg add|netsh", text, re.I), "no download of its own, no administrator, no other setting"
 assert re.findall(r'"%PY%" (setup\.py[^\r]*)', text) == ["setup.py --install", "setup.py --pair"], "it runs the setup and the QR code, nothing else in Python"
 assert text.count("Register-ScheduledTask") == 1 and "-TaskName 'TV Remote'" in text and "-AtLogOn -User $env:USERNAME" in text, "one task, at this user's sign-in"
@@ -1744,7 +1766,9 @@ if os.path.exists(os.path.join(here, "webos.py")):  # in the repository; the dow
         raw = open(os.path.join(here, name), "rb").read()
         assert raw.count(b"\r\n") == raw.count(b"\n") and raw.decode("ascii"), name + ": ASCII, Windows line ends"
         assert re.findall(r'python\.exe" -u (setup\.py[^\r]*)', raw.decode("ascii")) == runs, name + " runs the setup and nothing else"
-        assert not re.search(r"schtasks|reg add|powershell|curl|netsh|runas", raw.decode("ascii"), re.I), name + ": nothing installed, nothing at logon"
+        assert not re.search(r"schtasks|reg add|powershell|curl|netsh|runas", raw.decode("ascii"), re.I), name + ": nothing at logon, no download of its own"
+        asks = raw.decode("ascii").partition("winget install")  # Python, if it is missing, and only after a key is pressed
+        assert ("pause >nul" in asks[0] and asks[2].split()[:3] == ["--exact", "--id", "Python.Python.3.13"] and "winget install" not in asks[2]) if name == "lg-start.cmd" else not asks[1], name
     open(os.path.join(lgdir, "tv.txt"), "w").write("192.0.2.20:5555")
     code, out = setup_off("--lg-off")
     assert "Android TV" in str(code), "an Android folder is never switched off this way"
@@ -1783,7 +1807,7 @@ if flows:
     assert len(re.findall(r"^\s*fetch \"?https://", build, re.M)) == len(set(re.findall(r"\b[0-9a-f]{64}\b", build))) > 0 and "sha256sum --check" in build and build.count("curl -") == 1, "android/build.sh: every download goes through fetch, with its SHA-256 written in the script"
     assert set(re.findall(r"^\s*runs-on:\s*(\S+)", work, re.M)) == want("runner"), "the runner images are the ones on the page"
     assert set(re.findall(r'"([^"$ ]+)"', " ".join(re.findall(r'sdkmanager" --install ([^<\n]*)', work)))) | set(re.findall(r'image: "([^"]+)"', work)) == want("sdk"), "what Google's installer takes is on the page"
-    assert set(re.findall(r'MISSING=%MISSING% (\S+)"', read("install.cmd"))) == want("winget"), "the three programs of install.cmd are on the page"
+    assert set(re.findall(r'MISSING=%MISSING% (\S+)"', read("install.cmd"))) == want("winget"), "the programs of install.cmd are on the page"
     guides = "\n".join(open(p, encoding="utf-8").read() for p in pages)   # the Pi runbooks install from a list: for pkg in ...; do
     asked = re.findall(r"(?:apk add|apt install|apt-get install -y|dnf install)(?: -q)?((?: [a-z0-9][a-z0-9-]*)+)", guides + read("setup.py") + scripts) + re.findall(r"for (?:p|pkg) in((?: [a-z0-9][a-z0-9-]*)+); do", guides)
     assert set(" ".join(asked).split()) == want("system"), "the system programs the guides ask for are on the page"

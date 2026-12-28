@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.5.0 (2026-12-28)
+Less to install. For an LG TV the computer needs Python and nothing else, and one file does the whole first start. On Windows an Android TV needs two programs instead of three.
+What changes for you: nothing on a remote that already runs. On the Pi, `/update remote` as usual.
+
+- **Git is no longer needed on Windows.** Asked by the owner on 2026-12-28: who installs the remote must install as little as possible. Git for Windows was there only because it brings OpenSSL, which made the certificate. Now Windows makes the certificate by itself, with what is already in Windows 10 and 11: the same kind (2048 bit RSA, one year, this computer's address). Its private key goes straight into `key.pem`: Windows keeps no copy, and it is never on a command line. If Windows cannot, OpenSSL is tried as before.
+- **An LG in one start.** `lg-start.cmd` (Windows, double-click) and `sh lg.sh` (Mac, Linux) now do the first connection too: before, two commands had to be typed first, and the folder came from git. Now it is the same download as for Android TV. If Python is missing on Windows, it asks, and installs it after a key is pressed. [LG TV, the short way](docs/lg-webos.md#40-the-short-way-one-file).
+- **New test: the first start, as a person does it** (`test_first_start.py`), on every push, on Linux and on a real Windows, with neither git nor OpenSSL in reach: the download is opened in a folder with a space and an accent in its name, the file is started, a stand-in LG asks its two questions, a stand-in phone opens the link and presses a key, the link does not open twice, and at the end everything is off. The Windows certificate is made there for real. It passed on 2026-12-28.
+- The address in the certificate is read by the remote's own setup, without OpenSSL.
+- Not tried yet: this way on a person's Windows with a real LG, and `install.cmd` on a real Windows computer.
+
 ## 3.4.1 (2026-12-27)
 The Language key is on: with Netflix playing it opens the list of audio and subtitle languages. And a button that is off now really does nothing. The question before a critical button has the look of the remote. Every key was tried after every other key: four flaws nobody had noticed are gone.
 What changes for you: on the Pi, send `/update remote` and send back the code it gives. Then reload the remote's page on the phone.
