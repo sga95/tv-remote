@@ -4,13 +4,14 @@
 
 Find what you see, do what is next to it.
 
-First run `python setup.py --check`. It looks at everything below that it can see and tells you what to do. It changes nothing.
+First run `python setup.py --check`. It looks at everything below that it can see and tells you what to do. It changes nothing. Then, if you want, paste all it printed to [the help desk](#ask-for-help): it reads it line by line.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
 | The page does not open, or spins | The phone is not on the same Wi-Fi (a guest network blocks it), the remote is not running, or the firewall blocks port 8765 | Same Wi-Fi as the computer. Check the step 6 window is open. On Windows with a strict firewall add the rule in [Running on Windows](computers.md#running-on-windows) |
 | A white, black or empty page, or "404" | The link is old or mistyped, or this phone is not paired, or you typed the wrong link five times | Use the **owner link** (`https://<computer address>:8765/<the words in admin.txt>`), or pair again with `python setup.py --pair`. After five wrong tries the phone's address is locked out for 5 minutes, whatever it opens; only a phone already paired still gets in with the owner link |
 | The browser says "not private" or "not secure" | Normal: the certificate is your own | Tap Advanced, then continue (step 7) |
+| The TV loses the Wi-Fi, or does not join it | A weak signal, or the TV's own Wi-Fi | A network cable from the router to the TV. The computer and the phone can stay on Wi-Fi: it is the same network. The first LG was connected this way |
 | Buttons do nothing | The TV is in standby or off, debugging is off, or the TV asked for permission and nobody answered | Wake the TV with its own remote. Look at the TV for the "Allow debugging?" box and choose Always allow. Run `python setup.py --check` |
 | The first key right after the TV restarted is lost | The connection to the TV is rebuilt by that key | Press it again |
 | The TV does not switch on from the phone | Over the network adb talks only to a TV that is awake: a TV in standby usually turns its network off | Switch it on with its own remote, or with HDMI-CEC from another device. The Standby button here puts a TV that is on in standby, after a confirmation; a TV in standby that still answers wakes up with the same button |
@@ -20,6 +21,15 @@ First run `python setup.py --check`. It looks at everything below that it can se
 | You lost the links | They are in two small files | Open `token.txt` (plain link) and `admin.txt` (owner link) with Notepad: each holds the words of its link. The link is `https://<computer address>:8765/<the words>` |
 | The remote works but the TV reacts late | Wi-Fi is weak | Move the router closer, or use a cable for the TV |
 | Slow or lost key presses with the computer on a powerline adapter | The powerline link is weak or shares the circuit with a noisy device | Plug the adapter into a wall socket, away from heaters and chargers; measure with `ping` (see [The computer is on a cable](computers.md#the-computer-is-on-a-cable-in-another-room-through-a-powerline-adapter)) |
+
+## Ask for help
+
+[The help desk on Telegram](https://t.me/sga_secremote_help_bot), in English and Italian. Which TV, then one step at a time; or paste what the program wrote. A program answers, not an AI. If you are completely stuck, a person gets your message and answers in the same chat.
+
+- **It is optional, and far from the remote.** The remote never talks to it, knows nothing of it and works without it. No other part of this project needs Telegram.
+- **What it sees:** what you write there, through Telegram and Cloudflare. It hides the home addresses, secret links and serial numbers it recognises, and you read the text again before it goes: something can slip through. It keeps no messages.
+- **Never send** the two secret links, the QR code, `token.txt`, `admin.txt`, `device.txt` or `key.pem`.
+- Without Telegram: [an issue](https://github.com/sga95/tv-remote/issues/new), with the same care.
 
 ## When addresses change
 

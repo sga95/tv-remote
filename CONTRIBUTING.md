@@ -23,7 +23,7 @@ SGA SecRemote is free, has no account and no ads, and talks to nobody outside yo
 
 **You do not have to know how.** [Test your TV](docs/agents/test-your-tv.md) is written to be given to an AI assistant: it explains, you decide and look at the TV. It never presses a button you have not said yes to, and on a TV nobody has tried it starts by only looking.
 
-Then [open an issue](https://github.com/sga95/tv-remote/issues/new) with the report. No TV to try? Ideas, a guide that was not clear, a translation: an issue too.
+Then [open an issue](https://github.com/sga95/tv-remote/issues/new) with the report. Stuck before you get there: [the help desk on Telegram](https://t.me/sga_secremote_help_bot). No TV to try? Ideas, a guide that was not clear, a translation: an issue too.
 
 **Never send**: the two secret links or a photo of the QR code, `token.txt`, `admin.txt`, `device.txt`, `key.pem`, the TV's address, its serial number, your account names.
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.5.1 (2026-12-28)
+A help desk on Telegram for who gets stuck, and the network cable is now in the guides.
+What changes for you: with the phone held sideways, the words on the small keys have more room. Nothing else on a remote that already runs.
+
+- **A help desk.** Asked by the owner: [a bot](https://t.me/sga_secremote_help_bot) that follows the guides one step at a time, reads line by line what the checks print, and calls a person when that is not enough. The guides link to it. It is optional, and the remote never talks to it: nothing in the code of the remote changed for it.
+- **The network cable.** On the first LG the Wi-Fi went off, and a cable from the router to the TV was the way out. No guide said so, and it came out only when the owner tried the bot with that very problem. Now the LG page, the table of problems and the list of setups do.
+- **Held sideways, "Language" and "Keyboard" nearly touched the border of their keys.** Seen in a screenshot the owner sent. The words are a little smaller there, and each key keeps at least 3 px beside its word. The screen test now looks at it on every size.
+
 ## 3.5.0 (2026-12-28)
 Less to install. For an LG TV the computer needs Python and nothing else, and one file does the whole first start. On Windows an Android TV needs two programs instead of three.
 What changes for you: nothing on a remote that already runs. On the Pi, `/update remote` as usual.

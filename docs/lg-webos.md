@@ -38,11 +38,13 @@ Words used on this page:
 ## 3. What you need
 
 - A computer with Windows, macOS or Linux. The one program it needs is **Python 3** (with its `venv` module, which the installers for Windows and macOS include), a version that still gets security fixes (3.11 or newer at the end of 2026). On Windows `lg-start.cmd` offers to install it when it is missing. No git, no OpenSSL, no app on the TV.
-- The **TV on and connected** to the home network (on the TV: Settings > Network).
+- The **TV on and connected** to the home network (on the TV: Settings > Network). **If its Wi-Fi drops, or it does not join: a network cable from the router to the TV.** The first LG needed it: its Wi-Fi went off, and with the cable the remote worked. The computer and the phone can stay on Wi-Fi.
 - On the TV: Settings > Network > **LG Connect Apps: On**.
 - The computer on the **same network** as the TV. Not a guest Wi-Fi: guest networks keep devices apart.
 - A **VPN** on the computer can stay on, if it lets the home network through. NordVPN on Windows: profile icon > Settings > VPN connection > Stay invisible on LAN: Off. The link to the TV never leaves the home network, so it does not pass through the VPN and is not exposed to the internet either way.
 - Somebody **in front of the TV** with its remote, to press OK once.
+
+Stuck? [The help desk on Telegram](https://t.me/sga_secremote_help_bot?start=lg) goes through the start one step at a time and knows the messages of section 6 ([what it sees](troubleshooting.md#ask-for-help)).
 
 ## 4. The commands
 
@@ -234,7 +236,7 @@ The output never holds the key, and of an address only its last number: it can b
 | `The saved key is kept back: ...` | The TV has another address, port or certificate than when it gave the key. The key is not sent; the TV asks "Allow?" again. |
 | `No LG TV answers UPnP. Knocking on the TV's ports ...` | Not an error. The TV did not announce itself, so it tries the TV's two ports at each of the 254 addresses of this computer's own range. Some seconds. |
 | `Found one ... (found by its open port, not by name: it may be another device)` | One device has the TV's port open. It goes on: if it is not the TV, the pairing simply fails. No saved key is sent to it (section 10). |
-| `NOT CONNECTED: no LG TV found on this network. N other device(s) answer here ...` | The computer sees the home network but no TV service. Either LG Connect Apps is off on the TV, or the TV is not on this network: on the TV, Settings > Network, is it connected, to this same network, with an address it got by itself? |
+| `NOT CONNECTED: no LG TV found on this network. N other device(s) answer here ...` | The computer sees the home network but no TV service. Either LG Connect Apps is off on the TV, or the TV is not on this network: on the TV, Settings > Network, is it connected, to this same network, with an address it got by itself? If its Wi-Fi does not hold: a network cable from the router. |
 | `NOT CONNECTED: no LG TV answers on this network, and no other device either.` | The computer sees nobody: guest Wi-Fi, a VPN that hides the home network, or the TV and everything else are off. |
 | `NOT CONNECTED: more than one candidate` | More than one device answers as the TV. Run it with the address of the one you want. |
 | `NOT CONNECTED: no usable answer on 3001 or 3000.` | Followed by what it saw and one sentence on what to do. `open`: something listens. `closed`: a device is there and refuses. `silent`: no answer at all. |
@@ -343,7 +345,7 @@ Asked by the owner: switch off the microphone and whatever else collects data. W
   - Settings > All Settings > General > **User Agreements** (on some sets under About This TV): leave **Viewing Information**, **Voice Information** and **Personalised Advertising** unticked. Terms of Use and Privacy Policy are needed for the apps.
   - **HbbTV**, in the channel settings: Off, if the red-button services of the broadcasters are not used. They let a channel load a web page, with its own tracking, while it is watched.
   - **LG Connect Apps**: Off whenever this remote is not used.
-  - Do not touch Wi-Fi Direct or Screen Share for this: on the tested set, switching the listen mode off was followed by the TV no longer joining the Wi-Fi.
+  - Do not touch Wi-Fi Direct or Screen Share for this: on the tested set, switching the listen mode off was followed by the TV no longer joining the Wi-Fi. The way out was a network cable.
 - **What a filter in the home network adds.** The TV still calls LG's servers for adverts, recommendations and statistics. A name filter on the home's own DNS (a Raspberry Pi with a block list) stops those calls for every device at once. A public list for LG TVs exists (github.com/hugobatista/lg-tv-ad-block, GPL-3.0, tried by its author on webOS 3.53); not tried here.
 
 ## 12. Undo

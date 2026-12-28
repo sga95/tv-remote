@@ -4,6 +4,8 @@
 
 Two ways, same result: one double click on Windows, or step by step on any computer.
 
+Stuck at a step? [The help desk on Telegram](https://t.me/sga_secremote_help_bot?start=atv) follows these same steps and has an answer for each error ([what it sees](troubleshooting.md#ask-for-help)).
+
 ## The quick way (Windows)
 
 For a Windows computer that stays on at home: no Raspberry Pi needed. **You need:** a Windows 10 or 11 computer, an Android TV or Google TV, a phone, all three on the **same Wi-Fi** (not a guest network). About 10 minutes, everything free. Do the steps in order and do only what each one says.

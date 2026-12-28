@@ -19,7 +19,7 @@ Your computer, your TV, your network: find your row.
 | Computer on a network cable to the same router | 🟡 | Same network, so it should work. The address changes: new certificate, pair the phone again. |
 | Computer behind a powerline adapter, in another room | 🟡 | Works like a cable. Check the Windows network profile (Private, not Public). |
 | Mesh Wi-Fi, or an extender that keeps one network | 🟡 | One network, so it should work. |
-| TV on a cable, phone on Wi-Fi | 🟡 | Same network, so it should work. |
+| TV on a cable, phone on Wi-Fi | ✅ | The first LG was used this way, on 2026-12-24: its Wi-Fi did not hold. On an Android TV it should be the same, not tested. |
 | Philips Android TV | ✅ | Tested (Android 14). |
 | Other Android TV or Google TV (Sony, TCL, Xiaomi, Hisense Google TV, Shield, Chromecast with Google TV) | 🟡 | Expected to work, not yet tested. They need network debugging (adb). |
 | Another LG with webOS | 🟡 | Expected to work, not yet tested. Older sets may answer only without encryption. |
