@@ -4,7 +4,7 @@ Public version: no address, serial or name of a device, only Android package nam
 
 ## Bluetooth
 
-On the tested TV (Android 14, MediaTek chip, patch 2025-07) Bluetooth turned off was on again after eight restarts out of eight, 6 to 13 December 2026. The TV's own log names `com.mediatek.tv.factory`. The full record, with what was tried, is in [Bluetooth: who turns it on again](bluetooth-2026-12-14.md). On the six virtual TVs, which carry no maker's parts, Bluetooth turned off stays off, also after a restart.
+On the tested TV (Android 14, MediaTek chip, patch 2025-07) Bluetooth turned off was on again on twelve nights out of twenty-three, 6 to 28 December 2026, each time after a restart nobody asked for. The TV's own log names `com.mediatek.tv.factory`, seven times out of the seven it was asked. The full record, with every line, what was tried and what the log cannot say, is in [Bluetooth: who turns it on again](bluetooth-2026-12-14.md). On the six virtual TVs, which carry no maker's parts, Bluetooth turned off stays off, also after a restart.
 
 ## The microphone
 
@@ -23,7 +23,8 @@ Until release 3.5.0 "Revoke all permissions" sent `pm revoke` alone and looked a
 - **Why.** `dumpsys package` marks that permission `GRANTED_BY_ROLE`: Android gives it for the role the app has. When an app is turned on or off Android looks at the roles again and gives back what is missing, unless the flag `USER_SET` says that a person took it away. `pm revoke` does not set that flag. That is how it reads from outside, from the flags before and after; Android's code was not read.
 - **Whose fault.** This remote's: the button said done after looking only once. From 3.5.1 it sets the flag, and the check on the virtual TVs turns another app off and on before it looks.
 - **Not affected:** the microphone block of the Privacy panel (`cmd sensor_privacy`), which is one switch for every app. On the virtual TVs it stays on through a restart.
-- **Not tried:** the same on a real TV; the permission taken away from the TV's own menu; whether any app used the microphone it got back.
+- **On the tested TV**, read on 28 December 2026 at 14:09: the same permission of the same app is `GRANTED_BY_ROLE` too, and it is off with `USER_SET`. So the role is the same as on the virtual TVs, and the revoke holds there today. Whether it ever came back on that TV was not seen.
+- **Not tried:** the same turn off and on of another app on a real TV; the permission taken away from the TV's own menu; whether any app used the microphone it got back.
 
 ## How many flaws pass from there
 
@@ -43,6 +44,12 @@ The starting sentence was that most Android flaws are in Bluetooth and the micro
 - **The microphone is not a way in.** The word does not appear in the text of the 48 pages. The bulletins do not say what each flaw gives access to, so this does not prove that none reaches it.
 - **Left out:** the fixes of chip makers and of the kernel, which depend on the hardware.
 - **The tested TV** lacks two of the thirty: CVE-2025-48593 (Critical, "User interaction is not needed for exploitation") and CVE-2026-0059.
+- **336 came out after the tested TV's last patch.** Of the fixes that name Android 14, those in the bulletins of August 2025 to December 2026: 40 Critical, 296 High, 15 for remote code execution. Some can reach the TV with Google Play system updates, so this is not the number of holes it has. From the folder of the remote:
+
+  ```bash
+  python3 -c "import json; b = json.load(open('cve_data.json'))['bulletins']; f = [x for m in b if m > '2025-07' for x in b[m] if '14' in x[4].split(',')]; print(len(f), sum(x[3] == 'Critical' for x in f), sum(x[2] == 'RCE' for x in f))"
+  ```
+
 - **975, not 977:** the bulletins of September and November 2026, last updated on 22 December, no longer list two fixes that were there (CVE-2026-28607 and CVE-2026-28645). `cve_data.json` follows.
 
 ## Who had already written it
