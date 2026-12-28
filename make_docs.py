@@ -277,6 +277,35 @@ def contributing():
                + "; ".join(" ".join(t) for t in times) + ".", *out)
 
 
+# The help desk on Telegram, counted on the day written on the picture by following every button from /start. Its code is not
+# in this repository, so the numbers are typed: a test there counts them again ("every fix is at most four taps away").
+HELP = ("2026-12-28", (61, "problems", "and 9 false alarms"), (4, "taps at most", "from start to fix"), (41, "messages", "it reads, line by line"),
+        (17, "steps", "in three guides"), (443, "screens", "in English or Italian"), (0, "messages kept", "and it is not an AI"))
+
+
+def help_words():   # the picture in words, for README.md
+    return ("Stuck? Paste what you see. The help desk on Telegram says what to do next. Counted on " + HELP[0] + ": "
+            + ", ".join(f"{n} {a} {b}" for n, a, b in HELP[1:]) + ". If that is not enough, a person answers in the same chat")
+
+
+def help_desk():
+    out = [f'<g transform="translate(56 48)" fill="none" stroke="{PALE}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">'
+           '<path d="M10 0h76q10 0 10 10v44q0 10 -10 10H46L26 82V64H10Q0 64 0 54V10Q0 0 10 0zM26 24h44M26 40h28"/></g>',
+           text(190, 84, "Stuck? Paste what you see.", 34, weight=700), text(190, 126, "The bot says what to do next.", 30, PALE, weight=600),
+           f'<rect x="272" y="168" width="520" height="62" rx="18" fill="{INNER}" stroke="{VIOLET}" stroke-width="2"/>', text(532, 207, "NOT CONNECTED: no LG TV found", 24, mono=True, anchor="middle"),
+           f'<rect x="28" y="248" width="620" height="180" rx="18" fill="{BOX}" stroke="{LINE}" stroke-width="1.5"/>',
+           text(52, 286, "The computer sees the network, but not the TV.", 24, weight=600)]
+    out += [text(52, 324 + 34 * i, s, 23, SOFT) for i, s in enumerate(("1. LG Connect Apps says On", "2. The TV is on this same network", "3. The TV is on, not in standby"))]
+    out += [f'<rect x="28" y="440" width="620" height="54" rx="14" fill="{INNER}" stroke="{LINE}" stroke-width="1.5"/>', text(338, 475, "Try the step again", 23, PALE, weight=600, anchor="middle"),
+            text(28, 552, "What it knows", 25, weight=600), text(792, 552, "counted " + HELP[0], 20, PALE, True, anchor="end")]
+    for i, (n, a, b) in enumerate(HELP[1:]):
+        x, y = 20 + 396 * (i % 2), 572 + 116 * (i // 2)
+        out.append(f'<rect x="{x}" y="{y}" width="384" height="104" rx="12" fill="{BOX}" stroke="{LINE}" stroke-width="1.5"/>'
+                   + text(x + 20, y + 66, str(n), 44, PALE, True, 700) + text(x + 142, y + 47, a, 23, weight=600) + text(x + 142, y + 77, b, 20, SOFT))
+    out.append(text(410, 962, "Not enough? A person answers, in the same chat.", 25, weight=600, anchor="middle"))
+    return svg(820, 990, "The help desk", help_words() + ".", *out)
+
+
 def pictures():
     f, c = facts(), json.loads(read("docs", "design", "counted.json"))
     return {"step-1": step(1, "Check your TV", "Android TV, Google TV, LG: yes. Samsung, Roku: no.", "the list"),
@@ -286,7 +315,7 @@ def pictures():
             "card-privacy": card("mic", "Privacy switches", "block the microphone and", "the camera, see which", "apps may use them"),
             "card-doors": card("door", "Doors you can close", "Bluetooth, Cast and the", "services of the TV you", "never use"),
             "card-flaws": card("find", "The flaws it knows", "which Android fixes your", "TV lacks, and which ways", "in are open right now"),
-            "tap": tap(), "limits": limits(), "contributing": contributing(), "numbers": numbers(c),
+            "tap": tap(), "limits": limits(), "contributing": contributing(), "help": help_desk(), "numbers": numbers(c),
             "hero": hero(f), "blueprint": blueprint(f), "high-level": hld(f)}
 
 
@@ -299,6 +328,7 @@ if __name__ == "__main__":
         with open(os.path.join(D, "docs", "design", name + ".svg"), "w", encoding="utf-8", newline="\n") as f:
             f.write(picture)
     readme = re.sub(r'alt="In numbers, [^"]*"', 'alt="%s"' % words(json.loads(read("docs", "design", "counted.json"))), read("README.md"))
+    readme = re.sub(r'alt="Stuck\? [^"]*"', 'alt="%s"' % help_words(), readme)
     with open(os.path.join(D, "README.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write(readme)
     print(facts())

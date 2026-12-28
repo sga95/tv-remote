@@ -1507,6 +1507,8 @@ if os.path.exists(os.path.join(here, "make_docs.py")):
     now = md.facts()
     with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
         assert "%d of %d claims tested" % (now["tested"], now["claims"]) in f.read(), "the README's words for the picture give the same numbers"
+    with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
+        assert 'alt="%s"' % md.help_words() in f.read(), "the same for the help desk"
     with open(os.path.join(here, "docs", "design", "counted.json"), encoding="utf-8") as f, open(os.path.join(here, "README.md"), encoding="utf-8") as g:
         assert 'alt="%s"' % md.words(md.json.load(f)) in g.read(), "and so do the words for what --count counted"
 
