@@ -384,6 +384,11 @@ def look(mine, wait=2.5):
     return sorted(doors, key=lambda a: tuple(map(int, a.split(".")))), alive
 
 
+# LG's Italian menus translate On and Off as "Attiva" and "Disattiva", which read like orders. LG's own manual says
+# "Impostare l'opzione LG Connect Apps su Attiva ... reimpostarla su Disattiva": the word is the state.
+WORD = "The word next to it is how it is now, not what OK will do (in Italian: Attiva is on, Disattiva is off)."
+
+
 def advice(states, same_range, found, host, why="", alive=None):
     """Why the connection failed, in one sentence, from what was seen. states: {port: port_state}."""
     if "open" in states.values():
@@ -393,14 +398,14 @@ def advice(states, same_range, found, host, why="", alive=None):
         return ("An LG TV, or a device with the TV's port open, answers at another address, ending in "
                 + ", ".join(last(a) for a in others) + ": the address typed is not the TV's. Run again with no address.")
     if "closed" in states.values() or host in found:
-        return "The TV is there but its service is off. On the TV: Settings > Network > LG Connect Apps: On."
+        return ("The TV is there but its service is off. On the TV: Settings > Network > LG Connect Apps: On. " + WORD)
     if not same_range:
         return ("This computer and that address are on different networks. Put both on the same Wi-Fi "
                 "(not a guest network); " + VPN_HINT + ".")
     if alive:
         return (f"Nothing answers at that address, while {alive} other device(s) on this network do, and none has the "
                 "TV's ports open: this computer sees the home network. Either the TV has another address or is not "
-                "connected, or its service is off. On the TV: Settings > Network, then LG Connect Apps: On.")
+                "connected, or its service is off. On the TV: Settings > Network, then LG Connect Apps: On. " + WORD)
     return ("Nothing answers at that address and no LG TV answers on this network. The TV is off, or not connected "
             "(on the TV: Settings > Network), or this computer cannot see the home network: guest Wi-Fi, or "
             + VPN_HINT + ".")
@@ -832,7 +837,7 @@ if __name__ == "__main__":
             sys.exit("NOT CONNECTED: " + ((
                      f"no LG TV found on this network. {alive} other device(s) answer here and none has the TV's ports "
                      "open. Either the TV's service is off (on the TV: Settings > Network > LG Connect Apps: On) or the "
-                     "TV is not on this network (same menu: is it connected, and to this same network?)." if alive else
+                     "TV is not on this network (same menu: is it connected, and to this same network?). " + WORD if alive else
                      "no LG TV answers on this network, and no other device either. Is the TV on and connected (on "
                      "the TV: Settings > Network), and this computer on the same Wi-Fi, not a guest network? Also: "
                      + VPN_HINT + ".")

@@ -39,7 +39,14 @@ Words used on this page:
 
 - A computer with Windows, macOS or Linux. The one program it needs is **Python 3** (with its `venv` module, which the installers for Windows and macOS include), a version that still gets security fixes (3.11 or newer at the end of 2026). On Windows `lg-start.cmd` offers to install it when it is missing. No git, no OpenSSL, no app on the TV.
 - The **TV on and connected** to the home network (on the TV: Settings > Network). **If its Wi-Fi drops, or it does not join: a network cable from the router to the TV.** The first LG needed it: its Wi-Fi went off, and with the cable the remote worked. The computer and the phone can stay on Wi-Fi.
-- On the TV: Settings > Network > **LG Connect Apps: On**.
+- On the TV: Settings > Network > **LG Connect Apps: On**. The word next to it is how it is **now**, not what pressing OK will do. It matters in Italian, where LG translates Off as an order:
+
+  | The TV shows | It is | What to do |
+  | --- | --- | --- |
+  | **On**, in Italian **Attiva** | on, the door is open | nothing |
+  | **Off**, in Italian **Disattiva** | off, even if it reads like a button that switches it off | select it with OK: the word must become On (Attiva) |
+
+  From LG's own words: the [Italian manual of 2016](http://kr.eguide.lgappstv.com/manual/w16/dvb/Contents/settings/network/lgconnect_e_c_a_t/ita/w3a__settings__network__lgconnect_e_c_a_t__ita.html) and the [Italian support page](https://www.lg.com/it/supporto/aiuto-prodotto/CT20154005-1435238600921) for webOS 1 to 4. Still in doubt? The computer knows: start it, and if the TV asks "Allow?" it is on; if it says "its service is off" or "no LG TV found", put it on the other word and start again: there are only two.
 - The computer on the **same network** as the TV. Not a guest Wi-Fi: guest networks keep devices apart.
 - A **VPN** on the computer can stay on, if it lets the home network through. NordVPN on Windows: profile icon > Settings > VPN connection > Stay invisible on LAN: Off. The link to the TV never leaves the home network, so it does not pass through the VPN and is not exposed to the internet either way.
 - Somebody **in front of the TV** with its remote, to press OK once.
@@ -236,7 +243,7 @@ The output never holds the key, and of an address only its last number: it can b
 | `The saved key is kept back: ...` | The TV has another address, port or certificate than when it gave the key. The key is not sent; the TV asks "Allow?" again. |
 | `No LG TV answers UPnP. Knocking on the TV's ports ...` | Not an error. The TV did not announce itself, so it tries the TV's two ports at each of the 254 addresses of this computer's own range. Some seconds. |
 | `Found one ... (found by its open port, not by name: it may be another device)` | One device has the TV's port open. It goes on: if it is not the TV, the pairing simply fails. No saved key is sent to it (section 10). |
-| `NOT CONNECTED: no LG TV found on this network. N other device(s) answer here ...` | The computer sees the home network but no TV service. Either LG Connect Apps is off on the TV, or the TV is not on this network: on the TV, Settings > Network, is it connected, to this same network, with an address it got by itself? If its Wi-Fi does not hold: a network cable from the router. |
+| `NOT CONNECTED: no LG TV found on this network. N other device(s) answer here ...` | The computer sees the home network but no TV service. Either LG Connect Apps is off on the TV, or the TV is not on this network: on the TV, Settings > Network, is it connected, to this same network, with an address it got by itself? If its Wi-Fi does not hold: a network cable from the router. It also reminds that the word on the TV is the state (section 3). |
 | `NOT CONNECTED: no LG TV answers on this network, and no other device either.` | The computer sees nobody: guest Wi-Fi, a VPN that hides the home network, or the TV and everything else are off. |
 | `NOT CONNECTED: more than one candidate` | More than one device answers as the TV. Run it with the address of the one you want. |
 | `NOT CONNECTED: no usable answer on 3001 or 3000.` | Followed by what it saw and one sentence on what to do. `open`: something listens. `closed`: a device is there and refuses. `silent`: no answer at all. |
