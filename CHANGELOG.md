@@ -6,6 +6,7 @@ What changes for you: with the phone held sideways, the words on the small keys 
 
 - **A help desk.** Asked by the owner: [a bot](https://t.me/sga_secremote_help_bot) that follows the guides one step at a time, reads line by line what the checks print, and calls a person when that is not enough. The guides link to it. It is optional, and the remote never talks to it: nothing in the code of the remote changed for it.
 - **The network cable.** On the first LG the Wi-Fi went off, and a cable from the router to the TV was the way out. No guide said so, and it came out only when the owner tried the bot with that very problem. Now the LG page, the table of problems and the list of setups do.
+- **LG Connect Apps: on or off?** The owner remembered from the first LG that the TV left the doubt: the word looked like an order, not a state. LG's Italian menus call Off "Disattiva". The LG page now has a table of what the TV shows and what it means, from LG's own manual, and the program says it too when it finds the door closed.
 - **Held sideways, "Language" and "Keyboard" nearly touched the border of their keys.** Seen in a screenshot the owner sent. The words are a little smaller there, and each key keeps at least 3 px beside its word. The screen test now looks at it on every size.
 
 ## 3.5.0 (2026-12-28)
