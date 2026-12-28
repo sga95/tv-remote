@@ -283,19 +283,24 @@ def check(name, address, adb):
     row("Revoke all permissions", "microphone held by %s, then %s; camera by %s, then %s" % (
         held.get("mic_apps"), left.get("mic_apps"), held.get("cam_apps"), left.get("cam_apps")), left.get("mic_apps") == left.get("cam_apps") == [])
     # Android gives some of these permissions by an app's role, and looks at the roles again when an app is turned on or
-    # off, as the remote's own switches do. Does a revoked permission come back then?
+    # off, as the remote's own switches do. A revoked permission must not come back then.
     def after_a_switch():
         for entry in ("cast/off", "cast/on"):
             press(ns["SEC"][entry])
         done()
         now = until(lambda: read(ns["privacy"]) or {}, lambda now: now.get("mic_apps") or now.get("cam_apps"), 15)
-        return now, "after Cast off and on: microphone held by %s; camera by %s" % (now.get("mic_apps"), now.get("cam_apps"))
-    row("Revoked with pm revoke alone", after_a_switch()[1], None)
-    press(ns["PRIV"]["apps/revoke"].replace("pm revoke $p ${a%:}", "pm revoke $p ${a%:}; pm set-permission-flags $p ${a%:} user-set"))
-    done()
-    now, words = after_a_switch()
-    row("Revoked and marked as the user's choice", words, None)
-    row("The marks", clean(read(ns["ask"], "dumpsys package packages | grep -E 'android.permission.(RECORD_AUDIO|CAMERA): granted=false.*(ROLE|USER_SET)'", timeout=30)).strip().replace("\n", ", ")[:600], None)
+        return now.get("mic_apps"), now.get("cam_apps")
+    mic, cam = after_a_switch()
+    row("Revoked permissions stay revoked", "after Cast off and on: microphone held by %s, camera by %s" % (mic, cam), mic == cam == [])
+    if mic or cam:   # TO BE REMOVED: what works on this Android?
+        say = lambda q: clean(read(ns["ask"], q, timeout=30)).strip().replace("\n", ", ")[:400]
+        tts = "com.google.android.tts android.permission.RECORD_AUDIO"
+        flags = "dumpsys package com.google.android.tts | grep RECORD_AUDIO"
+        row("Try 0", say("pm set-permission-flags %s user-set 2>&1 | head -2; %s" % (tts, flags)), None)
+        for n, more in enumerate(("pm set-permission-flags %s user-set user-fixed" % tts, "cmd appops set com.google.android.tts RECORD_AUDIO ignore", "cmd appops set --uid com.google.android.tts RECORD_AUDIO ignore"), 1):
+            first = say("pm revoke %s 2>&1; %s 2>&1; %s; cmd appops get com.google.android.tts RECORD_AUDIO" % (tts, more, flags))
+            back = after_a_switch()
+            row("Try %d" % n, "%s || then %s || %s" % (first, back, say(flags + "; cmd appops get com.google.android.tts RECORD_AUDIO")), None)
     row("system parts that hold one and are not in that list", truth("shared permissions") or "none", None)
     # An app opened during the screensaver: by itself it stays hidden behind it (seen on a real TV), so the remote ends the
     # screensaver first. Tried without and with that, on the same screensaver.

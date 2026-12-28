@@ -201,8 +201,10 @@ _HOLDERS = "dumpsys package packages | grep -E '^  Package \\[|android.permissio
 # "Revoke all": one more fixed command. It walks that same list on the TV and takes the microphone and camera
 # permission away from every app that holds it. The app names come from the TV's own list, never from the phone.
 # Android closes an app when it loses a permission, and the app has to ask again the next time it wants it.
+# "user-set" says that a person chose this. Without it Android gives a permission that comes with an app's role back by
+# itself, as soon as any app is turned on, off or updated: seen on every virtual TV with Google's speech app.
 PRIV["apps/revoke"] = _HOLDERS + (" | while read a b c; do case $a in Package) p=${b#[}; p=${p%]};; "
-                                  "*) pm revoke $p ${a%:};; esac; done")
+                                  "*) pm revoke $p ${a%:}; pm set-permission-flags $p ${a%:} user-set;; esac; done")
 # One read-only question for the Privacy panel, answered in four parts separated by the @ marks:
 # the state of the two blocks, how many cameras the TV sees, its audio inputs, and which apps hold the permissions.
 PRIV_ASK = ("dumpsys sensor_privacy; echo @cam; dumpsys media.camera | grep 'Number of camera devices'; "
