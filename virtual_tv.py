@@ -282,6 +282,20 @@ def check(name, address, adb):
     left = until(lambda: read(ns["privacy"]) or {}, lambda now: now.get("mic_apps") == now.get("cam_apps") == [], 10)
     row("Revoke all permissions", "microphone held by %s, then %s; camera by %s, then %s" % (
         held.get("mic_apps"), left.get("mic_apps"), held.get("cam_apps"), left.get("cam_apps")), left.get("mic_apps") == left.get("cam_apps") == [])
+    # Android gives some of these permissions by an app's role, and looks at the roles again when an app is turned on or
+    # off, as the remote's own switches do. Does a revoked permission come back then?
+    def after_a_switch():
+        for entry in ("cast/off", "cast/on"):
+            press(ns["SEC"][entry])
+        done()
+        now = until(lambda: read(ns["privacy"]) or {}, lambda now: now.get("mic_apps") or now.get("cam_apps"), 15)
+        return now, "after Cast off and on: microphone held by %s; camera by %s" % (now.get("mic_apps"), now.get("cam_apps"))
+    row("Revoked with pm revoke alone", after_a_switch()[1], None)
+    press(ns["PRIV"]["apps/revoke"].replace("pm revoke $p ${a%:}", "pm revoke $p ${a%:}; pm set-permission-flags $p ${a%:} user-set"))
+    done()
+    now, words = after_a_switch()
+    row("Revoked and marked as the user's choice", words, None)
+    row("The marks", clean(read(ns["ask"], "dumpsys package packages | grep -E 'android.permission.(RECORD_AUDIO|CAMERA): granted=false.*(ROLE|USER_SET)'", timeout=30)).strip().replace("\n", ", ")[:600], None)
     row("system parts that hold one and are not in that list", truth("shared permissions") or "none", None)
     # An app opened during the screensaver: by itself it stays hidden behind it (seen on a real TV), so the remote ends the
     # screensaver first. Tried without and with that, on the same screensaver.
