@@ -175,7 +175,7 @@ assert get("/" + TOKEN + "/vol", cookie="dev=" + cookie)[0] == 200 and get("/" +
 assert post("/" + TOKEN + "/priv/mic/block", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "cmd sensor_privacy enable 0 microphone", "privacy switch"
 assert post("/" + TOKEN + "/priv/cam/allow", cookie="dev=" + cookie)[0] == 200 and sent[-1] == "cmd sensor_privacy disable 0 camera"
 assert post("/" + TOKEN + "/priv/mic/erase", cookie="dev=" + cookie)[0] == 404, "privacy switches come from a fixed table"
-assert post("/" + TOKEN + "/priv/apps/revoke", cookie="dev=" + cookie)[0] == 200 and "pm revoke $p" in sent[-1], "revoke all is one fixed command"
+assert post("/" + TOKEN + "/priv/apps/revoke", cookie="dev=" + cookie)[0] == 200 and "pm revoke $p ${a%:}; pm set-permission-flags $p ${a%:} user-set;;" in sent[-1], "revoke all is one fixed command, and marks the choice as a person's"
 assert post("/" + TOKEN + "/priv/apps/revoke", cookie="dev=" + cookie) and "com." not in sent[-1], "no app name is ever put into the command by the server"
 # What the TV reports is read, not assumed: feed privacy() a recorded answer and check what it understood.
 ns["adb"] = lambda *a, **k: ("sensors=[\n{\nsensor=1\ntoggles={\ntoggle_type=1\nstate_type=1\n}\n}\n{\nsensor=2\ntoggles={\ntoggle_type=1\nstate_type=2\n}\n}\n]\n"
@@ -1507,6 +1507,8 @@ if os.path.exists(os.path.join(here, "make_docs.py")):
     now = md.facts()
     with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
         assert "%d of %d claims tested" % (now["tested"], now["claims"]) in f.read(), "the README's words for the picture give the same numbers"
+    with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
+        assert 'alt="%s"' % md.help_words() in f.read(), "the same for the help desk"
     with open(os.path.join(here, "docs", "design", "counted.json"), encoding="utf-8") as f, open(os.path.join(here, "README.md"), encoding="utf-8") as g:
         assert 'alt="%s"' % md.words(md.json.load(f)) in g.read(), "and so do the words for what --count counted"
 

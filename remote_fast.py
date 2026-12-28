@@ -201,8 +201,11 @@ _HOLDERS = "dumpsys package packages | grep -E '^  Package \\[|android.permissio
 # "Revoke all": one more fixed command. It walks that same list on the TV and takes the microphone and camera
 # permission away from every app that holds it. The app names come from the TV's own list, never from the phone.
 # Android closes an app when it loses a permission, and the app has to ask again the next time it wants it.
+# "user-set" says that a person chose this. Without it Android gives a permission that comes with an app's role back by
+# itself when another app is turned off and on: seen on every virtual TV with Google's speech app. Android 12 does not
+# know that command and answers with an error: there the permission can come back, and the block above is what holds.
 PRIV["apps/revoke"] = _HOLDERS + (" | while read a b c; do case $a in Package) p=${b#[}; p=${p%]};; "
-                                  "*) pm revoke $p ${a%:};; esac; done")
+                                  "*) pm revoke $p ${a%:}; pm set-permission-flags $p ${a%:} user-set;; esac; done")
 # One read-only question for the Privacy panel, answered in four parts separated by the @ marks:
 # the state of the two blocks, how many cameras the TV sees, its audio inputs, and which apps hold the permissions.
 PRIV_ASK = ("dumpsys sensor_privacy; echo @cam; dumpsys media.camera | grep 'Number of camera devices'; "
@@ -2233,7 +2236,7 @@ const HELP = {
   adl: 'Ad limit request: writes or removes the setting limit_ad_tracking. It is documented for Amazon Fire TV only. On a TV with Google the choice that counts is in the TV menu (Settings, Privacy, Ads): make it there, this remote cannot read or change it. Here the setting may change nothing.',
   ext: 'Unused services: turns off five system parts at once, or on again: the three Privacy Sandbox ad services, the "device nearby" pop-ups and the Android TV remote service (the Google TV phone app stops working as a remote). Nothing is uninstalled. The remote sets your choice again after a TV restart.',
   kex: 'Key expiry: Android forgets an accepted remote key that has not connected for 7 days (the factory setting), and then someone must press OK on the TV again. NEVER keeps accepted keys: keep the keys accepted on the TV to the ones you know.',
-  rev: 'Revoke all permissions: takes the microphone and camera permission away from the apps on the TV that hold it. Android can refuse for a part of the system: the list above shows who still holds one afterwards. Android closes an app when it loses a permission, so an app you are watching may restart. There is no undo button: an app asks again the next time it needs the permission, and you decide then.',
+  rev: 'Revoke all permissions: takes the microphone and camera permission away from the apps on the TV that hold it. Android can refuse for a part of the system: the list above shows who still holds one afterwards. Android closes an app when it loses a permission, so an app you are watching may restart. There is no undo button: an app asks again the next time it needs the permission, and you decide then. On Android 12 the TV can give the microphone back to its speech app by itself: there use the microphone block above.',
   tunebtn: 'Optimize now: closes the streaming apps of this remote that are not on screen (music playing behind another app stops), ends the background processes Android marks as safe to end and asks every app to drop its cache files. Then the numbers above show the change. Nothing is uninstalled and no setting changes.',
   rst: 'Clean restart: after you confirm, notes the privacy and security state of the TV, runs the same clean-up as Optimize now, restarts the TV (about a minute; what is playing stops), waits for it, then compares the two and lists what is more exposed than before. Keep this page open until it reports.',
   offb: 'Turn off completely: asks Android to shut down, then looks whether the TV still answers. The Standby key of the remote does not shut down: it leaves Android in memory, so the TV comes back on the last screen. After this one the next start is a full one. Some TVs may start again by themselves, or need the plug to come back.',

@@ -282,6 +282,17 @@ def check(name, address, adb):
     left = until(lambda: read(ns["privacy"]) or {}, lambda now: now.get("mic_apps") == now.get("cam_apps") == [], 10)
     row("Revoke all permissions", "microphone held by %s, then %s; camera by %s, then %s" % (
         held.get("mic_apps"), left.get("mic_apps"), held.get("cam_apps"), left.get("cam_apps")), left.get("mic_apps") == left.get("cam_apps") == [])
+    # Android gives some of these permissions by an app's role, and looks at the roles again when an app is turned on or
+    # off, as the remote's own switches do. A revoked permission must not come back then.
+    # Android 12 has no command to mark the choice as a person's: there it does come back.
+    def after_a_switch():
+        for entry in ("cast/off", "cast/on"):
+            press(ns["SEC"][entry])
+        done()
+        now = until(lambda: read(ns["privacy"]) or {}, lambda now: now.get("mic_apps") or now.get("cam_apps"), 15)
+        return now.get("mic_apps"), now.get("cam_apps")
+    mic, cam = after_a_switch()
+    row("Revoked permissions stay revoked", "after Cast off and on: microphone held by %s, camera by %s" % (mic, cam), mic == cam == [])
     row("system parts that hold one and are not in that list", truth("shared permissions") or "none", None)
     # An app opened during the screensaver: by itself it stays hidden behind it (seen on a real TV), so the remote ends the
     # screensaver first. Tried without and with that, on the same screensaver.

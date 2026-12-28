@@ -18,7 +18,11 @@ Your phone becomes the remote of your Android TV, Google TV or LG. One Python fi
 
 An LG has its own way to start: [LG TV](docs/lg-webos.md).
 
-**Stuck?** [The help desk on Telegram](https://t.me/sga_secremote_help_bot) goes one step at a time, and reads what the program wrote line by line. If that is not enough, a person answers. Optional: the remote itself never talks to it. [What it sees](docs/troubleshooting.md#ask-for-help).
+## Stuck?
+
+<p align="center"><a href="https://t.me/sga_secremote_help_bot"><img src="docs/design/help.svg" width="820" alt="Stuck? Paste what you see. The help desk on Telegram says what to do next. Counted on 2026-12-28: 61 problems and 9 false alarms, 4 taps at most from start to fix, 41 messages it reads, line by line, 17 steps in three guides, 443 screens in English or Italian, 0 messages kept and it is not an AI. If that is not enough, a person answers in the same chat"></a></p>
+
+**[Open the help desk on Telegram](https://t.me/sga_secremote_help_bot)**. It is optional: the remote itself never talks to it. [What it sees](docs/troubleshooting.md#ask-for-help).
 
 ## What you get
 
