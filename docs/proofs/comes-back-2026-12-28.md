@@ -60,8 +60,9 @@ Read on 28 December 2026:
 - [José Miguel Moreno, 28 January 2024](https://dev.to/josemmo/how-to-disable-bluetooth-on-android-tv-1k6m): on Android TV Bluetooth is always discoverable "with no option to turn it off", and `svc bluetooth disable` turns it off.
 - [9to5Google, 15 May 2024](https://9to5google.com/2024/05/15/android-15-beta-2-bluetooth/): in the second beta of Android 15, Bluetooth turned off comes back on the next morning by default.
 - [WhisperPair](https://whisperpair.eu/), reported to Google in August 2025 (CVE-2025-36911): Bluetooth headphones taken over in a median of 10 seconds, up to 14 metres, and their microphone used to record. Headphones, not TVs.
+- [TechnoDudeX, 25 October 2026](https://github.com/Gathin23/cleanyourtv/pull/1708), a change proposed to the guide of Clean Your TV: from the code of Android 11, `pm revoke` "changes no flags", so the grants that Android runs again after a firmware update can undo it. Not merged: "nobody has seen the grant come back yet". Here it was seen, by another road: the role, and with no update. **They wrote the reason, the missing flag, two months before this page.**
 
-Not found, in English, on 14 and 28 December: the app that turns Bluetooth on named from a TV's own log, the count of the restarts, and the microphone that returns after `pm revoke`. Not found does not mean that nobody wrote it.
+Not found, on 14 and 28 December, in English, and with a few searches in Italian, German and Russian: the app that turns Bluetooth on named from a TV's own log, and the count of the restarts. Not found does not mean that nobody wrote it.
 
 ## How to repeat the count
 

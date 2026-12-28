@@ -6,6 +6,7 @@ What changes for you: nothing in the remote. The list of Android fixes has two e
 
 - **New page: [what comes back by itself](docs/proofs/comes-back-2026-12-28.md).** Asked by the owner: Bluetooth that a TV turns on again, the microphone that Android gave back, how many flaws pass from there, and who had already written it. Counted from the 48 bulletins of January 2023 to December 2026: Bluetooth is 90 of the 975 fixes rated High or Critical, and 30 of the 58 for remote code execution. The microphone is not a way in. With the short program that counts them.
 - **The whole log of the tested TV is in the [Bluetooth page](docs/proofs/bluetooth-2026-12-14.md)**, read by the owner on 28 December: on again twelve nights out of twenty-three, the same app named seven times out of seven. The pages said "at every start", which is more than the log shows: corrected. On 28 December the remote noticed after 71 minutes, not within seconds; why is not known yet.
+- **Credit to who got there first.** A second search, asked by the owner, found that TechnoDudeX had already explained on 25 October 2026, from the code of Android 11, why `pm revoke` does not hold. The page says so.
 - **The number of fixes that came out after the tested TV's last patch**, 336, with the line that counts them.
 - **The list of Android fixes follows the bulletins of today**: 975, were 977. The bulletins of September and November 2026 no longer list CVE-2026-28607 and CVE-2026-28645 (Android 15 and later).
 
