@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.5.2 (2026-12-28)
+What comes back by itself is written down, with the count of the flaws behind it.
+What changes for you: nothing in the remote. The list of Android fixes has two entries less, both withdrawn by Google.
+
+- **New page: [what comes back by itself](docs/proofs/comes-back-2026-12-28.md).** Asked by the owner: Bluetooth that a TV turns on again, the microphone that Android gave back, how many flaws pass from there, and who had already written it. Counted from the 48 bulletins of January 2023 to December 2026: Bluetooth is 90 of the 975 fixes rated High or Critical, and 30 of the 58 for remote code execution. The microphone is not a way in. With the short program that counts them.
+- **The list of Android fixes follows the bulletins of today**: 975, were 977. The bulletins of September and November 2026 no longer list CVE-2026-28607 and CVE-2026-28645 (Android 15 and later).
+
 ## 3.5.1 (2026-12-28)
 A revoked microphone stays revoked, a help desk on Telegram for who gets stuck, and the network cable is now in the guides.
 What changes for you: if you ever pressed "Revoke all permissions", press it once more after the update. With the phone held sideways, the words on the small keys have more room.

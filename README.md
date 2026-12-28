@@ -1,6 +1,6 @@
 # SGA SecRemote
 
-<p align="center"><img src="docs/design/hero.svg" width="820" alt="SGA SecRemote, the TV remote that stays at home. Phone, computer, TV. No third-party packages, no packets to the internet in a ten-minute capture, six virtual TVs try every release, 37 of 53 claims tested and the rest say so"></p>
+<p align="center"><img src="docs/design/hero.svg" width="820" alt="SGA SecRemote, the TV remote that stays at home. Phone, computer, TV. No third-party packages, no packets to the internet in a ten-minute capture, six virtual TVs try every release, 38 of 54 claims tested and the rest say so"></p>
 
 <p align="center"><b><a href="docs/install.md">Install</a></b> &nbsp;·&nbsp; <a href="docs/features.md">Features</a> &nbsp;·&nbsp; <a href="docs/architecture.md">Architecture</a> &nbsp;·&nbsp; <a href="docs/security.md">Security</a> &nbsp;·&nbsp; <a href="docs/proof.md">Proof</a> &nbsp;·&nbsp; <a href="docs/README.md">All docs</a></p>
 
@@ -43,7 +43,7 @@ An LG has its own way to start: [LG TV](docs/lg-webos.md).
 
 ## In numbers
 
-<p align="center"><a href="docs/code.md"><img src="docs/design/numbers.svg" width="820" alt="In numbers, counted on 2026-12-28: 230 commits in 48 days, 38 releases, 86 pull requests merged, 638 checks in the tests, 977 Android fixes followed, 6 virtual TVs before each release. Languages: Python 75%, JavaScript 9%, Swift 6%, Java 5%, CSS 3%, Shell and Batch 3%"></a></p>
+<p align="center"><a href="docs/code.md"><img src="docs/design/numbers.svg" width="820" alt="In numbers, counted on 2026-12-28: 239 commits in 48 days, 40 releases, 90 pull requests merged, 639 checks in the tests, 975 Android fixes followed, 6 virtual TVs before each release. Languages: Python 76%, JavaScript 8%, Swift 6%, Java 5%, CSS 3%, Shell and Batch 3%"></a></p>
 
 ## Contributing
 

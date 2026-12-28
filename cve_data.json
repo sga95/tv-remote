@@ -1,6 +1,6 @@
 {
 "source":"Android Security Bulletins, source.android.com/docs/security/bulletin",
-"made":"2026-12-23",
+"made":"2026-12-28",
 "columns":[
 "CVE",
 "part of Android",
@@ -5259,13 +5259,6 @@
 "16,16-qpr2,17"
 ],
 [
-"CVE-2026-28607",
-"framework",
-"EoP",
-"High",
-"15,16,16-qpr2,17"
-],
-[
 "CVE-2026-28612",
 "framework",
 "EoP",
@@ -6052,13 +6045,6 @@
 "EoP",
 "High",
 "14,15,16,16-qpr2"
-],
-[
-"CVE-2026-28645",
-"framework",
-"EoP",
-"High",
-"15,16,16-qpr2,17"
 ],
 [
 "CVE-2026-45514",

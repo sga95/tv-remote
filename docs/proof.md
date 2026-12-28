@@ -57,6 +57,7 @@ Every promise of these pages, and the check behind it (`python test_remote_fast.
 | In real use, the remote and adb talk only to the phone and the TV | ten-minute traffic capture on the machine that runs it, release 1.2.0 ([result](proofs/capture-2026-11-18.md)) | measured once, see limits below |
 | On the Raspberry Pi setup, the remote's user cannot send anything except to its clients and the TV | firewall rule by socket owner, with one deliberate attempt refused and counted ([result](proofs/outbound-rule-2026-11-18.md)) | tested once on one machine, see limits there |
 | On the tested TV, the factory app turns Bluetooth on at every start, and the TV refuses Android's Bluetooth ban over adb | the TV's own enable log, the app's package record and one refused `pm set-user-restriction` ([result](proofs/bluetooth-2026-12-14.md)) | seen on one TV; why the TV does it is not confirmed |
+| Permissions taken away with Revoke all permissions stay away when another app is turned off and on (Android 13 and later) | pressed on six virtual TVs at every release ([result](proofs/comes-back-2026-12-28.md)) | tested on virtual TVs; not on a real one. On Android 12 the microphone can come back |
 | TLS mandatory, never plain HTTP, TLS 1.2 minimum | none | not tested |
 | Binds to the LAN address only, exclusive port | none | not tested |
 | Secrets compared in constant time | none (read in the code: `hmac.compare_digest`) | not tested |
