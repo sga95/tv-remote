@@ -63,6 +63,7 @@ Asked by the owner on 28 December 2026. Clean Your TV lets its users publish wha
 
 - **Carrying the app is not doing the same.** It was seen turning Bluetooth on in one TV only, the tested one. No report on that tracker was found that says it.
 - **Many makers:** 27 names in a sample of 200 reports, among them Sharp, Haier, Xiaomi, OnePlus, Philips, Toshiba, Panasonic and Grundig.
+- **The search is exact enough:** 40 of those 200 reports, drawn at random, were opened one by one, and the exact name was in all 40.
 - **Repeats:** in the same sample 50 reports of 200 have the title of the one next to them. Without them the share is about 4.3%.
 - **How many in the world:** Google counts [more than 300 million devices](https://android-developers.googleblog.com/2026/05/increase-google-tv-app-discovery.html) a month with Google TV or Android TV (May 2026). At 4.3% to 5.7% that is 13 to 17 million. **An order of magnitude, not a measurement:** whoever sends those reports is not a sample of the world.
 
