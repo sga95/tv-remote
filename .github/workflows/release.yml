@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Publish a release. Started by hand only: Actions tab, "Release", "Run workflow", type the version (for example 1.2.0).
 # First the remote is tried on the virtual TVs (virtual-tvs.yml) and its keys in combination (checks.yml): if something that worked
-# no longer does, nothing is published.
-# Then it runs the tests, builds the zip with make_package.py, creates the tag v<version> on main and the GitHub Release
+# no longer does, nothing is published. When the pull request just merged was green on the very same files, that counts and
+# is not done again (already-green.yml).
+# Then it builds the zip with make_package.py, runs the tests inside it, creates the tag v<version> on main and the GitHub Release
 # with the zip, its size and its SHA-256, and precheck.py on its own (it runs before any download), and marks it as the latest.
 # The notes come from docs/release-notes.md and CHANGELOG.md (make_notes.py). A version that ends in -beta (1.4.0-beta, 1.4.0-beta.2)
 # is published as a pre-release instead and is never the latest. It uses no third-party action.
@@ -21,11 +22,13 @@ jobs:
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
+      actions: read   # to find the green run
     uses: ./.github/workflows/virtual-tvs.yml
   checks:
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
+      actions: read
     uses: ./.github/workflows/checks.yml
   release:
     needs: [regression, checks]   # skipped when any job of the two lines above fails, so nothing is published
@@ -45,10 +48,9 @@ jobs:
           # A tag that exists already would be published as it is, whatever commit it points to: stop instead.
           if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then echo "the tag v$VERSION exists already"; exit 1; fi
           grep -q "^## $VERSION " CHANGELOG.md || { echo "CHANGELOG.md has no '## $VERSION' heading"; exit 1; }
-          python3 test_remote_fast.py
           python3 make_package.py "$VERSION"
           ZIP="dist/tv-remote-$VERSION.zip"
-          # The self-check again, inside the download: setup.py runs it there (step 6), where only the packaged files are.
+          # The self-check, inside the download (on the repository it is in checks.yml): setup.py runs it there (step 6), where only the packaged files are.
           python3 -m zipfile -e "$ZIP" pkgcheck
           (cd "pkgcheck/tv-remote-$VERSION" && python3 test_remote_fast.py)
           SUM=$(sha256sum "$ZIP" | cut -d' ' -f1)

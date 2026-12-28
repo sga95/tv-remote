@@ -2,7 +2,8 @@
 # the test scripts, the first start of the remote on Linux and on Windows, and next to them every key of the page pressed after every other key in a real browser (test_combos.py).
 # The tests read more than the code: the guides (every link), the workflows and the build scripts
 # (docs/outside-code.md). The virtual TVs (virtual-tvs.yml) run only when the code changes, so without
-# this a pull request on the docs or on a workflow ran no test at all. No third-party action.
+# this a pull request on the docs or on a workflow ran no test at all. On main and in a release the same files are not
+# tried twice (already-green.yml). No third-party action.
 name: Quick checks
 on:
   pull_request:
@@ -15,8 +16,19 @@ concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  already:   # after a merge and in a release: the same files may be green already
+    name: Same files
+    if: github.event_name == 'push' || github.workflow == 'Release'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/already-green.yml
+    with:
+      workflow: checks.yml
   tests:
     name: Tests
+    needs: already
+    if: ${{ !cancelled() && !needs.already.outputs.run }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -29,8 +41,13 @@ jobs:
           python3 test_remote_fast.py
           python3 test_webos.py
           python3 test_first_start.py
+          python3 virtual_tv.py replay | tee replay.txt; ok=${PIPESTATUS[0]}   # the remote run against every saved TV, in a second
+          { echo "### The saved TVs, replayed"; echo; echo '```'; cat replay.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$ok"
   windows:   # a real Windows: the certificate made by Windows, and the first start by double-click, without git and openssl
     name: Windows
+    needs: already
+    if: ${{ !cancelled() && !needs.already.outputs.run }}
     runs-on: windows-latest
     timeout-minutes: 8
     defaults:
@@ -47,6 +64,8 @@ jobs:
           python test_webos.py
   combinations:   # about a minute, with the Chrome that is on GitHub's computer already
     name: Key combinations
+    needs: already
+    if: ${{ !cancelled() && !needs.already.outputs.run }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

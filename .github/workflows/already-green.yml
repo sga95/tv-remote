@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Were these very files tried already? A merged pull request and the release after it hold the same files, byte for byte,
+# as the last push of that pull request, whose checks are green: trying them again finds nothing new.
+# Called by checks.yml and virtual-tvs.yml. It looks for a run of the named workflow that is green, on the same tree (the
+# fingerprint git gives to all the files together), started from a branch of this repository, never from a fork, in the
+# last three days (what GitHub and Google give to the runs moves with time). No such run, or no answer: "run" stays
+# empty and everything is tried. A run on main does not count: it may have been green only because it found an older one.
+name: Already green on these files
+on:
+  workflow_call:
+    inputs:
+      workflow:
+        type: string
+        required: true
+    outputs:
+      run:
+        description: "The address of the green run on the same files, or empty"
+        value: ${{ jobs.look.outputs.run }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  look:
+    name: Look
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ inputs.workflow }}
+        run: |
+          TREE=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) || TREE=
+          SINCE=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          RUN=
+          [ -z "$TREE" ] || RUN=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs" -f status=success -f "created=>=$SINCE" -F per_page=100 \
+            | jq -r --arg tree "$TREE" --arg repo "$GITHUB_REPOSITORY" '[.workflow_runs[] | select(.head_commit.tree_id == $tree and .head_repository.full_name == $repo and .event != "push") | .html_url][0] // ""') || RUN=
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+          echo "$WORKFLOW, files $TREE: ${RUN:-no green run on them in three days, everything is tried}" | tee -a "$GITHUB_STEP_SUMMARY"

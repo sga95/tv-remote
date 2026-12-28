@@ -42,13 +42,15 @@ What an emulator cannot tell:
 
 ## Before every release
 
-`release.yml` runs all of this first, on the exact commit to publish. A switch that worked in the saved recording and no longer does stops the release: no tag, no zip, nothing on the Pi. The same checks run on every pull request that changes the remote.
+`release.yml` asks for all of this first, on the exact files to publish. A switch that worked in the saved recording and no longer does stops the release: no tag, no zip, nothing on the Pi. The same checks run on every pull request that changes the remote: when the one just merged was green on the very same files, byte for byte, in the last three days, the release takes that result and does not wait for it again (`already-green.yml`). Nothing found, or no answer, and all six TVs run.
 
 A line marked `NO` that was already `NO` in the recording does not stop it: it is a known limit of that TV. A new `NO` does. When the log says "The TV stopped answering", the emulator is what failed, not a switch: the release stops all the same, and the run has to be started again.
 
 ## How long it takes
 
 Between five and six minutes for the whole run: 5 min 49 s and 5 min 20 s on the two runs of 2026-12-26, and 7 min 55 s the run before them, with the same checks. The six TVs run side by side, so the slowest one decides.
+
+**A release does not repeat it.** On 2026-12-28 the last nine releases had all tried again files that a pull request had already found green, between one minute and fifteen hours earlier: about six minutes each, for the same answer. Now the result is looked up in a few seconds.
 
 Nothing waits a fixed time where the TV can say that it is done:
 

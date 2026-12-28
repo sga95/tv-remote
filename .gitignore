@@ -53,6 +53,7 @@
 !.github/workflows/
 !.github/workflows/release.yml
 !.github/workflows/checks.yml
+!.github/workflows/already-green.yml
 !.github/workflows/old-notes.yml
 !.github/workflows/android.yml
 !.github/workflows/ios.yml

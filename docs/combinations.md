@@ -27,7 +27,7 @@ Measured on 2026-12-27 on a computer with four processors.
 | `off` | 21 keys and four switches with the TV off, then on again | 3 |
 | `screens` | five layouts and the left hand on 60 sizes of screen, from a closed folding phone to a 4K monitor: nothing cut, nothing over something else, the remote in one screen; then turned, resized, and with the keyboard open | 16 |
 
-More than 8,400 combinations and 360 looks at the screen in about 80 seconds, because the parts that only wait run side by side. It runs on every push to a pull request and to main, and before every release.
+More than 8,400 combinations and 360 looks at the screen in about 80 seconds, because the parts that only wait run side by side. It runs on every push to a pull request, and on main and before a release when those files have not been tried yet.
 
 To press each of `n` keys after each other one takes `n x n` presses, not twice as many: the order is chosen so that every press ends one pair and starts the next.
 
