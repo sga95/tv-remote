@@ -28,6 +28,8 @@ Every change, with how it was checked: [CHANGELOG.md]({{blob}}CHANGELOG.md).
 > All three on the **same Wi-Fi** (not a guest network). About **10 minutes**, everything free.
 >
 > **An LG TV (webOS)?** These steps are for Android TV: an LG has [its own way to start]({{blob}}docs/lg-webos.md). Keys, apps, volume and typing work, tested by hand on one LG of 2016; the rest of the page is there, switched off.
+>
+> **Stuck?** [The help desk on Telegram](https://t.me/sga_secremote_help_bot) goes one step at a time and knows every error. Optional: the remote never talks to it.
 
 <details>
 <summary><b>A · On the TV</b> · once, 2 minutes</summary>

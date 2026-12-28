@@ -1772,6 +1772,7 @@ body:not(.oh) .hd{display:none}  /* the Hand choice is for Smart only */
 /* Lying (.ls): a wide, low screen, like a phone held sideways. fit() turns it on when the remote standing up would have to shrink.
    The same parts of the same layout side by side: apps, keys and sound; volume, power and channels; the touchpad under the thumb. */
 .ls main{max-width:none;width:max-content;grid-template:var(--a,3fr) 2fr auto auto/310px 230px 240px}
+.ls .ic{padding:0 3px}.ls .ic small{font-size:calc(9.6px / var(--z,1))}.ls.r90 .ic small{font-size:9.2px}  /* narrower keys: Language and Keyboard keep some air at the sides */
 .ls .apps{grid-area:1/1}.ls .app{height:auto;min-height:46px;padding:0}
 .ls .nav{grid-area:2/1}.ls .nav button{height:auto;min-height:56px}
 .ls h2.snd{grid-area:3/1}.ls .seg.snd{grid-area:4/1}

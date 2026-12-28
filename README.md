@@ -18,6 +18,8 @@ Your phone becomes the remote of your Android TV, Google TV or LG. One Python fi
 
 An LG has its own way to start: [LG TV](docs/lg-webos.md).
 
+**Stuck?** [The help desk on Telegram](https://t.me/sga_secremote_help_bot) goes one step at a time, and reads what the program wrote line by line. If that is not enough, a person answers. Optional: the remote itself never talks to it. [What it sees](docs/troubleshooting.md#ask-for-help).
+
 ## What you get
 
 <p align="center">

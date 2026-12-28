@@ -751,6 +751,7 @@ SEEN = """(() => {
   for (const [key, k] of keys) for (const word of key.querySelectorAll('small')) {
     box.selectNodeContents(word); const w = box.getBoundingClientRect();
     if (w.left < k.left - 1 || w.right > k.right + 1 || w.top < k.top - 1 || w.bottom > k.bottom + 1) out.push('the word ' + word.textContent + ' leaves its key');
+    else if (document.body.classList.contains('ls') && Math.min(w.left - k.left, k.right - w.right) < 3) out.push('the word ' + word.textContent + ' touches the side of its key');
   }
   keys.forEach(([a, x], i) => keys.slice(i + 1).forEach(([b, y]) => {
     if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1.5 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1.5) out.push(name(a) + ' is over ' + name(b));
