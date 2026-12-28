@@ -30,7 +30,7 @@ Everything SGA SecRemote takes from outside, on 2026-12-27. `python test_remote_
 | What | How many | Kept true by |
 | --- | --- | --- |
 | Python packages outside the standard library | 0 | the imports check, on every script |
-| GitHub Actions from outside | 0 | the workflows check. One of the six workflows calls two others of this repository, and that is all. |
+| GitHub Actions from outside | 0 | the workflows check. Three of the seven workflows call others of this repository, and that is all. |
 | Lines that install a package by name, or pipe a download into a shell, in the workflows and the scripts | 0 | the workflows check |
 
 **Frozen by its content (rule 2)**

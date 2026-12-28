@@ -4,13 +4,14 @@
 # what the TV answered, packed, in the log; the files kept in tvs/ come from there. See docs/virtual-tvs.md.
 # A switch that worked in the saved recording and no longer does makes the job fail.
 # Each job also writes a short page on the run itself: the verdict, what changed since the saved recording, where the time went.
-# Nothing waits a fixed time where the TV can say that it is done: see "Why it is quick" in docs/virtual-tvs.md.
-# It runs on a pull request that changes the remote, by hand, and before every release: release.yml calls it and
-# publishes nothing unless every job here passes. No third-party action, no secret, nothing published from here.
+# Nothing waits a fixed time where the TV can say that it is done: see "How long it takes" in docs/virtual-tvs.md.
+# It runs on a pull request that changes the remote, by hand, and before a release: release.yml calls it and publishes
+# nothing unless every job here passes, or passed already on the very same files (already-green.yml). The test scripts and
+# the saved TVs are in checks.yml, which runs on every pull request. No third-party action, no secret, nothing published from here.
 name: Virtual TVs
 on:
   pull_request:
-    paths: [remote_fast.py, test_remote_fast.py, webos.py, test_webos.py, virtual_tv.py, "tvs/**", .github/workflows/virtual-tvs.yml]
+    paths: [remote_fast.py, webos.py, virtual_tv.py, "tvs/**", .github/workflows/virtual-tvs.yml]
   workflow_dispatch:
   workflow_call:
 permissions:
@@ -19,24 +20,19 @@ concurrency:
   group: virtual-tvs-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  recorded:   # seconds: the self-check, and the remote run against every saved recording
-    name: Tests and recordings
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Test
-        env:
-          REF: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
-          cd src && git checkout --quiet "$REF"
-          python3 test_remote_fast.py
-          python3 test_webos.py
-          python3 virtual_tv.py replay | tee replay.txt; ok=${PIPESTATUS[0]}
-          { echo "### The saved TVs, replayed"; echo; echo '```'; cat replay.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit "$ok"
+  already:   # in a release: the same files may be green already, from the pull request
+    name: Same files
+    if: github.workflow == 'Release'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/already-green.yml
+    with:
+      workflow: virtual-tvs.yml
   tv:
     name: ${{ matrix.name }}
+    needs: already
+    if: ${{ !cancelled() && !needs.already.outputs.run }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
