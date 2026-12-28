@@ -20,7 +20,7 @@ The remote was built on one TV (a Philips, Android 14). A virtual TV answers the
 | Android TV 16 | 2026-04 | ok | ok | holds |
 | Google TV 16 | 2026-04 | ok | ok | holds |
 
-"Every switch" is: microphone, camera, Cast, ad limit request (stored, nothing more), key expiry, unused services, Bluetooth, Optimize (the app on screen stays), Revoke all permissions.
+"Every switch" is: microphone, camera, Cast, ad limit request (stored, nothing more), key expiry, unused services, Bluetooth, Optimize (the app on screen stays), Revoke all permissions, and whether the revoked permissions stay so when another app is turned off and on. That last one is `NO` on Android 12, a known limit: [why](panels.md#the-privacy-panel).
 
 It was not so at the first try. Unused services said OFF and left the ones with Google's names on (three on Android 13 and 16, four on Android 14), and on Android 12 the microphone and camera blocks were read as allowed, Bluetooth did not turn off, no microphone was found and Optimize never saw the app on screen. The changelog of 3.2.1 has the list.
 
