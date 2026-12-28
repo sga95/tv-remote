@@ -3,10 +3,10 @@
 #   sh lg.sh stop   stops it and checks that nothing of it still runs on this computer
 #   sh lg.sh off    the same, and deletes the TV's key, the secrets, the certificate and the paired phones
 #   sh lg.sh desktop   Windows: two files on the Desktop, to start and to stop it by double-click
-# It gets the latest version, makes the virtual environment the first time, and runs  setup.py --lg  in it.
-# After  python webos.py  connected to the TV once. Guide: docs/lg-webos.md, section 4.5.
+# It makes the virtual environment the first time and runs  setup.py --lg  in it. In a git clone it gets the latest version first.
+# Needs Python 3 and nothing else. Guide: docs/lg-webos.md, section 4.
 cd "$(dirname "$0")" || exit 1
-git pull --ff-only || echo "No update (no internet?): going on with the version that is here."
+[ ! -d .git ] || git pull --ff-only || echo "No update (no internet?): going on with the version that is here."
 venv_python() { for p in .venv/Scripts/python.exe .venv/bin/python; do [ -x "$p" ] && echo "$p" && return; done; }
 if [ -z "$(venv_python)" ]; then
   for p in python python3 py; do "$p" -m venv .venv 2>/dev/null && break; done

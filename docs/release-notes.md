@@ -48,7 +48,7 @@ Every change, with how it was checked: [CHANGELOG.md]({{blob}}CHANGELOG.md).
 3. A folder opens. Open the folder **tv-remote-{{version}}** inside it, until you see the file **install.cmd**.
 4. **Double-click install.cmd.**
    - A blue box says "Windows protected your PC": click **More info**, then **Run anyway**.
-   - The first time it installs three free programs (Python, Android platform-tools, Git for Windows). Each time Windows asks "Do you want to allow this app to make changes to your device?": click **Yes**.
+   - The first time it installs two free programs (Python and Android platform-tools). Each time Windows asks "Do you want to allow this app to make changes to your device?": click **Yes**.
    - If the black window says "Close this window and double-click install.cmd again": close it and **double-click install.cmd again**. If it does not say that, it simply goes on.
 5. The window now sets everything up:
    - "Is this your TV?": press **Enter**.

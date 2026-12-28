@@ -96,7 +96,7 @@ python virtual_tv.py record maker-model-android14
 
 The way in is another one, tried on one set only (2016, webOS 3.4.3). Newer sets may answer in another way: that is what we want to know.
 
-**B1.** Switch on **LG Connect Apps** on the TV and follow [LG TV](../lg-webos.md), section 4.1. The TV asks whether this computer may connect: press OK on its remote.
+**B1.** Switch on **LG Connect Apps** on the TV and follow [LG TV](../lg-webos.md), section 4.1 (it goes one command at a time; section 4.0 does it all in one start). The TV asks whether this computer may connect: press OK on its remote.
 **Expect**: a note appears on the TV. **Undo**: `python webos.py --forget`, and on the TV LG Connect Apps: Off.
 If it says that the TV answers only without encryption, stop and write it down: going on is your choice, not the AI's.
 

@@ -6,7 +6,7 @@ The same remote on each computer, how to start it by itself, and how to unpair a
 
 ## Setup by hand
 
-Put the TV address in `tv.txt` (and the adb path in `adb.txt` if adb is not on PATH), create `cert.pem` and `key.pem` for the computer's LAN address with OpenSSL, then run `python remote_fast.py`. The secrets are created on first start and kept in `token.txt` and `admin.txt`.
+Put the TV address in `tv.txt` (and the adb path in `adb.txt` if adb is not on PATH), create `cert.pem` and `key.pem` for the computer's LAN address with OpenSSL (on Windows `python setup.py` makes them without it), then run `python remote_fast.py`. The secrets are created on first start and kept in `token.txt` and `admin.txt`.
 
 In between: `python setup.py --manual` asks for the TV address instead of looking for it, does each step with you and starts nothing by itself. At the end start the remote yourself, then pair the phone with `python setup.py --pair` or by typing the owner link from `admin.txt`.
 

@@ -37,7 +37,7 @@ An LG has its own way to start: [LG TV](docs/lg-webos.md).
 
 ## In numbers
 
-<p align="center"><a href="docs/code.md"><img src="docs/design/numbers.svg" width="820" alt="In numbers, counted on 2026-12-27: 229 commits in 47 days, 38 releases, 85 pull requests merged, 633 checks in the tests, 977 Android fixes followed, 6 virtual TVs before each release. Languages: Python 75%, JavaScript 9%, Swift 6%, Java 5%, CSS 3%, Shell and Batch 3%"></a></p>
+<p align="center"><a href="docs/code.md"><img src="docs/design/numbers.svg" width="820" alt="In numbers, counted on 2026-12-28: 230 commits in 48 days, 38 releases, 86 pull requests merged, 638 checks in the tests, 977 Android fixes followed, 6 virtual TVs before each release. Languages: Python 75%, JavaScript 9%, Swift 6%, Java 5%, CSS 3%, Shell and Batch 3%"></a></p>
 
 ## Contributing
 

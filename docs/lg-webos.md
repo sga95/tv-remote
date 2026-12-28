@@ -37,7 +37,7 @@ Words used on this page:
 
 ## 3. What you need
 
-- A computer with **git** and **Python 3** (with its `venv` module, which the installers for Windows and macOS include), a version that still gets security fixes (3.11 or newer at the end of 2026). Windows, macOS or Linux. On Windows use Git Bash; if `python` is not found, type `py` instead.
+- A computer with Windows, macOS or Linux. The one program it needs is **Python 3** (with its `venv` module, which the installers for Windows and macOS include), a version that still gets security fixes (3.11 or newer at the end of 2026). On Windows `lg-start.cmd` offers to install it when it is missing. No git, no OpenSSL, no app on the TV.
 - The **TV on and connected** to the home network (on the TV: Settings > Network).
 - On the TV: Settings > Network > **LG Connect Apps: On**.
 - The computer on the **same network** as the TV. Not a guest Wi-Fi: guest networks keep devices apart.
@@ -46,13 +46,25 @@ Words used on this page:
 
 ## 4. The commands
 
-All of them are run in a terminal. `-u` only makes Python print each line at once.
+### 4.0 The short way: one file
+
+1. Open **[the latest release](https://github.com/sga95/tv-remote/releases/latest)**, download **tv-remote-&lt;version&gt;.zip** (3.5.0 or later) and extract it.
+2. **Windows:** in the folder that has it inside, double-click **lg-start.cmd**. A blue box "Windows protected your PC": **More info**, then **Run anyway** (the file is plain text: right click, Edit, to read it first). If Python is missing it says so and installs it after you press a key; then double-click the file again.
+   **Mac and Linux:** open a terminal in that folder and type `sh lg.sh`.
+3. **Look at the TV.** It asks "Allow?" twice, some seconds apart: first only to show a note, then for the keys. Press OK with the TV's own remote each time, within 60 seconds.
+4. Point the phone's camera at the square in the window. Details in 4.5.
+
+To stop: close the window, or `lg-stop.cmd` (`sh lg.sh stop`). The first start is tried on every change, on Linux and on a real Windows with neither git nor OpenSSL in reach, with a stand-in for the TV and one for the phone (`test_first_start.py`). On a person's Windows with a real LG this way is not tried yet: the first LG was paired with the commands below.
+
+The rest of this section is the same work one command at a time, to see each part or when the short way stops.
+
+The commands are run in a terminal. `-u` only makes Python print each line at once.
 
 Python is run from a virtual environment, a folder `.venv` next to the script that `python -m venv .venv` makes the first time (and leaves alone afterwards). Nothing is installed into it: the script needs only what Python has. It keeps the run apart from whatever packages the computer's own Python carries. The commands below are written for Windows (Git Bash); on macOS and Linux write `.venv/bin/python` where they say `.venv/Scripts/python`. git ignores the folder.
 
 In the table of 4.3 `python` is short for that `.venv/Scripts/python`.
 
-### 4.1 Download and connect (first time)
+### 4.1 Download with git and connect (first time)
 
 ```bash
 git clone https://github.com/sga95/tv-remote.git ~/tv-remote-lg && cd ~/tv-remote-lg && python -m venv .venv && .venv/Scripts/python -u webos.py
@@ -111,18 +123,18 @@ If the TV keeps the buttons from the small request it says `The TV does not give
 
 ### 4.5 The real remote, on the phone
 
-One command, in front of the TV, with the phone at hand. In the same folder, with no `tv.txt` in it, after 4.1 connected once:
+One command, in front of the TV, with the phone at hand. In the same folder, with no `tv.txt` in it. If the TV was never met before (4.1), it does that first:
 
 ```bash
 cd ~/tv-remote-lg && sh lg.sh
 ```
 
-`lg.sh` gets the latest version, makes the virtual environment if it is missing, and runs `setup.py --lg` in it. By hand, the same is `git pull`, `python -m venv .venv`, `.venv/Scripts/python -u setup.py --lg` (on Mac and Linux `.venv/bin/python`).
+`lg.sh` gets the latest version when the folder is a git clone, makes the virtual environment if it is missing, and runs `setup.py --lg` in it. By hand, the same is `git pull`, `python -m venv .venv`, `.venv/Scripts/python -u setup.py --lg` (on Mac and Linux `.venv/bin/python`).
 
 What happens, in order:
 
 1. **The TV shows "Allow?" once more: press OK on the TV's remote.** The key so far was given for the note and the buttons; the whole remote also asks for the list of installed apps and opening one, the volume level, and typing text (`READ_INSTALLED_APPS`, `LAUNCH`, `CONTROL_AUDIO`, `CONTROL_INPUT_TEXT`), still without LG's signed request and still without power or settings. If the TV says no, the remote starts with the keys only.
-2. It makes the TLS certificate for this computer's address (needs `openssl`; Git for Windows brings it) and the two secrets. What is there already is kept.
+2. It makes the TLS certificate for this computer's address (Windows makes it by itself; elsewhere `openssl` does, which macOS and most Linux systems have) and the two secrets. What is there already is kept.
 3. It shows a QR code: point the phone's camera at it. The code works once, for 10 minutes. The phone's browser warns about the certificate, as explained on the screen.
 4. It starts the remote. Leave the window open; Ctrl+C stops it. Windows may ask once to let Python through the firewall: allow it on private networks.
 5. When the phone is paired, the TV shows a short note, "SGA SecRemote: a phone was paired". Each later pairing shows it too, so one the owner did not make does not pass unseen.
@@ -135,7 +147,7 @@ sh lg.sh stop
 
 It stops a remote or test page that still runs (on Windows it ends the Python process that listens on the remote's port, and no other program), then checks that nothing answers on ports 8765 and 8770 of this computer, lists the files the setup left, and says what only a person can undo (LG Connect Apps on the TV, the phone's bookmark, the Windows firewall permission). It ends with `ALL OFF.` or with `NOT ALL OFF` and the lines marked `STILL`. `sh lg.sh off` does the same and also deletes the TV's key, the secrets, the certificate and the paired phones: the next start asks the TV again.
 
-**By double-click, on Windows.** In the folder: `lg-start.cmd` starts the remote in a window of its own (close the window to stop it; it then runs the same check), `lg-stop.cmd` runs the check alone. They install nothing, start nothing at logon and need no administrator rights; `sh lg.sh desktop` puts two shortcuts on the Desktop that start them, with the remote's own icon (the TV with its eye closed to start, with its eye open to switch off; `lg-start.ico` and `lg-stop.ico`, drawn by `ios/mkicon.py ico`), so nobody has to find the folder. The shortcuts are written by Windows itself (one PowerShell line, the paths passed in the environment); where that is not allowed, two one-line `.cmd` files without icon do the same (`~` in Git Bash is the Windows user folder; `explorer .` opens the current folder). `sh lg.sh off` deletes them too. After writing or deleting them the script tells Windows to draw the Desktop again; an icon that is still drawn and "no longer exists" goes away with F5 on the Desktop. This is not a Windows service on purpose: a service would keep the remote, and with it LG Connect Apps on the TV, always on.
+**By double-click, on Windows.** In the folder: `lg-start.cmd` starts the remote in a window of its own (close the window to stop it; it then runs the same check), `lg-stop.cmd` runs the check alone. The only thing the first one can install is Python, if it is missing and after a key is pressed. They start nothing at logon and need no administrator rights; `sh lg.sh desktop` puts two shortcuts on the Desktop that start them, with the remote's own icon (the TV with its eye closed to start, with its eye open to switch off; `lg-start.ico` and `lg-stop.ico`, drawn by `ios/mkicon.py ico`), so nobody has to find the folder. The shortcuts are written by Windows itself (one PowerShell line, the paths passed in the environment); where that is not allowed, two one-line `.cmd` files without icon do the same (`~` in Git Bash is the Windows user folder; `explorer .` opens the current folder). `sh lg.sh off` deletes them too. After writing or deleting them the script tells Windows to draw the Desktop again; an icon that is still drawn and "no longer exists" goes away with F5 on the Desktop. This is not a Windows service on purpose: a service would keep the remote, and with it LG Connect Apps on the TV, always on.
 
 **What the window shows.** One short screen: what is ready (TV key, certificate, secrets), the QR code with its link written out below it, then the remote's block (the TV, the two links, how to stop). The two links are secrets: the window is not to be photographed.
 
@@ -271,7 +283,7 @@ Nothing else: no service, no startup entry, no firewall change, no package.
 | `serve`, `PAGE`, `remote` | The test page on 127.0.0.1. |
 | `FLAWS`, `flaws`, `report` | The known flaws of the TV's service and how they are compared with the version the TV states. |
 | in `remote_fast.py`: `WEBOS`, `LG_KEYS`, `lg`, `lg_presses`, `lg_call`, `lg_do`, `lg_note`, `lg_profile`, `lg_health` | The real remote on an LG: when it is used, the keys it may press, the link, the calls, the note on the TV when a phone is paired, and what the page is told. |
-| `lg.sh`, `lg-start.cmd`, `lg-stop.cmd` | The short command (update, virtual environment, `setup.py --lg`; `stop` and `off`), and start and stop by double-click on Windows. |
+| `lg.sh`, `lg-start.cmd`, `lg-stop.cmd` | The short command (update of a git clone, virtual environment, `setup.py --lg`; `stop` and `off`), and start and stop by double-click on Windows. |
 | in `setup.py`: `lg_off`, `answering`, `listeners` | `--lg-stop` and `--lg-off`: stop, check the ports, delete, report. |
 | in `setup.py`: `lg` | `setup.py --lg`: the wider key, certificate, secrets, QR code and start, no adb. |
 | `diagnose`, `advice` | What it says when it cannot connect. |

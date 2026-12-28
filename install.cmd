@@ -1,9 +1,9 @@
 @echo off
 rem SGA SecRemote: install on this Windows computer. Double-click this file in the unzipped folder.
 rem What it does, in this order, and nothing else:
-rem   1. Installs what is missing with winget, the installer that comes with Windows: Python (python.org),
-rem      Android platform-tools (adb, by Google) and Git for Windows (it brings openssl). Then it asks you
-rem      to run it again, so that Windows finds the new programs.
+rem   1. Installs what is missing with winget, the installer that comes with Windows: Python (python.org) and
+rem      Android platform-tools (adb, by Google). Then it asks you to run it again, so that Windows finds the
+rem      new programs.
 rem   2. Runs the guided setup: python setup.py --install (it finds the TV and makes the certificate).
 rem   3. Registers the task "TV Remote", which starts the remote at every sign-in to Windows, without
 rem      administrator rights, and starts it now.
@@ -24,12 +24,8 @@ set "ADB="
 where adb >nul 2>nul && set "ADB=1"
 if exist "%USERPROFILE%\platform-tools\adb.exe" set "ADB=1"
 if not defined ADB set "MISSING=%MISSING% Google.PlatformTools"
-set "SSL="
-where openssl >nul 2>nul && set "SSL=1"
-if exist "%ProgramFiles%\Git\usr\bin\openssl.exe" set "SSL=1"
-if not defined SSL set "MISSING=%MISSING% Git.Git"
 if defined MISSING goto install
-echo    Python, adb and openssl are here.
+echo    Python and adb are here.
 echo.
 
 echo 2. Guided setup

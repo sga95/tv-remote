@@ -38,6 +38,7 @@ What your change meets, on GitHub, in the time of a coffee (measured on 2026-12-
 | Test | What it does | Time |
 | --- | --- | ---: |
 | `test_remote_fast.py`, `test_webos.py` | the code, the guides and the workflows say the same thing | 21 s |
+| `test_first_start.py` | the download opened and started for an LG by somebody who has only Python, on Linux and on a real Windows, with a stand-in TV and phone | 11 s |
 | [`test_combos.py`](docs/combinations.md) | more than 8,400 combinations of keys, gestures and text; 60 sizes of screen | 81 s |
 | [`virtual_tv.py`](docs/virtual-tvs.md) | every switch pressed on six Android TVs, their answers compared with the saved ones | 5 min 23 s |
 

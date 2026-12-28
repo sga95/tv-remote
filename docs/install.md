@@ -23,7 +23,7 @@ For a Windows computer that stays on at home: no Raspberry Pi needed. **You need
 3. A folder opens. Open the folder **tv-remote-&lt;version&gt;** inside it, until you see the file **install.cmd**.
 4. **Double-click install.cmd.**
    - A blue box says "Windows protected your PC": click **More info**, then **Run anyway**. (The file is plain text: to read it first, right click it, **Edit**.)
-   - The first time it installs three free programs (Python, Android platform-tools, Git for Windows) with winget, the installer that comes with Windows. Each time Windows asks "Do you want to allow this app to make changes to your device?": click **Yes**.
+   - The first time it installs two free programs (Python and Android platform-tools) with winget, the installer that comes with Windows. Each time Windows asks "Do you want to allow this app to make changes to your device?": click **Yes**.
    - If the black window says "Close this window and double-click install.cmd again": close it and **double-click install.cmd again**. If it does not say that, it simply goes on.
 5. The window now sets everything up:
    - "Is this your TV?": press **Enter**.
@@ -62,24 +62,22 @@ The same work as `install.cmd`, one step at a time, on Windows, a Mac or Linux. 
 
 **If not:** no Developer options after 7 presses: press the Build line again (some TVs need 10 presses) or look under Settings, Device Preferences, About. No IP address: your TV may show it under Network, Advanced.
 
-### Step 2. Install three free programs
+### Step 2. Install two free programs
 
 **Do:**
 1. **Python**: go to python.org/downloads, download and run the installer. On its first screen **tick "Add python.exe to PATH"**, then Install.
 2. **Android platform-tools** (it contains `adb`): go to developer.android.com/tools/releases/platform-tools, download "SDK Platform-Tools for Windows", right click the zip, Extract All, and put the folder `platform-tools` in your user folder (`%USERPROFILE%\platform-tools`; to open your user folder, type `%USERPROFILE%` in the address bar of File Explorer). Not straight on `C:\`: every account on the computer can change what is there.
-3. **Git for Windows** (it brings OpenSSL, which makes the certificate): go to git-scm.com, download and run the installer, press Next until it ends.
 
-Now open **PowerShell**: press the Windows key, type `PowerShell`, press Enter. Type these three lines, one at a time, pressing Enter after each:
+Now open **PowerShell**: press the Windows key, type `PowerShell`, press Enter. Type these two lines, one at a time, pressing Enter after each:
 
 ```
 python --version
 & "$HOME\platform-tools\adb.exe" version
-& "C:\Program Files\Git\usr\bin\openssl.exe" version
 ```
 
-**You should see:** a version on each line (`Python 3.x`, `Android Debug Bridge version ...`, `OpenSSL ...`).
+**You should see:** a version on each line (`Python 3.x`, `Android Debug Bridge version ...`).
 
-**If not:** "python is not recognised": run the Python installer again, choose Modify or Repair, and make sure "Add python.exe to PATH" is ticked; then close and reopen PowerShell. An error on adb: check the folder is exactly `%USERPROFILE%\platform-tools` (your user folder) and that `adb.exe` is inside it and that `adb.exe` is inside it.
+**If not:** "python is not recognised": run the Python installer again, choose Modify or Repair, and make sure "Add python.exe to PATH" is ticked; then close and reopen PowerShell. An error on adb: check the folder is exactly `%USERPROFILE%\platform-tools` (your user folder) and that `adb.exe` is inside it.
 
 ### Step 3. Check that it will work here, then download the remote and check it is the real one
 
