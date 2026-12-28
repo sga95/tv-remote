@@ -1,0 +1,83 @@
+# What comes back by itself: Bluetooth, a microphone, and what the bulletins say
+
+Public version: no address, serial or name of a device, only Android package names and public CVE numbers. Asked by the owner on 28 December 2026: put in writing that Bluetooth and the microphone come back on, count how many flaws pass from there, and look for who had already found it.
+
+## Bluetooth
+
+On the tested TV (Android 14, MediaTek chip, patch 2025-07) Bluetooth turned off was on again after eight restarts out of eight, 6 to 13 December 2026. The TV's own log names `com.mediatek.tv.factory`. The full record, with what was tried, is in [Bluetooth: who turns it on again](bluetooth-2026-12-14.md). On the six virtual TVs, which carry no maker's parts, Bluetooth turned off stays off, also after a restart.
+
+## The microphone
+
+Until release 3.5.0 "Revoke all permissions" sent `pm revoke` alone and looked at the list right after. On 28 December 2026 the virtual TVs were asked again after another app had been turned off and on (Cast, with this remote's own switch):
+
+| Virtual TV | `pm revoke` alone | with `pm set-permission-flags ... user-set` |
+| --- | --- | --- |
+| Android TV 12 | back | back: `Unknown command: set-permission-flags` |
+| Android TV 13 | back | stays revoked |
+| Android TV 14 | back | stays revoked |
+| Google TV 14 | back | stays revoked |
+| Android TV 16 | back | stays revoked |
+| Google TV 16 | back | stays revoked |
+
+- **What came back:** the microphone permission of `com.google.android.tts`, Google's speech app. No other app got one back, and no camera.
+- **Why.** `dumpsys package` marks that permission `GRANTED_BY_ROLE`: Android gives it for the role the app has. When an app is turned on or off Android looks at the roles again and gives back what is missing, unless the flag `USER_SET` says that a person took it away. `pm revoke` does not set that flag. That is how it reads from outside, from the flags before and after; Android's code was not read.
+- **Whose fault.** This remote's: the button said done after looking only once. From 3.5.1 it sets the flag, and the check on the virtual TVs turns another app off and on before it looks.
+- **Not affected:** the microphone block of the Privacy panel (`cmd sensor_privacy`), which is one switch for every app. On the virtual TVs it stays on through a restart.
+- **Not tried:** the same on a real TV; the permission taken away from the TV's own menu; whether any app used the microphone it got back.
+
+## How many flaws pass from there
+
+The starting sentence was that most Android flaws are in Bluetooth and the microphone. Counted on 28 December 2026 from the 48 [Android Security Bulletins](https://source.android.com/docs/security/bulletin) of January 2023 to December 2026, it is not so for all of them, and it is so for the ones that matter most from a distance. Fixes in Android itself, rated High or Critical, by the code their public link points to:
+
+| Code | All fixes | Remote code execution | of those, Critical |
+| --- | --- | --- | --- |
+| **Bluetooth** | 90 (9%) | **30 (52%)** | **28 (62%)** |
+| videos, sounds, pictures, fonts | 92 | 17 | 9 |
+| NFC | 34 | 4 | 4 |
+| Wi-Fi | 24 | 2 | 1 |
+| network debugging | 2 | 2 | 2 |
+| the rest of Android | 696 | 1 | 0 |
+| no public link | 37 | 2 | 1 |
+| **Total** | **975** | **58** | **45** |
+
+- **The microphone is not a way in.** The word does not appear in the text of the 48 pages. The bulletins do not say what each flaw gives access to, so this does not prove that none reaches it.
+- **Left out:** the fixes of chip makers and of the kernel, which depend on the hardware.
+- **The tested TV** lacks two of the thirty: CVE-2025-48593 (Critical, "User interaction is not needed for exploitation") and CVE-2026-0059.
+- **975, not 977:** the bulletins of September and November 2026, last updated on 22 December, no longer list two fixes that were there (CVE-2026-28607 and CVE-2026-28645). `cve_data.json` follows.
+
+## Who had already written it
+
+Read on 28 December 2026:
+
+- [EFF, 4 October 2017](https://www.eff.org/deeplinks/2017/10/ios-11s-misleading-ish-setting-bluetooth-and-wi-fi-bad-user-security): on iOS 11, Wi-Fi and Bluetooth turned off in the Control Center "will turn back on at 5:00 AM"; bad for user security.
+- [José Miguel Moreno, 28 January 2024](https://dev.to/josemmo/how-to-disable-bluetooth-on-android-tv-1k6m): on Android TV Bluetooth is always discoverable "with no option to turn it off", and `svc bluetooth disable` turns it off.
+- [9to5Google, 15 May 2024](https://9to5google.com/2024/05/15/android-15-beta-2-bluetooth/): in the second beta of Android 15, Bluetooth turned off comes back on the next morning by default.
+- [WhisperPair](https://whisperpair.eu/), reported to Google in August 2025 (CVE-2025-36911): Bluetooth headphones taken over in a median of 10 seconds, up to 14 metres, and their microphone used to record. Headphones, not TVs.
+
+Not found, in English, on 14 and 28 December: the app that turns Bluetooth on named from a TV's own log, the count of the restarts, and the microphone that returns after `pm revoke`. Not found does not mean that nobody wrote it.
+
+## How to repeat the count
+
+Save the 48 pages as `2023-01.html` to `2026-12.html`, then `python3 ways.py 20*.html`:
+
+```python
+import collections, html, re, sys
+WAYS = [("Bluetooth", r"packages/modules/Bluetooth|system/bt|apps/Bluetooth"), ("NFC", r"[Nn]fc"), ("Wi-Fi", r"modules/Wifi|wpa_supplicant"),
+        ("network debugging", r"modules/adb"),
+        ("videos, sounds, pictures, fonts", r"frameworks/av|external/(lib|aac|giflib|dng_sdk|freetype|skia|rust/crabbyavif)|hardware/interfaces/media")]
+clean = lambda cell: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", cell))).strip()
+fixes = {}
+for name in sys.argv[1:]:                                    # the 48 saved pages, 2023-01.html to 2026-12.html
+    for table in re.findall(r"<table.*?</table>", open(name, encoding="utf-8").read(), re.S):
+        rows = [re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S) for row in re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.S)]
+        if rows and rows[0] and clean(rows[0][-1]) == "Updated AOSP versions":
+            for row in rows[1:]:
+                if len(row) == 5 and clean(row[3]) in ("Critical", "High"):
+                    code = " ".join(re.findall(r'googlesource\.com/([^"]+?)/?\+', row[1])) or None
+                    way = next((w for w, where in WAYS if code and re.search(where, code)), "the rest of Android" if code else "no public link")
+                    for cve in re.findall(r"CVE-\d{4}-\d+", clean(row[0])):
+                        fixes[name, cve] = way, clean(row[2]), clean(row[3])
+for title, keep in (("all", lambda f: True), ("remote code execution", lambda f: f[1] == "RCE"), ("of those, Critical", lambda f: f[1:] == ("RCE", "Critical"))):
+    count = collections.Counter(f[0] for f in fixes.values() if keep(f))
+    print(title, sum(count.values()), count.most_common())
+```
