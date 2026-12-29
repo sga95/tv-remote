@@ -3,7 +3,7 @@
 
     python test_home_data.py
 
-Every hour here is invented and written with "§" for ":" (## for the name), or this file would stop itself."""
+Every hour here is invented and written with "§" for ":" (## for the name, ~ for a space, ¦ for nothing), or this file would stop itself."""
 import json, os, shutil, subprocess, sys, tempfile, zipfile
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -11,7 +11,7 @@ sys.path.insert(0, here)
 sys.dont_write_bytecode = True
 import home_data
 
-fix = lambda s: s.replace("§", ":").replace("##", "pi" + "7").replace("~", " ")
+fix = lambda s: s.replace("§", ":").replace("##", "pi" + "7").replace("~", " ").replace("¦", "")
 STOP = ["2026-01-02 03§04 the app was turned on", "01-02 03§04§05.678 E/Example", '["01-02 03§04§05.678 Enabled"]', "2026-01-02T03§04Z", "(03§04)", "_## · 02/01, 03§04_",
         "2026-01-02~0304", "20260102~030405", "it was on by~three", "after~midnight", "at~three twenty", "restart window: 3~to~9", "it turned on 0~3.17".replace("0~3", "03"), "17~3~*~*~*", "T03~1700Z".replace("~", ""), "17670~00000".replace("~", ""), "03\uff1a04", "sono~le~tre", "mezzanotte~e dieci", "casa~pi".replace("~", "-"), "3~January,~2.17", "2.17~of~3~January", "restart 02~h17".replace("~", ""), "02~-17-44 restart".replace("~", ""), "03~h10 di notte".replace("~h", "h"),
         "at~4~am", "at~4.30~pm", "at~4.30 it was on again", "four~a.m.", "just before~four~a.m.",
@@ -21,11 +21,17 @@ STOP = ["2026-01-02 03§04 the app was turned on", "01-02 03§04§05.678 E/Examp
         "si riavvia alle~tre", "ogni notte alle~tre", "alle~tre e venti", "intorno alle~tre", "poco dopo~le~tre la TV si riaccende", "dalle~tre~fino~alle~nove", "dalle~tre~alle~nove", "tra~mezzanotte~e~le tre",
         "le~3~di~notte", "le~due~di~notte", "alle~quattro~di~notte", "alle~quattro~e~mezza", "verso~le~quattro", "si riavvia tra~le~3 e le 9", "si riavvia tra~le~tre~e~le~nove", "alle~03§04", "dalle~3.10", "a~mezzanotte",
         "ssh me@##", "`##`", "_## is silent_", fix("## is silent").upper(), "raspberry##", "r##", "ras##", "raspberry~5".replace("~", ""), "my-" + "raspberry", "pi-hall." + "local",
-        '<text x="1">03§04</text>', '<text>0<tspan>3§0</tspan>4</text>', "<text>every night~at~four</text>", "<svg><text>03</text>\n  <text>§04</text></svg>"]
+        '<text x="1">03§04</text>', '<text>0<tspan>3§0</tspan>4</text>', "<text>every night~at~four</text>", "<svg><text>03</text>\n  <text>§04</text></svg>",
+        "restart at~0¦217", "0¦217~hours", "02&#5¦8;17", "02&col¦on;17", "twenty~to~four", "two¦-thirty", "in the small~hours, about~three", "half~three", "ten~thirty~pm", "3¦ish", "quarter~of~four", "at~about~four", "somewhere~after~two",
+        "[03/Jan/2027¦:03§17§44 +0100]", "2027/01/03~03¦.17¦.44", "2027-01-03~03¦h17¦m44s", '"hour"¦: 3, "minute": 17', "17670¦00000.123", "datetime(2027,¦ 1, 3, 3, 17)", "setHours(¦3, 17)",
+        "my-##", "hall-##.lan", "rp¦i-hall", "host¦: pi 5", "root@my##§~#",
+        "alle~quattro~meno~un quarto", "il riavvio~delle~tre", "riavvio~delle~3", "alle~ventidue", "ore~tre e dieci", "sono~le~3 e mezza", "le~3~passate", "erano~le~3", "all’¦una di~notte",
+        "restart~after~3, then nothing", "by~3~it was off", "it is off from~three~on", "the 3~o’clock~restart", "the three~o~clock restart"]
 PASS = ["12 nights out of 23", "after 71 minutes", "5 min 49 s", "from 20 to 30, or down to 7", "Each key has two scores, from 1 to 5.", "Between five and six minutes for the whole run", "Android 13, 14 and 16",
         "aa:bb:12:34:56:78", "192.0.2.20:5555", "[2001:db8::12:34]", "buf[12:]", "Raspberry Pi 5", "pi-all-in-one.md", "raspberry-pi.svg", "raspi-config", "pip3", "api3", "the Pi", "version 3.5.2", "release 1.20",
         "it takes 4.30 s", "ten percent", "le tre schede", "alle tre schede", "le nove immagini", "tra le 3 PR", "dopo le due unioni", "at three points of the page", "at 5 V", "at two taps from the start", "docs/agents/pi-guided.md",
-        "opacity:.12", "2026-01-02", "on December 12, in the morning", "sha256 0304aa", "a second or two", "one of the two."]
+        "opacity:.12", "2026-01-02", "on December 12, in the morning", "sha256 0304aa", "a second or two", "one of the two.",
+        "month: 'long', hour: '2-digit'", "from five to ten pages", "one of the three", "una delle tre schede", "rpi-imager", "me@example.com", "restart after three tries", "the fifteen files", "half the files", "sono tre schede", "a run of 3 h and 17 min"]
 for line in STOP:
     assert home_data.hits(fix(line)), "must stop: " + fix(line)
 for line in PASS:
