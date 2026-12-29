@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Sign a published release, on the maintainer's own computer. Run: python3 sign_release.py <version>   (for example 3.6.0)
+"""Sign a published release, on the maintainer's own computer. Run: python3 sign_release.py <version>   (for example 3.6.0; on Windows: python)
 Copy this file once into a folder of its own, next to the private key (release-key), and run that copy: a copy that a
 "git pull" can change would run whatever the repository says, on the one computer that holds the key.
 It downloads the zip of the release, builds the same zip again from the files at the release's tag, and signs only if the
-two are the same, byte for byte. It never runs code from the repository, never sends anything, and asks GitHub for nothing
-but public files. ssh-keygen asks for the key's passphrase by itself: this script never sees it.
+two are the same. It needs Python, git and ssh-keygen, on Linux or on Windows. It never runs code from the repository, never
+sends anything, and asks GitHub for nothing but public files. ssh-keygen asks for the key's passphrase by itself: this
+script never sees it.
 How the key is made, and where the signature goes: docs/releasing.md, step 5. What the Pi does with it:
 docs/agents/pi-telegram-alerts.md, step 4."""
-import hashlib, io, os, re, subprocess, sys, tempfile, urllib.request, zipfile
+import hashlib, io, os, re, struct, subprocess, sys, tempfile, urllib.request, zipfile, zlib
 
 D = os.path.dirname(os.path.abspath(__file__))
 KEY = os.path.join(D, "release-key")
@@ -15,8 +16,10 @@ SITE = os.environ.get("TV_REMOTE_SITE", "https://github.com/sga95/tv-remote")  #
 USE = "tv-remote-release"  # written into the signature: the same key used for anything else gives a signature the Pi refuses
 
 
-def rebuild(version, names, read):
-    """The zip make_package.py makes, from the files that read(name) gives: same order, date, permissions and line ends."""
+def rebuild(version, names, read, got):
+    """The zip make_package.py makes from the files that read(name) gives: same order, date, permissions and line ends.
+    The one thing taken from got, the zip to check, is the packed form of each file, once it unpacks to exactly that file:
+    another computer may pack the same file into other bytes (Python 3.14 on Windows does)."""
     blobs = {}
     for n in names:
         data = read(n)
@@ -25,14 +28,25 @@ def rebuild(version, names, read):
         blobs[n] = data
     blobs["version.txt"] = (version + "\n").encode()
     blobs["SHA256SUMS"] = "".join(f"{hashlib.sha256(b).hexdigest()} *{n}\n" for n, b in sorted(blobs.items())).encode()
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for n in sorted(blobs):
-            i = zipfile.ZipInfo(f"tv-remote-{version}/{n}", (2026, 1, 1, 0, 0, 0))
-            i.external_attr = 0o644 << 16
-            i.create_system = 3
-            z.writestr(i, blobs[n], compress_type=zipfile.ZIP_DEFLATED)
-    return out.getvalue()
+    z = zipfile.ZipFile(io.BytesIO(got))
+    files, index = b"", b""
+    for n in sorted(blobs):
+        name = f"tv-remote-{version}/{n}".encode()
+        d = zlib.decompressobj(-15)
+        try:
+            i = z.getinfo(name.decode())
+            at = i.header_offset + 30 + len(name)
+            packed = got[at:at + i.compress_size]
+            same = d.decompress(packed, len(blobs[n]) + 1) == blobs[n] and d.eof and not d.unused_data
+        except (KeyError, zlib.error):
+            same = False
+        if not same:
+            return b""  # nothing that a published zip can be equal to
+        # version needed, flags, deflate, 00:00 of 1 January 2026, checksum, the two sizes, length of the name, no extra field
+        head = struct.pack("<HHHHHLLLHH", 20, 0, 8, 0, 46 << 9 | 1 << 5 | 1, zlib.crc32(blobs[n]), len(packed), len(blobs[n]), len(name), 0)
+        index += b"PK\1\2" + struct.pack("<BB", 20, 3) + head + struct.pack("<HHHLL", 0, 0, 0, 0o644 << 16, len(files)) + name
+        files += b"PK\3\4" + head + name + packed
+    return files + index + b"PK\5\6" + struct.pack("<HHHHLLH", 0, 0, len(blobs), len(blobs), len(index), len(files), 0)
 
 
 def main():
@@ -62,10 +76,10 @@ def main():
         strange = [n for n in names if n not in known]
         if strange:
             sys.exit(f"STOP, not signed: the zip holds files that are not in the repository: {', '.join(strange[:5])}")
-        mine = rebuild(version, names, lambda n: git("show", f"HEAD:{n}"))
+        mine = rebuild(version, names, lambda n: git("show", f"HEAD:{n}"), got)
     if mine != got:
         sys.exit("STOP, not signed: the published zip is not what the files at the tag give. Somebody changed it, or it was built in another way.")
-    print(f"      the same, byte for byte. SHA-256 {hashlib.sha256(got).hexdigest()}\n      commit {commit}")
+    print(f"      the same: these files, and nothing else in the zip. SHA-256 {hashlib.sha256(got).hexdigest()}\n      commit {commit}")
     print("3/4 look at what you are signing")
     print(f"      {SITE}/compare/v{before}...v{version}" if before else f"      {SITE}/commits/v{version}   (the first release signed here)")
     if input(f"      Did you publish {version} yourself, and is every change yours? Type the version to sign it: ").strip() != version:
@@ -79,10 +93,11 @@ def main():
     subprocess.run(["ssh-keygen", "-Y", "sign", "-f", KEY, "-n", USE, path], check=True)
     # Read it back as the Pi does, with the public key that the Pi holds.
     pub = " ".join(open(KEY + ".pub").read().split()[:2])
-    with tempfile.NamedTemporaryFile("w", suffix=".signers") as a:
-        a.write(f'release namespaces="{USE}" {pub}\n')
-        a.flush()
-        ok = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", a.name, "-I", "release", "-n", USE, "-s", path + ".sig"], input=got, capture_output=True)
+    with tempfile.TemporaryDirectory() as t:
+        signers = os.path.join(t, "signers")
+        with open(signers, "wb") as f:
+            f.write(f'release namespaces="{USE}" {pub}\n'.encode())
+        ok = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", signers, "-I", "release", "-n", USE, "-s", path + ".sig"], input=got, capture_output=True)
     if ok.returncode or not pub.startswith("ssh-ed25519 "):
         os.remove(path + ".sig")
         sys.exit("STOP: the signature does not match release-key.pub, or the key is not an Ed25519 key. Removed.")
