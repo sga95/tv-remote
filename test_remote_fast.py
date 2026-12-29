@@ -491,8 +491,8 @@ assert ns["saved_choices"]() == ["unused/off", "bt/off"], "one kept choice per s
 assert all(p.replace("com.android.", "com.google.android.").replace("compute.services", "compute") in ns["UNUSED"] for p in ns["UNUSED"][:4]), \
     "each service under both its names: Android's and Google's"
 demo = "package:com.android.nearby.halfsheet\npackage:com.android.adservices.api\n"
-bt_log = ("12-12 04:49:10.123 Disabled due to APPLICATION_REQUEST by com.android.shell\n"
-          "12-12 07:55:31.567  Enabled  due to SYSTEM_BOOT by android\n")
+bt_log = ("01-02 10:00:00.000 Disabled due to APPLICATION_REQUEST by com.android.shell\n"
+          "01-02 11:00:00.000  Enabled  due to SYSTEM_BOOT by android\n")
 ask_seen = []
 obeys = True   # whether the TV does what it is sent
 def tv_answers(*a, **k):  # the TV undid both; asked why, it gives its start reason and its Bluetooth enable log
@@ -530,9 +530,9 @@ ns["keep_choices"]("after a TV restart")
 # Why Bluetooth came back, as Android 10 to 14 and Android 15 write it; the newest enable is the last line.
 bt_why = ns["bt_why"]
 assert bt_why("cold,powerkey\n#next#\n" + bt_log) == "TV start reason: cold,powerkey; turned on by: android, system boot"
-assert bt_why("\n#next#\n2026-12-12 07:55:31.567 +0100 \tPackage [com.vendor.rc] requested to [Enable]. \tReason is ENABLE_DISABLE_REASON_APPLICATION_REQUEST\n") \
+assert bt_why("\n#next#\n2026-01-02 11:00:00.000 +0100 \tPackage [com.vendor.rc] requested to [Enable]. \tReason is ENABLE_DISABLE_REASON_APPLICATION_REQUEST\n") \
     == "turned on by: com.vendor.rc, application request", "the Android 15 wording"
-assert bt_why("\n#next#\n12-12 07:55:31 Enabled by com.example.app\n") == "turned on by: com.example.app", "no reason given (older Android)"
+assert bt_why("\n#next#\n01-02 11:00:00 Enabled by com.example.app\n") == "turned on by: com.example.app", "no reason given (older Android)"
 assert bt_why("\n#next#\n") == "" and bt_why("") == "", "nothing said: nothing added"
 assert bt_why("x; rm -rf /\n#next#\n") == "TV start reason: xrm-rf", "a start reason keeps only plain characters"
 ns["adb"] = lambda *a, **k: "0\n#next#\n" + demo + "#next#\n" + demo                                 # the TV kept both
