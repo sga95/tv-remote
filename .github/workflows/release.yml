@@ -30,8 +30,21 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/checks.yml
+  accepted:   # shown on this page before the approval: what home_data.py lets through today and did not in the last release
+    name: Exceptions to read before the yes
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: List
+        run: |
+          set -eu
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src && git checkout --quiet "$GITHUB_SHA"
+          { echo "### Home data: read this before you approve"; echo; python3 home_data.py --new "$(git describe --tags --abbrev=0)"; } >> "$GITHUB_STEP_SUMMARY"
   release:
-    needs: [regression, checks]   # skipped when any job of the two lines above fails, so nothing is published
+    needs: [regression, checks, accepted]   # skipped when any job of the lines above fails, so nothing is published
     if: github.ref == 'refs/heads/main'
     # Where this environment has a required reviewer (Settings, Environments, release), the job waits for that person's yes
     # before it builds and publishes. Without one it changes nothing. How: docs/releasing.md, step 3.

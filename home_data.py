@@ -5,15 +5,17 @@
     python home_data.py --zip FILE      every file inside the download, before it is published
     python home_data.py --text FILE     a text before it is published: a pull request, a message, release notes (- reads it from the keyboard)
     python home_data.py --event FILE    the same for the pull request of a GitHub event, with its commit messages
+    python home_data.py --new COMMIT    what the list accepts today and did not at that commit or tag, for the owner to read
     python home_data.py --hook          from now on `git push` on this copy stops when one of these is found
 
 It looks for any hour, not for a list of hours already known: a list would have to hold the real ones, in public.
 The hours that say nothing about a home (a made-up example, a setting of the remote) are in home_data_ok.txt, each with
-its file and how many times. A picture cannot be read: every picture is in that file with its fingerprint, and a new or
+its file and how many times. Whoever adds a line there shows it to the owner. A picture cannot be read: every picture,
+also one written inside a text, is in that file with its fingerprint, and a new or
 changed one stops everything until somebody has opened it and written the new line. What it does not see: an hour drawn
 only as the hands of a clock in an .svg, and a computer's name that does not look like one of a Raspberry Pi.
 Standard library only."""
-import collections, hashlib, json, os, re, subprocess, sys, zipfile
+import collections, hashlib, json, os, re, subprocess, sys, unicodedata, zipfile
 
 D = os.path.dirname(os.path.abspath(__file__))
 OK = "home_data_ok.txt"
@@ -21,38 +23,66 @@ ONLINE = "GITHUB_ACTIONS" in os.environ   # the log there is public: say where, 
 H = r"(?:[01]?\d|2[0-4])"
 EN = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|midnight|noon)"
 IT = r"(?:una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|mezzanotte|mezzogiorno)"
-DAY = r"(?:in the (?:morning|evening|afternoon|night)|at night|o'clock|every night|each night)"
-GIORNO = r"(?:di notte|di mattina|del mattino|di sera|di pomeriggio|ogni notte|della notte)"
-HOUR = re.compile("|".join([
-    r"(?<![0-9A-Fa-f:.])%s:[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?(?![0-9A-Fa-f:])" % H,                 # with or without the seconds, as in a log
-    r"(?<![\w:.])%s(?:[:.][0-5]\d)? ?(?:am|pm|a\.m\.|p\.m\.)(?![\w-])" % H,
-    r"\b(?:at|from|until|till|since|before|after|between|around|about|by) %s\.[0-5]\d(?![\w.%%]| (?:s|ms|seconds|MB|GB|V|A|W)\b)" % H,
-    r"\b(?:half|quarter) (?:past|to) (?:%s|%s)\b" % (EN, H),
-    r"\b(?:%s|%s) o'clock\b" % (EN, H),
-    r"\b(?:between|from) (?:%s|%s) (?:and|to|till|until) (?:half past |quarter to |quarter past )?(?:%s|%s),? %s" % (EN, H, EN, H, DAY),
-    r"\b(?:at|from|to|until|around|about|by) (?:%s|%s),? %s" % (EN, H, DAY),
-    r"(?:night|morning|evening|dawn|restart|reboot|sleep|asleep|woke|wakes)[^.\n]{0,80}?\b(?:between|from) (?:%s|%s) (?:and|to|till|until) (?:%s|%s)\b(?! (?:min|sec|time|night|hour|day|second|TV))" % (EN, H, EN, H),
-    r"\b(?:between|from) (?:%s|%s) (?:and|to|till|until) (?:%s|%s)\b[^.\n]{0,40}?(?:night|morning|evening|dawn)" % (EN, H, EN, H),
-    r"\b(?:every|each|one|that) night,? (?:at|between|around|from|about) (?:%s|%s)\b" % (EN, H),
-    r"\b(?:alle|dalle|verso le|prima delle|dopo le|tra le|fra le|ore) %s(?:[:.,h][0-5]\d)?(?!\d|[.,]\d| (?:persone|volte|voci|righe|PR|TV|prove|ore)\b)" % H,
-    r"\b(?:tra|fra) (?:le|la|l')\s?%s e (?:le|la|l')\s?%s\b" % (IT, IT),
-    r"\bdall[e'] ?%s all[e'] ?%s\b|\bverso (?:le |l'|la )%s\b" % (IT, IT, IT),
-    r"\b(?:alle|all'|dalle|dall'|le) ?%s(?: e (?:mezza|mezzo|un quarto)| %s)" % (IT, GIORNO),
-    r"\b%s[h.][0-5]\d %s" % (H, GIORNO),
-]), re.I)
-NAME = re.compile(r"(?<![A-Za-z0-9-])(?:pi-?\d\w*|raspberry(?:pi)\w*)|(?<![A-Za-z0-9-])pi[\w-]*\.(?:local|lan|home)\b", re.I)
+DAY = r"(?:in the (?:early )?(?:morning|evening|afternoon|night)|at night|o'clock|(?:every|each) (?:morning|evening|afternoon|night|day))"
+GIORNO = r"(?:(?:di|della|ogni) notte|di mattina|(?:del|ogni) mattin[oa]|della mattina|di sera|della sera|ogni sera|(?:di|del) pomeriggio|ogni giorno)"
+MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|march|april|may|june|july|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)"
+# A number after "at" or "alle" is an hour when the phrase ends there or goes on without a noun; before a noun it counts things.
+ENDS = r"(?=\W*$|\s*[.,;:!?)\]\"\u201d\u00bb|<]|\s+(?:in|on|at|and|or|every|each|the|a|an|to|till|until|it|its|he|she|they|we|i|you|when|while|but|for|again|already|this|that|then|so|because|as|with|without|sharp|exactly|nobody|somebody|turns?|wakes?|starts?|restarts?)\b)"
+FINE = r"(?=\W*$|\s*[.,;:!?)\]\"\u201d\u00bb|<]|\s+(?:di|del|della|dello|la|il|lo|le|i|gli|un|una|si|e|o|ed|ma|in|al|alle|a|da|per|con|fino|ogni|quando|mentre|circa|che|non|ha|era|poi|tutte|nessuno|qualcuno)\b)"
+CLOCK = r"(?<![0-9A-Fa-f:.])%s:[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?(?![0-9A-Fa-f:])" % H   # with or without the seconds, as in a log
+HOUR = re.compile("|".join(x.replace("<H>", H).replace("<EN>", EN).replace("<IT>", IT).replace("<N>", "(?:%s|%s)" % (EN, H)).replace("<I>", "(?:%s|%s)" % (IT, H))
+                           .replace("<DAY>", DAY).replace("<GIORNO>", GIORNO).replace("<MONTH>", MONTH).replace("<ENDS>", ENDS).replace("<FINE>", FINE) for x in [
+    CLOCK,
+    r"(?<![\w:.])<H>(?:[:.][0-5]\d)? ?(?:am|pm|a\.m\.|p\.m\.)(?![\w-])",
+    r"\b<EN> (?:am|pm|a\.m\.|p\.m\.)(?![\w-])",
+    r"(?<![\w.-])<H>h[0-5]\d(?!\w)",
+    r"(?<![\w.-])<H>-[0-5]\d-[0-5]\d(?![\w-])",
+    r"(?<![\w.,])0\d\.[0-5]\d(?![\w.%])",
+    r"\bT[0-2]\d[0-5]\d[0-5]\dZ|(?<![\w.])[0-2]\d[0-5]\d ?hrs\b",
+    r"(?<![\w.])1[78]\d{8}(?:\d{3})?(?![\w.])",   # seconds since 1970, as a program writes them
+    r"(?<![\d*])[0-5]?\d <H> \* \*",   # a line of cron
+    r"(?<!\d)20\d\d-?[01]\d-?[0-3]\d[T_ -]<H>-?[0-5]\d(?:-?[0-5]\d)?(?!\d|-\d)",
+    r"\b<MONTH>[^.\n]{0,12}?[ ,(]<H>\.[0-5]\d(?![\w.%])",
+    r"(?<![\w.])<H>\.[0-5]\d,? (?:on|of|del|di|il) \d{1,2} <MONTH>\b",
+    r"\b(?:at|from|until|till|since|before|after|between|around|about|by) <H>\.[0-5]\d(?![\w.%]| (?:s|ms|seconds|MB|GB|V|A|W)\b)",
+    r"\b(?:half|quarter|five|ten|twenty|twenty-five|\d{1,2})(?: minutes)? past <N>\b",
+    r"\bquarter to <N>\b",
+    r"\b(?:at|since|until|till|around|towards|by(?! one)|before) <EN><ENDS>|\b(?:after|past|before|until|since|around|at) (?:midnight|noon|dawn)\b",
+    r"\bat <EN> (?:oh |o)?(?:five|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty)\b",
+    r"\b(?:around|until|till|since) <H><ENDS>(?!\s*[%.:]\d)",
+    r"\bat <H><ENDS>(?!\s*[%.:]\d)",
+    r"\b(?:shortly|just|soon|right|well|long|little|a bit|minutes|hours?) (?:before|after|past) <N>\b",
+    r"(?<![\w.:])<N>(?:[ -](?:oh|five|ten|fifteen|twenty|thirty|forty|fifty)(?:[ -]\w+)?)? <DAY>",
+    r"\bbetween <N> and (?:half past |quarter to |quarter past )?<N><ENDS>",
+    r"(?:night|morning|evening|dawn|restart|reboot|sleep|asleep|woke|wakes)[^.\n]{0,80}?\b(?:between|from) <N> (?:and|to|till|until) <N>\b(?! (?:min|sec|time|night|hour|day|second|TV))",
+    r"(?:night|window|restarts?|reboots?|fascia|notte)[^.\n]{0,30}?(?<![\w.:-])<N>(?: to | a |[-\u2013])<N>(?![\w:-]| (?:min|sec|time|night|hour|day|TV))",
+    r"\b(?:between|from) <N> (?:and|to|till|until) <N>\b[^.\n]{0,40}?(?:night|morning|evening|dawn)",
+    r"\b(?:alle|dalle|verso le|prima delle|dopo le|tra le|fra le|ore) <H>(?:[:.,h][0-5]\d)?(?!\d|[.,]\d| (?:persone|volte|voci|righe|PR|TV|prove|ore)\b)",
+    r"\b(?:alle|all'|dalle|dall'|verso (?:le |l'|la )|prima delle |dopo (?:le |l'|la )|(?:tra|fra|entro|sulle|sono|erano) (?:le |l'|la )?) ?<IT>(?: passate\b|<FINE>)",
+    r"\b(?:dopo|prima di|verso|fino a|circa) (?:mezzanotte|mezzogiorno)\b|\b(?:mezzanotte|mezzogiorno) e \w+",
+    r"\ba (?:mezzanotte|mezzogiorno)\b",
+    r"\b(?:le|l'|la|alle|all'|dalle|dall') ?<IT> e (?:mezza|mezzo|un quarto|tre quarti|cinque|dieci|venti|venticinque|trenta|quaranta|cinquanta)\b",
+    r"\b(?:tra|fra) (?:(?:le |la |l')<I>|mezzanotte|mezzogiorno) e (?:(?:le |la |l')<I>|mezzanotte|mezzogiorno)\b",
+    r"\bdall[e'] ?<IT> (?:fino )?all[e'] ?<IT>\b",
+    r"(?<![\w.:])<I>(?:[h.:][0-5]\d| e \w+)? <GIORNO>",
+]), re.I | re.M)
+NAME = re.compile(r"(?<![A-Za-z0-9-])(?:r?pi-?\d\w*|raspi-?\d\w*|raspberry(?:-?pi)?-?\d\w*|raspberry(?:pi)\w*|pi(?:zero)\w*)|\b(?!raspberry|the)\w+-pi\b(?!-)|\b\w+-raspberry\b(?!-pi)|(?<![A-Za-z0-9-])r?pi[\w-]*\.(?:local|lan|home)\b", re.I)
+INSIDE = re.compile(r"data:image/[\w.+-]+;base64,([A-Za-z0-9+/=]{200,})")   # a picture written inside a text
 PICTURE = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".avif", ".bmp", ".heic", ".mp4", ".mov", ".pdf")
 
 
 def hits(text):
     """[(line number, what was found)]. A drawing is read twice: as it is, and without its tags, where an hour cut by a <tspan> joins up."""
-    found = []
+    found, text = [], unicodedata.normalize("NFKC", text).replace("\u2236", ":")
     for n, line in enumerate(text.splitlines(), 1):
         here = [m.group(0) for r in (HOUR, NAME) for m in r.finditer(line)]
         if "<" in line and ">" in line:
             bare = [m.group(0) for r in (HOUR, NAME) for m in r.finditer(re.sub(r"<[^<>]*>", "", line))]
             here += list((collections.Counter(bare) - collections.Counter(here)).elements())
         found += [(n, x) for x in here]
+    if "<svg" in text or "<html" in text:   # an hour drawn in two pieces, one line under the other
+        whole = collections.Counter(re.findall(CLOCK, re.sub(r"\s*<[^<>]*>\s*", "", text))) - collections.Counter(x for _, x in found)
+        found += [(0, x) for x in whole.elements()]
     return found
 
 
@@ -86,6 +116,10 @@ def look(name, data, ok, bad):
     if text is None or name in seen:   # a picture, or a file accepted as a whole that is no longer the same
         bad.append((name + ": nobody has looked at this %s yet" % ("picture" if text is None else "version"), "seen | %s | %s" % (name, mark), ""))
         return
+    for i, m in enumerate(INSIDE.finditer(text), 1):
+        inside, mark = "%s#%d" % (name, i), hashlib.sha256(m[1].encode()).hexdigest()[:32]
+        if seen.get(inside) != mark:
+            bad.append((inside + ": nobody has looked at this picture inside the file yet", "seen | %s | %s" % (inside, mark), ""))
     count = collections.Counter(x for _, x in hits(text))
     for value, n in count.items():
         if n > hours[name, value]:
@@ -135,15 +169,22 @@ def main(args):
         look_text("description", pull["body"] or "", ok, bad)
         look_text("branch", pull["head"]["ref"], ok, bad)
         look_text("commit messages", messages("%s..%s" % (pull["base"]["sha"], pull["head"]["sha"])), ok, bad)
+    elif what == "--new":
+        old = subprocess.run(["git", "-C", D, "show", args[1] + ":" + OK], capture_output=True).stdout.decode("utf-8").splitlines()   # not there yet: all of it is new
+        with open(os.path.join(D, OK), encoding="utf-8") as f:
+            new = [x for x in f.read().splitlines() if x.startswith(("hour | ", "seen | ")) and x not in old]
+        print("%d new lines in %s since %s" % (len(new), OK, args[1]) + "".join("\n- `%s`" % x for x in new))
+        return
     elif what in ("", "--push"):
         there = collections.Counter()
         for name in repository():
             with open(os.path.join(D, name), "rb") as f:
                 data = f.read()
             look(name, data, ok, bad)
-            there[name] = 1
+            text = data.decode("utf-8", "replace")
+            there.update([name, *("%s#%d" % (name, i) for i, _ in enumerate(INSIDE.finditer(text), 1))])
             if name not in ok[1]:
-                there.update((name, x) for _, x in hits(data.decode("utf-8", "replace")))
+                there.update((name, x) for _, x in hits(text))
         for key, n in [*ok[0].items(), *((k, 1) for k in ok[1])]:   # a permission nobody uses is a hole for the next one
             if there[key] < n and key[0] != "text":
                 bad.append(("%s: accepts more than there is in %s. Take it away" % (OK, key if isinstance(key, str) else key[0]), "", ""))
