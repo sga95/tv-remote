@@ -38,6 +38,8 @@ jobs:
         run: |
           git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
           cd src && git checkout --quiet "$REF"
+          python3 home_data.py        # no hour of a home, no name of a computer there, no picture nobody has opened
+          python3 test_home_data.py
           python3 test_remote_fast.py
           python3 test_webos.py
           python3 test_signature.py

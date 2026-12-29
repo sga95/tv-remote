@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.5.3 (2026-12-29)
+Nothing about a home goes out any more without somebody stopping it.
+What changes for you: nothing in the remote.
+
+- **No release and no pull request with something about a home.** Asked by the owner. A search for one hour does not find the next one, so `home_data.py` looks for every hour and for the name of a Raspberry Pi, in every file, in the text of the drawings and inside the zip; the few that are made up or are settings are listed one by one in `home_data_ok.txt`. A picture cannot be read: a new or changed one stops everything until somebody has opened it. It runs on every pull request, on its title and text too, and in the release before anything is published; with `python home_data.py --hook` also before `git push`. What it found is never written in the log on GitHub, which is public.
+
 ## 3.5.2 (2026-12-29)
 What comes back by itself is written down, with the count of the flaws behind it.
 What changes for you: nothing in the remote. The list of Android fixes has two entries less, both withdrawn by Google.

@@ -31,6 +31,7 @@ Then [open an issue](https://github.com/sga95/tv-remote/issues/new) with the rep
 
 - Python's own library and nothing else: no package, no account, no address outside the home ([Dogana](docs/outside-code.md) says why).
 - One change per pull request, with a line in `CHANGELOG.md` and the page of the docs it touches.
+- Nothing about a home, yours or the maintainer's: no hour of what happened there, no name of a computer. Examples are made up. `home_data.py` checks it.
 - A switch that nobody has seen work on a real TV or on an emulator stays off, marked "Work in progress".
 
 What your change meets, on GitHub, in the time of a coffee (measured on 2026-12-27):
@@ -38,13 +39,15 @@ What your change meets, on GitHub, in the time of a coffee (measured on 2026-12-
 | Test | What it does | Time |
 | --- | --- | ---: |
 | `test_remote_fast.py`, `test_webos.py` | the code, the guides and the workflows say the same thing | 21 s |
+| `home_data.py`, `test_home_data.py` | no hour of a home, no name of a computer there, no picture that nobody has opened; also in the text of the pull request | 6 s |
 | `test_first_start.py` | the download opened and started for an LG by somebody who has only Python, on Linux and on a real Windows, with a stand-in TV and phone | 7 s, 22 s on Windows |
 | [`test_combos.py`](docs/combinations.md) | more than 8,400 combinations of keys, gestures and text; 60 sizes of screen | 81 s |
 | [`virtual_tv.py`](docs/virtual-tvs.md) | every switch pressed on six Android TVs, their answers compared with the saved ones | 5 min 23 s |
 
-They run side by side, so the longest one is the wait. On your computer, before you push:
+They run side by side, so the longest one is the wait. On your computer, before you push (the first line once: from then on `git push` looks by itself, because what is pushed is public at once):
 
 ```
+python home_data.py --hook
 python test_remote_fast.py
 python test_webos.py
 python test_combos.py
