@@ -606,7 +606,7 @@ Then write `/status` to the bot (it is also in the bot's `/` menu). Within a few
 
 ```
 ✅ All good
-pi5 · 10 Dec, 01:20
+my-pi · 10 Dec, 10:20
   ✅ Service running
   ✅ Port 8765 listening
   ✅ Network and router ok
@@ -620,7 +620,7 @@ pi5 · 10 Dec, 01:20
 
 ```
 ✅ Pi healthy
-pi5 · 10 Dec, 01:40
+my-pi · 10 Dec, 10:40
   ✅ CPU at 56 °C
   ✅ CPU use 3%
       load 0.12 0.08 0.05 on 4 cores · 1500/2400 MHz
