@@ -61,44 +61,6 @@ jobs:
         run: |
           git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
           cd src && git checkout --quiet "$REF"
-          # TEMPORARY: the whole signing typed in a real Windows console, with a made-up key and the public release 3.5.1
-          python -m pip install -q pywinpty; cat > "$RUNNER_TEMP/pty.py" <<'P'
-          import re, sys, time, threading, winpty
-          sha = sys.argv[1]
-          p = winpty.PtyProcess.spawn("powershell.exe -NoProfile -NoLogo", dimensions=(60, 220))
-          buf = []
-          def reader():
-              while True:
-                  try: buf.append(p.read(4096))
-                  except EOFError: return
-          threading.Thread(target=reader, daemon=True).start()
-          clean = lambda: re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07", "", "".join(buf))
-          def expect(s, start, limit=60):
-              end = time.time() + limit
-              while time.time() < end:
-                  c = clean()
-                  if s in c[start:]: return
-                  time.sleep(.2)
-              print(clean()); sys.exit(f"MISSING: {s}")
-          def type_(s, then, limit=60):
-              at = len(clean()); p.write(s + "\r\n"); expect(then, at, limit)
-          time.sleep(3)
-          type_("mkdir $HOME\\firma-prova | Out-Null; cd $HOME\\firma-prova; $PSVersionTable.PSVersion.ToString(); echo ('fa'+'tto0')", "fatto0")
-          type_("ssh-keygen -t ed25519 -a 100 -C tv-remote-release -f release-key", "Enter passphrase")
-          type_("frase finta di prova", "again")
-          type_("frase finta di prova", "SHA256:")
-          type_(f"curl.exe -fsSLO https://raw.githubusercontent.com/sga95/tv-remote/{sha}/sign_release.py; (Get-FileHash sign_release.py).Hash; echo ('fa'+'tto1')", "fatto1")
-          type_("python sign_release.py 3.5.1", "Type the version to sign it", 90)
-          type_("3.5.1", "Enter passphrase")
-          type_("frase sbagliata", "STOP")
-          type_("python sign_release.py 3.5.1", "Type the version to sign it", 90)
-          type_("3.5.1", "Enter passphrase")
-          type_("frase finta di prova", "SIGNED")
-          type_("dir; ssh-keygen -lf release-key.pub; echo ('fa'+'tto2')", "fatto2")
-          type_('Get-Content release-key.pub | python -c "import sys; print(sys.stdin.buffer.read())"; echo (\'fa\'+\'tto3\')', "fatto3")
-          print(clean()); print("=== CONSOLE OK")
-          P
-          PATH="/c/Windows/System32/OpenSSH:$PATH" python "$RUNNER_TEMP/pty.py" "$REF"
           python test_first_start.py
           python test_webos.py
           # The signature with Windows' own ssh-keygen, on every Python of this computer: 3.14 packs a zip into other bytes than the ones before it.
