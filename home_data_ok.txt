@@ -1,0 +1,45 @@
+# What home_data.py accepts, line by line. This file is public: never an hour of what happened in a home, never the name
+# of a computer there. Only made-up examples, settings of the remote, times of GitHub's virtual TVs, and pictures that
+# somebody has opened and looked at. A line that nothing uses any more is refused: take it away.
+#   hour | file | what is written | how many times          (the file "text" is a pull request, a commit message, a release note)
+#   seen | file | fingerprint of the file as it was when somebody looked at it
+hour | CHANGELOG.md | 09:07 | 1
+hour | CHANGELOG.md | 22:00 | 1
+hour | CHANGELOG.md | 07:00 | 1
+hour | android/build.sh | 00:00:00 | 1
+hour | docs/agents/pi-telegram-alerts.md | 09:07 | 2
+hour | docs/agents/pi-telegram-alerts.md | 12:00 | 2
+hour | docs/agents/pi-telegram-alerts.md | 10:20 | 1
+hour | docs/agents/pi-telegram-alerts.md | 10:40 | 1
+hour | docs/features.md | 22:00 | 1
+hour | docs/features.md | 07:00 | 1
+hour | docs/panels.md | 22:00 | 1
+hour | docs/panels.md | 07:00 | 1
+hour | docs/proofs/comes-back-2026-12-28.md | 5:00 | 1
+hour | precheck.py | 4:12 | 1
+hour | sign_release.py | 00:00 | 1
+hour | test_remote_fast.py | 18:26:13 | 1
+hour | test_remote_fast.py | 10:00:00.000 | 1
+hour | test_remote_fast.py | 11:00:00.000 | 2
+hour | test_remote_fast.py | 11:00:00 | 1
+hour | test_remote_fast.py | 16:24 | 1
+hour | test_remote_fast.py | 12:12 | 1
+hour | virtual_tv.py | 12:16 | 1
+seen | docs/layouts.jpg | 53b6eb81ce9c3d491ce65aa52f9b13b5
+seen | docs/parts/apps.png | f5fc2990488fcc4aec50097bb1ec8ae4
+seen | docs/parts/lying.png | e8260a7b95d3a5a39b198bfff090a4d0
+seen | docs/parts/privacy-switches.png | 72f696ed7474a14ea4abb7204c2e5ca7
+seen | docs/parts/question.png | 59a4f998ddf157a3f9bd9465cd7dcd3d
+seen | docs/parts/remote-whole.png | dfcd398d5391709a7b3608321052a798
+seen | docs/parts/status.png | f29af82a7bd6c564f34eceacd3980a79
+seen | docs/parts/touchpad.png | d40aa4308530a0f854c358c43c53b203
+seen | docs/parts/volume.png | 772bca835dd16d76f6bcd3f2ea3a765d
+seen | docs/smart-layout.jpg | 58e8a08dbd49c80da0e8bbcd2d967d84
+seen | lg-start.ico | dd06df79b80c2ecf28c37f2a98587be5
+seen | lg-stop.ico | e5c221b9c3b205eb7197445e584b8e83
+seen | tvs/android-12-tv.json | e3e721cbd1558e671df77d568a304c00
+seen | tvs/android-13-tv.json | b4628856bfe0a38f47317b0d3e3f8055
+seen | tvs/android-14-google-tv.json | cdb0b1ad0995f0ef82882f0028bcc282
+seen | tvs/android-14-tv.json | 4842749975cc9dcf6141620f3887fe85
+seen | tvs/android-16-google-tv.json | fb13c813ec4e5d9074c7de8ad12ce56e
+seen | tvs/android-16-tv.json | dcbc6505c0982c85249afd91400e5ff9

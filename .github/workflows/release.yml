@@ -53,6 +53,9 @@ jobs:
           grep -q "^## $VERSION " CHANGELOG.md || { echo "CHANGELOG.md has no '## $VERSION' heading"; exit 1; }
           python3 make_package.py "$VERSION"
           ZIP="dist/tv-remote-$VERSION.zip"
+          # Nothing about a home goes out: every file here (the notes are written from them), then every file inside the download.
+          python3 home_data.py
+          python3 home_data.py --zip "$ZIP"
           # The self-check, inside the download (on the repository it is in checks.yml): setup.py runs it there (step 6), where only the packaged files are.
           python3 -m zipfile -e "$ZIP" pkgcheck
           (cd "pkgcheck/tv-remote-$VERSION" && python3 test_remote_fast.py)

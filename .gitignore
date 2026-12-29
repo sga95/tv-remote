@@ -11,12 +11,16 @@
 !precheck.py
 !install.cmd
 !make_package.py
+!home_data.py
+!home_data_ok.txt
+!test_home_data.py
 !make_notes.py
 !sign_release.py
 !test_signature.py
 !make_docs.py
 !SECURITY.md
 !CONTRIBUTING.md
+!CLAUDE.md
 !SECURITY-STOP.md
 !cve_data.json
 !virtual_tv.py
@@ -55,6 +59,7 @@
 !.github/workflows/
 !.github/workflows/release.yml
 !.github/workflows/checks.yml
+!.github/workflows/home-data.yml
 !.github/workflows/already-green.yml
 !.github/workflows/old-notes.yml
 !.github/workflows/android.yml

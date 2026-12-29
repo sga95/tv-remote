@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The words of a pull request, read before anybody merges it: title, text, name of the branch, commit messages. Again at
+# every edit of the text. No hour of what happened in a home and no name of a computer there (home_data.py). The files are
+# read by checks.yml, the download by release.yml. The log says where, never what: it is public. No third-party action.
+name: Home data
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  contents: read
+concurrency:
+  group: home-data-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  words:
+    name: Words of the pull request
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          REF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src && git fetch --quiet origin "refs/pull/$NUMBER/head" && git checkout --quiet "$REF"
+          python3 home_data.py --event "$GITHUB_EVENT_PATH"
