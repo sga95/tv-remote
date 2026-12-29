@@ -2,7 +2,7 @@
 """The signature of a release, with made-up keys: tv-verify, as the Pi's page installs it (Linux, with unzip), and
 sign_release.py from the download to the signature, on a repository and releases made here (Linux and Windows).
 Run: python3 test_signature.py   (it needs git and ssh-keygen)"""
-import os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
+import os, pathlib, re, shutil, subprocess, sys, tempfile, warnings, zipfile
 import sign_release
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -89,7 +89,8 @@ def on_the_maintainers_computer():
         sig = os.path.join(desk, "tv-remote-0.0.1.zip.sig")
 
         def publish(files, level=None, front=b""):
-            with zipfile.ZipFile(there, "w") as z:
+            with warnings.catch_warnings(), zipfile.ZipFile(there, "w") as z:
+                warnings.simplefilter("ignore")   # the same name twice is one of the tries
                 for n, data in files:
                     i = zipfile.ZipInfo(n, (2026, 1, 1, 0, 0, 0))
                     i.external_attr, i.create_system = 0o644 << 16, 3

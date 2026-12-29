@@ -66,7 +66,7 @@ def main():
     print("2/4 build it again from the files at the tag, and compare")
     with tempfile.TemporaryDirectory() as t:
         # Nothing is written out as a file and nothing in it runs: the contents are read straight from git's store.
-        git = lambda *a: subprocess.run(["git", "-C", t, *a], check=True, capture_output=True).stdout
+        git = lambda *a, **k: subprocess.run(["git", "-C", t, *a], check=True, capture_output=True, **k).stdout
         subprocess.run(["git", "clone", "--quiet", "--bare", "--depth", "1", "--branch", f"v{version}", SITE, t], check=True)
         known = set(git("ls-tree", "-r", "-z", "--name-only", "HEAD").decode().split("\0"))
         commit = git("log", "-1", "--format=%H, %cd", "--date=iso").decode().strip()
@@ -76,7 +76,13 @@ def main():
         strange = [n for n in names if n not in known]
         if strange:
             sys.exit(f"STOP, not signed: the zip holds files that are not in the repository: {', '.join(strange[:5])}")
-        mine = rebuild(version, names, lambda n: git("show", f"HEAD:{n}"), got)
+        # One run of git for all of them: for each name a line that ends with its size, then the file, then a line end.
+        said = io.BytesIO(git("cat-file", "--batch", input="".join(f"HEAD:{n}\n" for n in names).encode()))
+        files = {}
+        for n in names:
+            files[n] = said.read(int(said.readline().split()[-1]))
+            said.read(1)
+        mine = rebuild(version, names, files.get, got)
     if mine != got:
         sys.exit("STOP, not signed: the published zip is not what the files at the tag give. Somebody changed it, or it was built in another way.")
     print(f"      the same: these files, and nothing else in the zip. SHA-256 {hashlib.sha256(got).hexdigest()}\n      commit {commit}")
