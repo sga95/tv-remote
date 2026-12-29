@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.5.2 (2026-12-28)
+## 3.5.2 (2026-12-29)
 What comes back by itself is written down, with the count of the flaws behind it.
 What changes for you: nothing in the remote. The list of Android fixes has two entries less, both withdrawn by Google.
 
@@ -10,6 +10,7 @@ What changes for you: nothing in the remote. The list of Android fixes has two e
 - **How many TVs carry the app that turns Bluetooth on**, asked by the owner: 792 public reports out of 13,896, with the two searches to repeat the count and what it does not prove.
 - **The number of fixes that came out after the tested TV's last patch**, 336, with the line that counts them.
 - **A release no longer tries again what is already green.** Asked by the owner: the work done on the time of the virtual TVs, on every process. The last nine releases had run all the checks a second time on the very files the pull request had just passed, six minutes each. Now `already-green.yml` looks for that green run, on the same files byte for byte, from this repository, in the last three days; without it everything runs as before. The same on main after a merge.
+- **A release can be signed, and a Raspberry Pi can refuse the ones that are not.** Off until the owner puts a public key on the Pi by hand: until then nothing changes, and the card of `/update` says that the signature is not checked. With the key, `/update` and Block 1 run only a release signed on the maintainer's own computer (`sign_release.py`, with `ssh-keygen`, on Linux or on Windows, nothing new to install), so whoever could publish here or change a file of a release still could not make the Pi run it. Tried on a stand-in Pi with made-up keys, never on a real one. [Step 4](docs/agents/pi-telegram-alerts.md#step-4-optional-human-accept-only-signed-releases).
 - **A release can wait for a yes.** The job that publishes now belongs to the environment `release`: with a required reviewer there, nothing is published before that person approves it on GitHub. Set up once, in [Publishing a release](docs/releasing.md). Nothing changes for who uses the remote.
 - **No test runs twice on the same push**: the test scripts ran both in `checks.yml` and next to the virtual TVs. The saved TVs are now replayed on every pull request, not only on those that change the remote.
 - **The list of Android fixes follows the bulletins of today**: 975, were 977. The bulletins of September and November 2026 no longer list CVE-2026-28607 and CVE-2026-28645 (Android 15 and later).

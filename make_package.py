@@ -2,7 +2,7 @@
 """Build the one-file download. Run: python make_package.py <version>   (for example 1.0.0)
 Output in dist/: tv-remote-<version>.zip and tv-remote-<version>.zip.sha256.
 The zip holds the program, the tests, the guided setup, the docs, version.txt (shown on the page) and SHA256SUMS (what setup.py checks).
-It is reproducible: same files in, same zip and same SHA-256 out. Secrets, certificates and settings are never included."""
+It is reproducible: same files in, same zip and same SHA-256 out (Python 3.14 or newer on Windows packs them into other bytes). Secrets, certificates and settings are never included."""
 import hashlib, os, sys, zipfile
 
 D = os.path.dirname(os.path.abspath(__file__))  # the folder this script is in

@@ -40,11 +40,12 @@ jobs:
           cd src && git checkout --quiet "$REF"
           python3 test_remote_fast.py
           python3 test_webos.py
+          python3 test_signature.py
           python3 test_first_start.py
           python3 virtual_tv.py replay | tee replay.txt; ok=${PIPESTATUS[0]}   # the remote run against every saved TV, in a second
           { echo "### The saved TVs, replayed"; echo; echo '```'; cat replay.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$ok"
-  windows:   # a real Windows: the certificate made by Windows, and the first start by double-click, without git and openssl
+  windows:   # a real Windows: the certificate made by Windows, the first start by double-click, without git and openssl, and the signing of a release
     name: Windows
     needs: already
     if: ${{ !cancelled() && !needs.already.outputs.run }}
@@ -62,6 +63,9 @@ jobs:
           cd src && git checkout --quiet "$REF"
           python test_first_start.py
           python test_webos.py
+          # The signature with Windows' own ssh-keygen, on every Python of this computer: 3.14 packs a zip into other bytes than the ones before it.
+          export PATH="/c/Windows/System32/OpenSSH:$PATH"; command -v ssh-keygen; ssh -V
+          for p in /c/hostedtoolcache/windows/Python/3.1[2-9]*/x64/python.exe; do "$p" --version; "$p" make_package.py 0.0.1; "$p" test_signature.py; done
   combinations:   # about a minute, with the Chrome that is on GitHub's computer already
     name: Key combinations
     needs: already
