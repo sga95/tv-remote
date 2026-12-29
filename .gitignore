@@ -12,6 +12,8 @@
 !install.cmd
 !make_package.py
 !make_notes.py
+!sign_release.py
+!test_signature.py
 !make_docs.py
 !SECURITY.md
 !CONTRIBUTING.md

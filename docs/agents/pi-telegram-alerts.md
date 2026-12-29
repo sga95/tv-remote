@@ -10,7 +10,7 @@ Commands: the Pi asks Telegram for new messages (long polling, outbound only); n
 
 Limit: the Pi watches itself. If it is switched off or frozen it cannot write; you learn it from the "Pi restarted" message when it comes back. Noticing a dead Pi from outside needs a heartbeat service on the internet, which this setup does not use.
 
-Trust, for `/update`: what runs as root comes from GitHub over HTTPS, and nothing else vouches for it. The pages are trusted because GitHub's TLS says they come from this repository and because a release was published; whoever can publish a release here, or get around GitHub's TLS, decides what the Pi runs. Nothing is signed yet: signing the releases, and checking the signature on the Pi, is a future step. What the two checks add: the confirmation shows you the tag and the start of each page's SHA-256 before anything runs, so a release you did not expect runs nothing, and you can compare the numbers with the release on another computer (`curl -fsSL https://raw.githubusercontent.com/sga95/tv-remote/<tag>/docs/agents/pi-all-in-one.md | sha256sum`); the downgrade check stops an older release, for example one marked as the latest again, from putting back a version with known flaws. Neither stops a harmful release that is newer than yours: only a signature would.
+Trust, for `/update`: what runs as root comes from GitHub over HTTPS, and nothing else vouches for it. The pages are trusted because GitHub's TLS says they come from this repository and because a release was published; whoever can publish a release here, or get around GitHub's TLS, decides what the Pi runs. Unless you do [Step 4](#step-4-optional-human-accept-only-signed-releases): from then on the Pi runs only a release signed with a key that is not on GitHub. What the two checks below add, with or without it: the confirmation shows you the tag and the start of each page's SHA-256 before anything runs, so a release you did not expect runs nothing, and you can compare the numbers with the release on another computer (`curl -fsSL https://raw.githubusercontent.com/sga95/tv-remote/<tag>/docs/agents/pi-all-in-one.md | sha256sum`); the downgrade check stops an older release, for example one marked as the latest again, from putting back a version with known flaws. Neither stops a harmful release that is newer than yours: only the signature of Step 4 does.
 
 ## Step 1. HUMAN: save the token and chat id on the Pi
 
@@ -345,6 +345,25 @@ add "Up $((UP / 86400)) d $((UP % 86400 / 3600)) h · $(ls -d /proc/[0-9]* 2>/de
 if [ "$BAD" = 0 ]; then tv-notify ok "Pi healthy" "$L"; else tv-notify warn "Pi: $BAD things to look at" "$L"; fi
 SH
 
+put /usr/local/bin/tv-verify <<'SH'
+#!/bin/sh
+# tv-verify <zip> <version> : is this the release its owner signed? The signature is <zip>.sig. Prints one line; exit 0
+# only when it was made, for this use, with a key in /etc/tv-alerts/release-keys (one public key per line, put there by
+# hand in Step 4, never by an update) and the zip itself says it is that version: an old signed zip under a new number
+# is refused. Used by tv-update and by Block 1 of pi-all-in-one, only on a Pi that has that file.
+Z=$1; V=$2; K=/etc/tv-alerts/release-keys
+command -v ssh-keygen >/dev/null 2>&1 || { echo "Cannot check the signature: ssh-keygen is missing (apk add openssh-keygen)"; exit 1; }
+A=$(mktemp) || { echo "Cannot check the signature: no room for a temporary file"; exit 1; }
+trap 'rm -f "$A"' EXIT
+sed -n 's/^\(ssh-ed25519 [A-Za-z0-9+/=]*\).*$/release namespaces="tv-remote-release" \1/p' "$K" > "$A" 2>/dev/null
+[ -s "$A" ] || { echo "Cannot check the signature: no public key in $K"; exit 1; }
+[ -s "$Z.sig" ] || { echo "Release $V is not signed"; exit 1; }
+ssh-keygen -Y verify -f "$A" -I release -n tv-remote-release -s "$Z.sig" < "$Z" >/dev/null 2>&1 \
+  || { echo "THE SIGNATURE OF RELEASE $V IS NOT GOOD: do not install it, look at the release on GitHub"; exit 1; }
+[ "$(unzip -p "$Z" "tv-remote-$V/version.txt" 2>/dev/null)" = "$V" ] || { echo "The signed zip is not version $V: do not install it, look at the release on GitHub"; exit 1; }
+echo "Signature good: release $V is signed with a key of this Pi"
+SH
+
 put /usr/local/bin/tv-update <<'SH'
 #!/bin/sh
 # tv-update <prepare|run> <remote|bot|all> : brings up to date, as published in the latest release on GitHub (the
@@ -354,12 +373,14 @@ put /usr/local/bin/tv-update <<'SH'
 # folder only root can read, and sends the tag, the start of each page's SHA-256 and a code. run: started by the bot
 # once the owner sent that code back within 2 minutes; runs those same bytes (no second download), one card per part.
 # Addresses and the remote's user name in what it sends are replaced: no address leaves the Pi.
+# With /etc/tv-alerts/release-keys (Step 4) prepare takes the pages out of the release's zip, once its signature is good.
 PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin; export PATH
 umask 077   # its logs and downloads: root only
 exec 8>/run/tv-update.lock; flock -n 8 || { tv-notify info "Update already running" "The result follows when it ends."; exit 0; }
 TU=$(sed -n 's/^command_user="\([^:"]*\).*$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
 TD=$(sed -n 's/^directory="\(.*\)"$/\1/p' /etc/init.d/tv-remote 2>/dev/null)
 uline() { [ -n "$TU" ] && su -s /bin/sh "$TU" -c "head -n 1 '$1'" 2>/dev/null 8>&- </dev/null | cut -c1-64; }   # as the remote's user, first line
+KEYS=/etc/tv-alerts/release-keys   # there: only a release signed with a key in it runs. Not there: no signature is asked
 PD=/run/tv-update.d   # the pages waiting for the owner's code: under /run, which only root may write; root only
 # The user name as a whole word (twice: "u:u" has two that share the ":").
 W="(^|[^A-Za-z0-9_.-])$TU([^A-Za-z0-9_.-]|\$)"
@@ -389,6 +410,18 @@ script() { # $1 = remote or bot: the script of its downloaded page, to $PD/$1.sh
   awk -v e="$(ends "$1")" -v q="'" '!f && index($0, "<<" q e q) {f=1; next} f && $0 == e {d=1; exit} f; END {exit !d}' "$PD/$1.md" > "$PD/$1.sh" \
     && [ -s "$PD/$1.sh" ] && sh -n "$PD/$1.sh"
 }
+signed() { # the zip of release $TAG and its signature, to $PD/release.zip, checked. Prints why, exit 0 only if good.
+  U=https://github.com/sga95/tv-remote/releases/download/$TAG/tv-remote-${TAG#v}.zip
+  curl -fsSL -m 60 -o "$PD/release.zip" "$U" 2>/dev/null || { echo "Could not download the zip of $TAG (network or GitHub down)"; return 1; }
+  case "$(curl -sSL -m 30 -o "$PD/release.zip.sig" -w '%{http_code}' "$U.sig" 2>/dev/null)" in 200) ;;
+    404) echo "Release $TAG is not signed yet"; return 1 ;;
+    *) echo "Could not download the signature of $TAG (network or GitHub down)"; return 1 ;; esac
+  tv-verify "$PD/release.zip" "${TAG#v}"
+}
+fetch() { # $1 = remote or bot: its page, to $PD/$1.md. Out of the zip whose signature is good, else from GitHub at the tag.
+  if [ -e "$KEYS" ]; then unzip -p "$PD/release.zip" "tv-remote-${TAG#v}/docs/agents/$(page "$1")" 2>/dev/null > "$PD/$1.md"
+  else curl -fsS -m 30 -o "$PD/$1.md" "https://raw.githubusercontent.com/sga95/tv-remote/$TAG/docs/agents/$(page "$1")" 2>/dev/null; fi
+}
 latest() { # the tag of the latest release, or nothing
   T=$(curl -fsS -m 30 https://api.github.com/repos/sga95/tv-remote/releases/latest 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null)
   echo "$T" | grep -Eqx 'v[0-9][0-9.]*' && echo "$T"
@@ -403,9 +436,15 @@ prepare() { # $1 = remote, bot or all: download, show, ask for the code. Runs no
   fi
   rm -f "$PD"/*; mkdir -p "$PD"
   case "$1" in all) PARTS="remote bot" ;; *) PARTS=$1 ;; esac
-  L=""
+  L="Signature: not checked, this Pi has no key.
+"
+  if [ -e "$KEYS" ] && [ -n "$TAG" ]; then
+    if L=$(signed); then L="$L.
+"
+    else rm -f "$PD"/*; tv-notify warn "Update refused" "$L. Nothing runs, nothing changed: the remote goes on as it is."; return; fi
+  fi
   for p in $PARTS; do
-    if [ -n "$TAG" ] && curl -fsS -m 30 -o "$PD/$p.md" "https://raw.githubusercontent.com/sga95/tv-remote/$TAG/docs/agents/$(page "$p")" 2>/dev/null && script "$p"; then
+    if [ -n "$TAG" ] && fetch "$p" && script "$p"; then
       sha256sum "$PD/$p.md" | cut -d' ' -f1 > "$PD/$p.sum"
       L="$L$(page "$p")  SHA-256 $(cut -c1-12 "$PD/$p.sum")
 "
@@ -580,7 +619,7 @@ rc-update show default 2>/dev/null | grep -q '^ *crond ' && ok "crond starts at 
 rc-service crond status >/dev/null 2>&1 && ok "crond is running" || { rc-service crond start >/dev/null 2>&1 && changed "crond started" || problem "crond did not start: rc-service crond start"; }
 
 if command -v lbu >/dev/null 2>&1; then
-  for f in "$ENV" /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot /usr/local/bin/tv-save-state /usr/local/bin/tv-iphone /usr/local/bin/tv-daily /usr/local/bin/tv-pi /usr/local/bin/tv-update /etc/init.d/tv-bot /etc/tv-alerts "$CR"; do
+  for f in "$ENV" /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot /usr/local/bin/tv-save-state /usr/local/bin/tv-iphone /usr/local/bin/tv-daily /usr/local/bin/tv-pi /usr/local/bin/tv-verify /usr/local/bin/tv-update /etc/init.d/tv-bot /etc/tv-alerts "$CR"; do
     if lbu include -l 2>/dev/null | grep -q "${f#/}"; then ok "$f is in the saved paths"
     else lbu include "$f"; changed "$f added to the saved paths"; fi
   done
@@ -644,6 +683,35 @@ After you import the iPhone app with iloader, write `/iphone` (or `/iphone 07/12
 
 To see an alert for real: `rc-service tv-remote stop`, wait up to two minutes for "TV Remote not answering", then `rc-service tv-remote start` and wait for "TV Remote back online".
 
+## Step 4 (optional). HUMAN: accept only signed releases
+
+For who holds the key that signs the releases ([Publishing a release](../releasing.md), step 5). Without this step everything works as before, and the card of `/update` says "Signature: not checked, this Pi has no key."
+
+**The public key is put here by hand, never by an update**: a key that comes from the same place as the release proves nothing. As root, from the computer where the key is (`ssh`), with the line of `release-key.pub` between the quotes:
+
+```sh
+command -v ssh-keygen >/dev/null || apk add openssh-keygen
+echo '<THE LINE OF release-key.pub>' > /etc/tv-alerts/release-keys
+ssh-keygen -lf /etc/tv-alerts/release-keys
+command -v lbu >/dev/null && lbu commit -d
+```
+
+Expect: `256 SHA256:... (ED25519)`, the same letters that `ssh-keygen -lf release-key.pub` prints on that computer. Then send `/update remote`: the card must say "Signature good: release 3.6.0 is signed with a key of this Pi." (your number). `lbu commit -d` matters on diskless Alpine: without it the file is gone at the next start, and signatures are no longer asked. The card says so.
+
+What changes: `/update` downloads the zip of the release and its signature (`tv-remote-<version>.zip.sig`), checks it with `ssh-keygen -Y verify`, checks that the zip says it is that very version, and takes the pages it runs out of that zip. Block 1 checks its own download again. Whatever does not match runs nothing and changes nothing: the remote goes on as it is.
+
+| The card says | What it means | What to do |
+| --- | --- | --- |
+| `Release v3.6.0 is not signed yet` | published, and the signature is not there | sign it (step 5 of [Publishing a release](../releasing.md)), then send `/update` again |
+| `THE SIGNATURE OF RELEASE 3.6.0 IS NOT GOOD` | the zip was changed after it was signed, or another key signed it | do not install it. Look at the release and at who published it. If you changed the key, see below |
+| `The signed zip is not version 3.6.0` | an old signed release under a new number | the same |
+| `Cannot check the signature` | `ssh-keygen` or the key is missing on the Pi | do what the line says |
+
+- **Go back to before:** `rm /etc/tv-alerts/release-keys`, then `lbu commit -d`. No signature is asked any more. Nothing else changes.
+- **A new key:** add its line to the file, under the old one. Take the old line away after the first release signed with the new key.
+- **The key is lost:** nothing is locked. Make another one and put its line here the same way: who is root on the Pi decides, not the key.
+- What it does not stop: a harmful change that the owner signs without looking, somebody who has the key and its passphrase, and GitHub hiding a new release. The blocks of [Guided](pi-guided.md) and [Step by step](pi-step-by-step.md) do not check the signature.
+
 ## Remove
 
-`rc-service tv-bot stop; rc-update del tv-bot default`, `sed -i '\#/usr/local/bin/tv-remote-watch#d; \#/usr/local/bin/tv-bot#d; \#/usr/local/bin/tv-daily#d' /etc/crontabs/root`, then `rm /etc/init.d/tv-bot /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot /usr/local/bin/tv-pi /usr/local/bin/tv-update /usr/local/bin/tv-save-state /usr/local/bin/tv-iphone /usr/local/bin/tv-daily` and `rm -r /etc/tv-alerts` and, on diskless, `lbu exclude` the same paths and `lbu commit -d`. The token stays in `/etc/telegram-notify.env` until you delete it.
+`rc-service tv-bot stop; rc-update del tv-bot default`, `sed -i '\#/usr/local/bin/tv-remote-watch#d; \#/usr/local/bin/tv-bot#d; \#/usr/local/bin/tv-daily#d' /etc/crontabs/root`, then `rm /etc/init.d/tv-bot /usr/local/bin/tv-notify /usr/local/bin/tv-remote-watch /usr/local/bin/tv-status /usr/local/bin/tv-bot /usr/local/bin/tv-pi /usr/local/bin/tv-verify /usr/local/bin/tv-update /usr/local/bin/tv-save-state /usr/local/bin/tv-iphone /usr/local/bin/tv-daily` and `rm -r /etc/tv-alerts` and, on diskless, `lbu exclude` the same paths and `lbu commit -d`. The token stays in `/etc/telegram-notify.env` until you delete it.

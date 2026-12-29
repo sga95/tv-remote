@@ -40,6 +40,7 @@ jobs:
           cd src && git checkout --quiet "$REF"
           python3 test_remote_fast.py
           python3 test_webos.py
+          python3 test_signature.py
           python3 test_first_start.py
           python3 virtual_tv.py replay | tee replay.txt; ok=${PIPESTATUS[0]}   # the remote run against every saved TV, in a second
           { echo "### The saved TVs, replayed"; echo; echo '```'; cat replay.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

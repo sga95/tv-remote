@@ -2,9 +2,9 @@
 
 # Publishing a release
 
-For the maintainer: five steps, all on GitHub, also from a phone.
+For the maintainer: six steps. All on GitHub, also from a phone, but the signature: that one needs the computer that holds the key.
 
-For the maintainer. A release takes five steps and no computer at home: everything happens on GitHub, also from a phone. The install guide always links to the latest release, so no text needs a new number.
+For the maintainer. Publishing takes no computer at home: it happens on GitHub, also from a phone. The install guide always links to the latest release, so no text needs a new number.
 
 There are two kinds of release, and the page shows which one is running, at the bottom:
 
@@ -23,6 +23,11 @@ There are two kinds of release, and the page shows which one is running, at the 
 
 **Step 4. Check the result.** Open github.com/sga95/tv-remote/releases/latest. **You should see:** `tv-remote-<version>.zip` and the release text from `docs/release-notes.md`: what is new, the install steps, and the size and SHA-256 of each file. To check it yourself, run `python make_package.py <version>` on the same commit: the build is reproducible, so the hash is identical. The release before it still shows the full install steps of its time: to give it the look of an older release (a link to the latest, its own guide and files), open **Actions**, **Older release notes**, **Run workflow** and confirm `all` (or type its tag, for example `v1.2.0`). **You should see:** each older release with a yellow "An older version" box at the top and the title "SGA SecRemote <version>"; its old text is in the run's log. It never makes an older release the latest, and it refuses the latest release's own tag.
 
-**Step 5. Update the running copies.** A release changes nothing on the computers that run the remote. On each one, download the new zip, check it as in step 3 of [Get it running, step by step](install.md#get-it-running-step-by-step), copy the files over the old ones (the secrets, the certificate and `tv.txt` stay) and restart the remote.
+**Step 5. Sign it (optional).** For the computers that accept [only signed releases](agents/pi-telegram-alerts.md#step-4-optional-human-accept-only-signed-releases): they wait until the signature is there, and go on with the version they have. The private key is on one computer of the maintainer, with a passphrase, never on GitHub. On that computer:
+
+- **Once, make the key**, in a folder of its own: `ssh-keygen -t ed25519 -a 100 -C tv-remote-release -f release-key`, and type a passphrase that you use nowhere else. Copy `sign_release.py` next to it, and run that copy: one inside the repository would change with every `git pull`. Keep a second copy of `release-key` somewhere else, on an encrypted disk.
+- **At every release**, in that folder: `python3 sign_release.py <version>`. It downloads the published zip, builds the same zip from the files at the tag, stops if one byte differs, shows the address where the changes are listed, and signs after you type the version. **You should see:** `SIGNED`, and the address of the release's edit page: drop `tv-remote-<version>.zip.sig` on the files box there and press **Update release**. **If not:** the line that starts with STOP says why, and nothing was signed.
+
+**Step 6. Update the running copies.** A release changes nothing on the computers that run the remote. On each one, download the new zip, check it as in step 3 of [Get it running, step by step](install.md#get-it-running-step-by-step), copy the files over the old ones (the secrets, the certificate and `tv.txt` stay) and restart the remote.
 
 Notes: the "Run workflow" button exists only while Actions is enabled for the repository (Settings, Actions, "Allow sga95 actions and reusable workflows"); the workflow uses no third-party action and starts only by hand; the token that may publish is given only to its last step, after the tests and the build. A published version number is never reused: fix and publish the next one.

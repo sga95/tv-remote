@@ -68,6 +68,10 @@ wget -qO "$Z" "https://github.com/sga95/tv-remote/releases/download/v$V/tv-remot
 GOT=$(sha256sum "$Z" | cut -d' ' -f1)
 [ "$GOT" = "$WANT" ] || stop "SHA-256 differs (download $GOT, published $WANT). Do not use it, report it (SECURITY.md)"
 ok "release $V downloaded (temporary folder), SHA-256 matches the release page"
+if [ -e /etc/tv-alerts/release-keys ]; then   # this Pi takes only signed releases: pi-telegram-alerts.md, Step 4
+  wget -qO "$Z.sig" "https://github.com/sga95/tv-remote/releases/download/v$V/tv-remote-$V.zip.sig" 2>/dev/null || stop "release $V has no signature yet, or GitHub was not reached"
+  SAYS=$(/usr/local/bin/tv-verify "$Z" "$V" 2>&1) && ok "$SAYS" || stop "$SAYS"
+fi
 S=$T/tv-remote-$V
 unzip -oq "$Z" -d "$T" || stop "unzip failed"   # always unpacked again from the zip just checked
 [ -f "$S/SHA256SUMS" ] || stop "no SHA256SUMS in the zip"
@@ -190,7 +194,7 @@ sh "$F" <USER> <TV_IP>; rm -f "$F"
 
 Expect on a first install: `CHANGED` lines for what was set up, `TODO pair the phone`, and `RESULT: OK, <n> change(s), 0 problem(s)`. Then pair the phone and run the same last line again: `RESULT: OK, 0 change(s), 0 problem(s)`.
 
-Updating to a new release is the same command: only the files that differ are copied (one `CHANGED` line each), the service is restarted once, and the settings, the certificate and the secrets stay. With [Telegram alerts](pi-telegram-alerts.md) set up, `/update remote` runs this same block on the Pi from the chat (the TV must be on) and sends back the `CHANGED`, `PROBLEM` and `RESULT` lines, with any address and the user name replaced.
+Updating to a new release is the same command: only the files that differ are copied (one `CHANGED` line each), the service is restarted once, and the settings, the certificate and the secrets stay. On a Pi that accepts [only signed releases](pi-telegram-alerts.md#step-4-optional-human-accept-only-signed-releases) the signature is checked too, and a release without a good one stops here. With [Telegram alerts](pi-telegram-alerts.md) set up, `/update remote` runs this same block on the Pi from the chat (the TV must be on) and sends back the `CHANGED`, `PROBLEM` and `RESULT` lines, with any address and the user name replaced.
 
 Not in this block, on purpose, because a wrong rule can lock everyone out of a headless Pi: the firewall ([Running on a Raspberry Pi](../computers.md#running-on-a-raspberry-pi), step 5, and the outbound rule in [../proofs/outbound-rule-2026-11-18.md](../proofs/outbound-rule-2026-11-18.md)) and a static address set on the Pi itself ([Guided](pi-guided.md), G7). The router reservation is the safe way to a fixed address.
 

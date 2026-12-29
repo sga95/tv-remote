@@ -13,6 +13,7 @@ Which file does what, and which files appear only on your computer.
 | `precheck.py` | The check before the download: this computer, the home network and the TVs on it. Only looks, changes and downloads nothing; says READY or what is missing. Also published on its own in each release. |
 | `setup.py` | Guided setup: checks the files, finds adb, asks for the TV, creates the certificate and secrets, runs the checks. |
 | `make_package.py` | Builds the one-file download with its SHA-256 (for maintainers). |
+| `sign_release.py`, `test_signature.py` | Signs a published release on the maintainer's computer, and the test of the check that the Pi does (for maintainers; not in the download). |
 | `make_notes.py`, `docs/release-notes.md`, `docs/release-notes-old.md`, `.github/workflows/old-notes.yml` | The text of each release: the templates (the latest release, and the older ones) and the script that fills them with the version's lines from `CHANGELOG.md` and the size and SHA-256 of its files (for maintainers; the release workflows run it; not in the download). |
 | `make_docs.py`, `docs/design/*.svg` | Draws the README's numbers and the [architecture](architecture.md) pictures from the code (for maintainers; the script is not in the download). |
 | `cve_data.json` | Known Android security fixes (Critical and High) from the official bulletins, with source and date. Read by the Known flaws panel. |
