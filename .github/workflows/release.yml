@@ -33,6 +33,9 @@ jobs:
   release:
     needs: [regression, checks]   # skipped when any job of the two lines above fails, so nothing is published
     if: github.ref == 'refs/heads/main'
+    # Where this environment has a required reviewer (Settings, Environments, release), the job waits for that person's yes
+    # before it builds and publishes. Without one it changes nothing. How: docs/releasing.md, step 3.
+    environment: release
     runs-on: ubuntu-latest
     steps:
       # Two steps: the tests and the build run without the token that can publish; only the last step gets it.
