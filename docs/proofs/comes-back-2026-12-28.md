@@ -23,7 +23,7 @@ Until release 3.5.0 "Revoke all permissions" sent `pm revoke` alone and looked a
 - **Why.** `dumpsys package` marks that permission `GRANTED_BY_ROLE`: Android gives it for the role the app has. When an app is turned on or off Android looks at the roles again and gives back what is missing, unless the flag `USER_SET` says that a person took it away. `pm revoke` does not set that flag. That is how it reads from outside, from the flags before and after; Android's code was not read.
 - **Whose fault.** This remote's: the button said done after looking only once. From 3.5.1 it sets the flag, and the check on the virtual TVs turns another app off and on before it looks.
 - **Not affected:** the microphone block of the Privacy panel (`cmd sensor_privacy`), which is one switch for every app. On the virtual TVs it stays on through a restart.
-- **On the tested TV**, read on 28 December 2026 at 14:09: the same permission of the same app is `GRANTED_BY_ROLE` too, and it is off with `USER_SET`. So the role is the same as on the virtual TVs, and the revoke holds there today. Whether it ever came back on that TV was not seen.
+- **On the tested TV**, read on 28 December 2026: the same permission of the same app is `GRANTED_BY_ROLE` too, and it is off with `USER_SET`. So the role is the same as on the virtual TVs, and the revoke holds there today. Whether it ever came back on that TV was not seen.
 - **Not tried:** the same turn off and on of another app on a real TV; the permission taken away from the TV's own menu; whether any app used the microphone it got back.
 
 ## How many flaws pass from there

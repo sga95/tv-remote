@@ -1,42 +1,40 @@
 # Bluetooth: who turns it on again, and why that matters
 
-Public version. No address, serial or radio address of the TV appears; only Android package names, which are the same on every TV of the kind, and public CVE numbers.
+Public version. No address, serial or radio address of the TV appears; only Android package names, which are the same on every TV of the kind, and public CVE numbers. The nights are counted; their hours are left out.
 
 The remote can keep Bluetooth off ([Kept choices](../panels.md#the-security-panel)): it asks the TV every 5 seconds and sets Bluetooth off again at once. This page records what turns it on again on the tested TV (Android 14, MediaTek chip, security patch 2025-07), what was tried to stop that on the TV itself, what is known about why, and why keeping it off is worth it.
 
 ## What turns it on
 
-The TV restarted by itself during the night. On 13 December 2026 at 08:33 the remote (3.0.2) found Bluetooth on again, set it off and wrote in the owner panel:
+The TV restarted by itself during the night. One morning of December 2026 the remote (3.0.2) found Bluetooth on again, set it off and wrote in the owner panel:
 
 ```
 TV changed by itself: Bluetooth was on again (TV start reason: reboot; turned on by: com.mediatek.tv.factory, application request) after a TV restart
 ```
 
-It is not a one-off. The remote's `tv-changes.log` on the Pi has one line for each of the eight restarts of 6 to 13 December: the TV restarted by itself every night, between 03:30 and 09:00, and every time Bluetooth was on again and was set back. The app was named only from the 13th, when 3.0.2 began asking the TV why.
+It is not a one-off. The remote's `tv-changes.log` on the Pi has one line for each of the eight restarts of 6 to 13 December: the TV restarted by itself every night or early in the morning, and every time Bluetooth was on again and was set back. The app was named only from the eighth, when 3.0.2 began asking the TV why.
 
 "Turned on by" is the newest line of the TV's own Bluetooth enable log (`dumpsys bluetooth_manager`, filtered on the TV). `com.mediatek.tv.factory` is the factory app of MediaTek, the maker of the TV's chip; it is found on other MediaTek TVs too, for example in the package list of an Android 9 TV reported to [cleanyourtv-app](https://github.com/udhaykumarbala/cleanyourtv-app/issues/18624).
 
 ## Two weeks later: the whole log, 28 December 2026
 
-The owner read the whole `tv-changes.log` on the Pi, and the TV's own list of its restarts, on 28 December at 14:09. Every line on Bluetooth, shortened:
+The owner read the whole `tv-changes.log` on the Pi, and the TV's own list of its restarts, on 28 December. Every line on Bluetooth, in order and without the hours:
 
 | When it was found on | Start reason the TV gives | Turned on by |
 | --- | --- | --- |
-| 6, 7, 8, 9, 10, 11 and 12 December, between 03:38 and 08:47 | not asked yet | not asked yet |
-| 13 December 08:33 | `reboot` | `com.mediatek.tv.factory` |
-| dated 14 June, see below | `reboot` | `com.mediatek.tv.factory` |
-| 22 December 06:14 | `reboot` | `com.mediatek.tv.factory` |
-| 23 December 05:57 | `reboot` | `com.mediatek.tv.factory` |
-| 25 December 23:51 | `reboot,shell` | `com.mediatek.tv.factory` |
-| 27 December 09:28 | `reboot` | `com.mediatek.tv.factory` |
-| 28 December 04:31 | `reboot` | `com.mediatek.tv.factory` |
+| the first seven nights in a row | not asked yet | not asked yet |
+| the eighth night | `reboot` | `com.mediatek.tv.factory` |
+| a line with a wrong date, see below | `reboot` | `com.mediatek.tv.factory` |
+| two nights in a row, after a pause of eight days | `reboot` | `com.mediatek.tv.factory` |
+| a restart asked on purpose, see below | `reboot,shell` | `com.mediatek.tv.factory` |
+| two more nights in a row | `reboot` | `com.mediatek.tv.factory` |
 
 - **Twelve nights out of twenty-three**, 6 to 28 December, after a restart nobody asked for. The first eight in a row, then not every night.
 - **The same app seven times out of seven**, since the remote asks.
-- **Two lines are not in the twelve.** On 25 December at 23:51 the restart was asked over adb: the TV writes `reboot,shell` for those, so the plain `reboot` of the nights is not the remote. The line of "14 June" was written when the remote started, on a Raspberry Pi that did not have the right time yet; it stands between the lines of 13 and 22 December.
+- **Two lines are not in the twelve.** Once the restart was asked over adb: the TV writes `reboot,shell` for those, so the plain `reboot` of the nights is not the remote. The line with a wrong date was written when the remote started, on a Raspberry Pi that did not have the right time yet; it stands between the eighth night and the ninth.
 - **What `reboot` says:** little. For Android it is [a catch-all](https://source.android.com/docs/core/architecture/bootloader/boot-reason), used when nothing more precise is known; a crash of the kernel or the watchdog have words of their own. Who asks for the restart at night is still not known.
-- **What the log cannot say.** It has a line only when Bluetooth is found on. From 14 to 21 December there is none: either the TV did not restart, or Bluetooth stayed off, or the remote could not see it. The TV's own list goes back to 25 December only: four restarts, and for the one of 25 December at 19:00 the log has no line. So "at every start", as written here before, was more than the log shows.
-- **How long it stays on.** From the start of the TV to the line in the log: under a minute on 25 and 27 December, and **71 minutes on 28 December**. The TV's own list says the same, read that afternoon (`dumpsys bluetooth_manager`): `Enabled due to APPLICATION_REQUEST by com.mediatek.tv.factory` at 03:20:16, `Disabled` at 04:31:06. The remote acts on the first answer it gets after a restart, and its line in the log is of 04:31:10: so for 71 minutes it asked every 5 seconds and got none. Whether the TV's network was asleep or the link on the remote's side was stuck is not known yet.
+- **What the log cannot say.** It has a line only when Bluetooth is found on. For eight days in the middle there is none: either the TV did not restart, or Bluetooth stayed off, or the remote could not see it. The TV's own list goes back a few days only: four restarts, and for one of them the log has no line. So "at every start", as written here before, was more than the log shows.
+- **How long it stays on.** From the start of the TV to the line in the log: under a minute twice, and **71 minutes once**. The TV's own list says the same (`dumpsys bluetooth_manager`): `Enabled due to APPLICATION_REQUEST by com.mediatek.tv.factory`, then `Disabled` 70 minutes and 50 seconds later. The remote acts on the first answer it gets after a restart, and its line in the log comes 4 seconds after that: so for 71 minutes it asked every 5 seconds and got none. Whether the TV's network was asleep or the link on the remote's side was stuck is not known yet.
 
 ## What that app is
 
@@ -92,7 +90,7 @@ A TV gets these fixes only when its maker ships a system update with a newer sec
 ## What the remote does, and what is left
 
 - With Bluetooth kept off (3.0.2 or later), the remote asks the TV every 5 seconds and sets Bluetooth off again at once; after a TV restart, as soon as the TV answers adb. Each time it writes why in `tv-changes.log`.
-- Left open: from the moment the TV starts until it answers adb (under a minute on 25 and 27 December, 71 minutes on 28 December), and the whole time the remote is not running. On a Raspberry Pi the remote starts with the Pi: keep the Pi on.
+- Left open: from the moment the TV starts until it answers adb (under a minute twice, 71 minutes once), and the whole time the remote is not running. On a Raspberry Pi the remote starts with the Pi: keep the Pi on.
 - If the TV's own remote needs Bluetooth for some keys, keeping Bluetooth off stops those keys. The phone remote does not use Bluetooth.
 
 ## How to repeat
