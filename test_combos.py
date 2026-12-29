@@ -31,7 +31,7 @@ class TV:
     """The stand-in. It answers the page's questions from its own state, and a command that reaches it changes that state."""
 
     def __init__(self, ns):
-        self.ns, self.got, self.up, self.text = ns, [], True, ""
+        self.ns, self.got, self.refused, self.up, self.text = ns, [], [], True, ""
         self.mic = self.cam = False
         self.sec = {"cast": "on", "ads": "free", "unused": "on", "keys": "week", "bt": "on"}
         self.vol, self.seconds, self.off = 20, 9e5, False
@@ -44,6 +44,7 @@ class TV:
 
     def tv(self, cmd, tap=False):
         if not self.up:
+            self.refused.append(cmd)
             return False
         self.got.append(cmd)
         table, name = self.means.get(cmd, ("", ""))
@@ -288,10 +289,11 @@ class Page:
     def clear(self):
         self.js("sent.length = 0")
         self.tv.got.clear()
+        self.tv.refused.clear()
 
-    def arrived(self, commands):   # the page does not wait for the TV, so the test does
+    def arrived(self, commands):   # the page does not wait for the TV, so the test does; a command that a TV switched off refused has arrived too
         end = time.time() + 2
-        while len(self.tv.got) < commands and time.time() < end:
+        while len(self.tv.got) + len(self.tv.refused) < commands and time.time() < end:
             time.sleep(.005)
 
     def sent(self, least=0, most=2):
@@ -669,7 +671,7 @@ def off(chrome):
         for b in keys:
             page.tap(b)
         said = page.sent(len(keys))
-        page.arrived(len(keys) if up else 0)
+        page.arrived(len(keys))   # with the TV off too: one still on its way would reach the TV once it is on
         page.js("readLink()")
         if not page.until("document.getElementById('lnk').hidden == %s" % str(up).lower(), 3):
             say("off", "the warning is wrong while the TV is " + ("on" if up else "off"))
