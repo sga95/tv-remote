@@ -61,6 +61,19 @@ jobs:
         run: |
           git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
           cd src && git checkout --quiet "$REF"
+          # TEMPORARY: where does it stop?
+          (
+          set +e; export PATH="/c/Windows/System32/OpenSSH:$PATH"; command -v ssh-keygen; ssh -V; mkdir /tmp/x; cd /tmp/x
+          printf 'a\r\nb\x1ac\nPK\0x' > f
+          echo "- key"; python -c "import subprocess;print(subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-C','t','-f','k'],timeout=15,stdin=subprocess.DEVNULL))"; ls
+          echo "- sign"; timeout 15 ssh-keygen -Y sign -f k -n u f < /dev/null; echo "exit $?"; ls
+          echo "release namespaces=\"u\" $(cut -d' ' -f1,2 k.pub)" > signers
+          echo "- verify bash"; timeout 15 ssh-keygen -Y verify -f signers -I release -n u -s f.sig < f; echo "exit $?"
+          echo "- verify python"; timeout 40 python -c "
+          import subprocess
+          print(subprocess.run(['ssh-keygen','-Y','verify','-f','signers','-I','release','-n','u','-s','f.sig'],input=open('f','rb').read(),capture_output=True,timeout=15))
+          print(subprocess.run(['ssh-keygen','-Y','verify','-f','signers','-I','release','-n','u','-s','f.sig'],stdin=open('f','rb'),capture_output=True,timeout=15))"; echo "exit $?"
+          )
           python test_first_start.py
           python test_webos.py
           # The signature with Windows' own ssh-keygen, on every Python of this computer: 3.14 packs a zip into other bytes than the ones before it.
