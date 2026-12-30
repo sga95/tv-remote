@@ -4,7 +4,7 @@ Public version: no address, serial or name of a device, only Android package nam
 
 ## Bluetooth
 
-On the tested TV (Android 14, MediaTek chip, patch 2025-07) Bluetooth turned off was on again on twelve nights out of twenty-three, 6 to 28 December 2026, each time after a restart nobody asked for. The TV's own log names `com.mediatek.tv.factory`, seven times out of the seven it was asked. The full record, with every line, what was tried and what the log cannot say, is in [Bluetooth: who turns it on again](bluetooth-2026-12-14.md). On the six virtual TVs, which carry no maker's parts, Bluetooth turned off stays off, also after a restart.
+On the tested TV (Android 14, MediaTek chip, patch 2025-07) Bluetooth turned off was on again on twelve nights out of twenty-three, 6 to 28 December 2026, each time after a restart nobody asked for. The TV's own log names `com.mediatek.tv.factory`, seven times out of the seven it was asked. The name does not say who decided it: on 30 December 2026 MediaTek's product security team wrote that the behaviour is implemented by the maker of the TV, not by MediaTek. The full record, with every line, what was tried and what the log cannot say, is in [Bluetooth: who turns it on again](bluetooth-2026-12-14.md). On the six virtual TVs, which carry no maker's parts, Bluetooth turned off stays off, also after a restart.
 
 ## The microphone
 

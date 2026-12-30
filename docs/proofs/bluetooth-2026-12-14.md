@@ -85,7 +85,7 @@ The 11 remote code execution fixes for Android 14:
 | [2025-11](https://source.android.com/docs/security/bulletin/2025-11-01) | CVE-2025-48593 | Critical | the only Critical remote code execution of the month: "User interaction is not needed for exploitation" |
 | [2026-06](https://source.android.com/docs/security/bulletin/2026/2026-06-01) | CVE-2026-0059 | High | |
 
-A TV gets these fixes only when its maker ships a system update with a newer security patch. The tested TV has the patch of 2025-07, so it **lacks the last two**: CVE-2025-48593 (Critical, no user interaction needed) and CVE-2026-0059. Meanwhile its factory app turns Bluetooth on again after the TV restarts. The Known flaws panel of the remote counts both among the fixes the TV does not have, under the Bluetooth way in, and marks that way OPEN while Bluetooth is on.
+A TV gets these fixes only when its maker ships a system update with a newer security patch. The tested TV has the patch of 2025-07, so it **lacks the last two**: CVE-2025-48593 (Critical, no user interaction needed) and CVE-2026-0059. Meanwhile that preinstalled app turns Bluetooth on again after the TV restarts. The Known flaws panel of the remote counts both among the fixes the TV does not have, under the Bluetooth way in, and marks that way OPEN while Bluetooth is on.
 
 ## What the remote does, and what is left
 
