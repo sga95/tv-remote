@@ -14,7 +14,7 @@ TV changed by itself: Bluetooth was on again (TV start reason: reboot; turned on
 
 It is not a one-off. The remote's `tv-changes.log` on the Pi has one line for each of the eight restarts of 6 to 13 December: the TV restarted by itself every night or early in the morning, and every time Bluetooth was on again and was set back. The app was named only from the eighth, when 3.0.2 began asking the TV why.
 
-"Turned on by" is the newest line of the TV's own Bluetooth enable log (`dumpsys bluetooth_manager`, filtered on the TV). `com.mediatek.tv.factory` is the factory app of MediaTek, the maker of the TV's chip; it is found on other MediaTek TVs too, for example in the package list of an Android 9 TV reported to [cleanyourtv-app](https://github.com/udhaykumarbala/cleanyourtv-app/issues/18624).
+"Turned on by" is the newest line of the TV's own Bluetooth enable log (`dumpsys bluetooth_manager`, filtered on the TV). `com.mediatek.tv.factory` is a package named after MediaTek, the maker of the TV's chip. On 30 December 2026 MediaTek's product security team wrote that the Bluetooth behaviour on this TV is implemented by the maker of the TV, not by MediaTek, and pointed to the contact form of Philips. So the name tells where the package comes from, not who decided what it does. The package is found on other MediaTek TVs too, for example in the package list of an Android 9 TV reported to [cleanyourtv-app](https://github.com/udhaykumarbala/cleanyourtv-app/issues/18624).
 
 ## Two weeks later: the whole log, 28 December 2026
 
@@ -58,7 +58,7 @@ Read on the TV, read-only, on 14 December 2026 (`dumpsys package com.mediatek.tv
 
 ## Why the TV does it
 
-Neither MediaTek nor Google explains it in public: a search on 14 December 2026 found no document. The likely reason, an inference that is **not confirmed**: many TV remotes send part of their keys over Bluetooth, so a TV that starts with Bluetooth off could not be steered by its own remote, and nobody could turn Bluetooth back on from it. Turning Bluetooth on at every start keeps such a remote working, whatever the owner chose.
+Neither MediaTek nor Google explains it in public: a search on 14 December 2026 found no document. MediaTek's own answer of 30 December 2026 is that the TV maker implements it. The likely reason, an inference that is **not confirmed**: many TV remotes send part of their keys over Bluetooth, so a TV that starts with Bluetooth off could not be steered by its own remote, and nobody could turn Bluetooth back on from it. Turning Bluetooth on at every start keeps such a remote working, whatever the owner chose.
 
 Owners of other TVs describe the same. These are forum posts found by a web search on 14 December 2026; the pages could not be opened from the session that wrote this page, so they are listed as the search quoted them, unchecked:
 
