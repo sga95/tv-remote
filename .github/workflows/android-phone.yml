@@ -41,8 +41,11 @@ jobs:
         # Plain Android for phones, without Google's apps: half the download. The three names and their licence, the same as for
         # the images of virtual-tvs.yml, were read on 2027-01-01 in the copy of Google's list that nixpkgs keeps. If Google
         # changes them, the job says which of the two it was.
+        # Android 10 has the web view of 2019 (74), and on this emulator's graphics it leaves most of the remote's page blank when
+        # the graphics card paints it: in the app, and in the same way in the image's own test browser. Painted by the processor
+        # the page is whole. So it is asked to paint there. Seen on 2027-01-01; what a real Android 10 phone does is not known.
         include:
-          - { name: android-10-phone, image: "system-images;android-29;default;x86_64" }
+          - { name: android-10-phone, image: "system-images;android-29;default;x86_64", web_view: "--disable-gpu-rasterization" }
           - { name: android-14-phone, image: "system-images;android-34;default;x86_64" }
           - { name: android-16-phone, image: "system-images;android-36;default;x86_64" }
     steps:
@@ -108,12 +111,14 @@ jobs:
           done
       - name: Try the app
         timeout-minutes: 14   # so that the last step has time to speak
+        env:
+          WEB_VIEW: ${{ matrix.web_view }}
         run: |
+          if [ -n "$WEB_VIEW" ]; then
+            echo "The web view of this phone is started with $WEB_VIEW" | tee -a "$GITHUB_STEP_SUMMARY"
+            "$ANDROID_HOME/platform-tools/adb" shell "echo '_ $WEB_VIEW' > /data/local/tmp/webview-command-line; chmod 644 /data/local/tmp/webview-command-line"
+          fi
           ADB="$ANDROID_HOME/platform-tools/adb" python3 src/android/phone_test.py run src/android/out/tv-remote.apk evidence < /dev/null
-      - name: Why nothing is drawn   # temporary
-        if: always() && matrix.name == 'android-10-phone'
-        run: |
-          ADB="$ANDROID_HOME/platform-tools/adb" timeout 200 python3 src/android/diag.py evidence < /dev/null
       - name: The screenshots and the log of the app, in the log
         if: always()
         run: |

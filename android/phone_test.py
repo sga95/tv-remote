@@ -14,7 +14,7 @@ requests arrive from 127.0.0.1. So the link on the owner page is good for the ph
 What the app did is read on the remote's side whenever it can be: a request that arrived, or did not. The native texts come from
 `uiautomator dump`. One line for each check: PASS, FAIL or NOT RUN, with the evidence. It ends well only when every check passed.
 Python's own library, adb, and openssl for the certificate."""
-import collections, concurrent.futures, hashlib, http.client, http.server, json, os, re, shlex, shutil, ssl, struct, subprocess, sys, tempfile, threading, time, traceback
+import collections, concurrent.futures, hashlib, http.client, json, os, re, shlex, shutil, ssl, struct, subprocess, sys, tempfile, threading, time, traceback
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -24,8 +24,6 @@ import virtual_tv
 APP = "io.github.sga95.tvremote"
 PHONE_SEES = "10.0.2.2"   # this computer, seen from inside an Android emulator
 BROWSER = "phone_test.py in the place of the phone's browser, Android"   # its requests are never counted as the app's
-SHELL = "org.chromium.webview_shell"   # the plain browser of Android's own test images: one web view and nothing else
-PLAIN = "<body style='margin:0;background:#fff'>" + "".join("<div style='height:40px;background:hsl(%d,90%%,50%%)'>%d</div>" % (n * 9, n) for n in range(40))
 DRAWN = 20   # colours in the middle of the screen: a page has hundreds (the edges of its letters alone), an empty one has one
 VOL_UP = "input keyevent KEYCODE_VOLUME_UP"   # what the TV must get. Written here on purpose, not read from remote_fast.py
 
@@ -34,7 +32,7 @@ CHECKS = (
     ("a", "First start, no pairing: the app says it is not paired", "another text, a crash, or any request to the remote"),
     ("b", "A link that is not valid is refused, nothing changed", "a question \"Pair?\", another text, or any request to the remote"),
     ("c", "A valid link: the question shows the address, Pair opens the remote", "a request before Pair, a secret in the question, no page within 40 s, or any other count than one pairing by ticket"),
-    ("c2", "The page is drawn on the screen, not only served", "one colour where the page should be, while a plain page in the phone's own test browser is drawn"),
+    ("c2", "The page is drawn on the screen, not only served", "fewer than 20 colours where the page should be, for 20 seconds"),
     ("d", "Closed and opened again: still paired, no new question", "the not paired message, a question, or a second pairing on the remote"),
     ("b2", "A link that is not valid on a paired phone: the pairing is kept", "the pairing is gone after the refusal and a new start"),
     ("e", "The same link a second time: refused, the earlier pairing kept", "another message, a second pairing, or the remote not opening from the button"),
@@ -466,34 +464,11 @@ class Run:
 
     def c2(self):
         self.paired_page()
-        many = lambda n: n >= DRAWN
-        drawn = self.until(self.phone.colours, many, 20)
+        drawn = self.until(self.phone.colours, lambda n: n >= DRAWN, 20)
         self.picture("c2-drawn")
-        if many(drawn):
-            return "%d colours in the middle of the screen" % drawn
-        # Nothing but the background. Whose fault? A plain page in another program of this phone says it.
-        class Plain(http.server.BaseHTTPRequestHandler):
-            def do_GET(me):
-                me.send_response(200)
-                me.send_header("Content-Type", "text/html")
-                me.end_headers()
-                me.wfile.write(PLAIN.encode())
-
-            def log_message(me, *_):
-                pass
-        page = http.server.HTTPServer(("127.0.0.1", 0), Plain)
-        threading.Thread(target=page.serve_forever, daemon=True).start()
-        try:
-            said = self.phone.shell("am start -a android.intent.action.VIEW -n %s/.WebViewBrowserActivity -d http://%s:%d/" % (SHELL, PHONE_SEES, page.server_port))
-            plain = 0 if "Error" in said else self.until(self.phone.colours, many, 30)
-            self.picture("c2-plain-page")
-        finally:
-            page.shutdown()
-            page.server_close()
-            self.phone.shell("am force-stop " + SHELL)
-        if not many(plain):
-            raise NotRun("%d colour where the page should be, but a plain page in the phone's own test browser is not drawn either (%d): this phone's web view draws nothing, which says nothing about the app" % (drawn, plain))
-        raise Failed("the page was served, and the screen shows %d colour; a plain page in the phone's own test browser shows %d" % (drawn, plain))
+        if drawn < DRAWN:
+            raise Failed("the page was served and its script is at work, but the middle of the screen has %d colours: the app, its web view or the graphics of this phone" % drawn)
+        return "%d colours in the middle of the screen" % drawn
 
     def d(self):
         self.paired_page()
@@ -716,7 +691,7 @@ class StandIn(Phone):
     def __init__(self, fault, every, log=()):
         self.fault, self.every, self.saved, self.jar = fault, every, None, {}
         self.view, self.text, self.buttons, self.front, self.running, self.asking = "I", "", {}, False, False, None
-        self.volume, self.lines, self.path, self.alive, self.log, self.plain = 5, list(log), None, True, None, False
+        self.volume, self.lines, self.path, self.alive, self.log = 5, list(log), None, True, None
         threading.Thread(target=self.timer, daemon=True).start()
 
     def write_log(self, path):
@@ -818,14 +793,11 @@ class StandIn(Phone):
         if args[0] != "shell":
             if args[0] != "exec-out":
                 return b""
-            page = self.front and self.view == "V" and self.fault not in ("draws nothing", "a phone that draws nothing") or self.plain and self.fault != "a phone that draws nothing"
+            page = self.front and self.view == "V" and self.fault != "draws nothing"
             return b"\x89PNG stand-in" if args[-1] == "-p" else struct.pack("<4I", 40, 40, 1, 0) + struct.pack("<1600I", *(n if page else 7 for n in range(1600)))
         return self.does(args[1]).encode()
 
     def does(self, line):
-        if SHELL in line:
-            self.plain = line.startswith("am start")
-            return ""
         if line.startswith("am start"):
             words = shlex.split(line)
             if not self.running:
@@ -893,7 +865,7 @@ D T  4450  4450 F DEBUG   : pid: 4400, tid: 4410, name: CrRendererMain  >>> com.
 # One fault of the stand-in, the check that must see it, and what it must then say.
 FAULTS = (
     ("says something else", "a", "FAIL"), ("takes any link", "b", "FAIL"), ("pairs without asking", "c", "FAIL"), ("shows the ticket", "c", "FAIL"),
-    ("pairs twice", "c", "FAIL"), ("draws nothing", "c2", "FAIL"), ("a phone that draws nothing", "c2", "NOT RUN"), ("forgets the pairing when closed", "d", "FAIL"), ("a bad link ends the pairing", "b2", "FAIL"), ("a refusal ends the pairing", "e", "FAIL"),
+    ("pairs twice", "c", "FAIL"), ("draws nothing", "c2", "FAIL"), ("forgets the pairing when closed", "d", "FAIL"), ("a bad link ends the pairing", "b2", "FAIL"), ("a refusal ends the pairing", "e", "FAIL"),
     ("the volume key is dead", "h", "FAIL"), ("the phone's volume moves too", "h", "FAIL"), ("a phone with a fixed volume", "h", "NOT RUN"),
     ("asks off the screen", "i", "FAIL"), ("never asks by itself", "i", "NOT RUN"), ("Try again is dead", "g", "FAIL"), ("takes any certificate", "f", "FAIL"),
     ("compares the certificate too late", "f", "FAIL"),
