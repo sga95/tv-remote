@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The Android app on phones nobody has to own: Google's Android emulator, one job per Android version, the oldest the app
+# takes, one in the middle and the newest. Each job builds the app from the same commit, starts the phone and runs
+# android/phone_test.py, which drives the app against the real remote and says PASS, FAIL or NOT RUN for each thing
+# docs/phone-app.md promises. A job is green only when every check passed. What an emulator cannot show: a maker's own
+# Android, a real Wi-Fi, a real finger.
+# The table of the checks is on the run's own page. The screenshots and the log of the app are in the log of the last step,
+# packed, because no action from outside is used here (docs/outside-code.md). To get them, save the log of one job as log.txt, then:
+#   grep -o 'Z EVIDENCE .*' log.txt | cut -d' ' -f3 | base64 -d | tar xz
+# No secret, nothing published from here.
+name: Android phone
+on:
+  pull_request:
+    paths: ["android/**", .github/workflows/android-phone.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-phone-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rehearsal:   # no phone: every check must pass on a stand-in that does well, and fail on one that makes the mistake the check is for
+    name: Rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: The checks, tried on a stand-in
+        env:
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src && git checkout --quiet "$REF"
+          python3 android/phone_test.py rehearse
+  phone:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Plain Android for phones, without Google's apps: half the download. The three names and their licence, the same as for
+        # the images of virtual-tvs.yml, were read on 2027-01-01 in the copy of Google's list that nixpkgs keeps. If Google
+        # changes them, the job says which of the two it was.
+        include:
+          - { name: android-10-phone, image: "system-images;android-29;default;x86_64" }
+          - { name: android-14-phone, image: "system-images;android-34;default;x86_64" }
+          - { name: android-16-phone, image: "system-images;android-36;default;x86_64" }
+    steps:
+      - name: Get the code
+        env:
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src && git checkout --quiet "$REF"
+      - name: Build the app
+        run: |
+          set -eu
+          export JAVA_HOME="$JAVA_HOME_17_X64" PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          VERSION_NAME=0.0.0 VERSION_CODE="$GITHUB_RUN_NUMBER" bash src/android/build.sh
+      - name: Start the phone
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -eu
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$PWD/avd"; mkdir -p "$ANDROID_AVD_HOME"   # one folder for both tools: their defaults differ
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$SDK/sdkmanager" --install "platform-tools" "emulator" "$IMAGE" < /dev/null > sdk.log 2>&1 || true   # the folder below says whether it worked
+          if [ ! -d "$ANDROID_HOME/$(echo "$IMAGE" | tr ';' '/')" ]; then
+            WHY="it was not installed, see the log"
+            grep -qi "failed to find package" sdk.log && WHY="Google's list has no image of this name"
+            grep -qi "licen[cs]e.*not.*accepted" sdk.log && WHY="its licence is not one GitHub's computer has accepted, and it is not accepted here"
+            tail -c 1500 sdk.log
+            echo "NOT RUN: $IMAGE: $WHY. This says nothing about the app." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          "$ADB" start-server   # makes this computer's key before the phone starts, so the phone knows it
+          echo no | "$SDK/avdmanager" --silent create avd --name phone --package "$IMAGE" --device pixel_5
+          # A smaller screen of the shape of a phone (360 x 780 points): a processor draws it, and the screenshots stay small.
+          sed -i -E -e 's/^(hw\.lcd\.width)=.*/\1=540/' -e 's/^(hw\.lcd\.height)=.*/\1=1170/' -e 's/^(hw\.lcd\.density)=.*/\1=240/' \
+            -e 's/^(skin\.(name|path))=[0-9]+x[0-9]+$/\1=540x1170/' "$ANDROID_AVD_HOME/phone.avd/config.ini" || true
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 4096 -cores "$(nproc)" > emulator.log 2>&1 &
+          PHONE=$!
+          up=0
+          while [ "$SECONDS" -lt 720 ]; do
+            [ "$(timeout 10 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && up=1 && break
+            kill -0 $PHONE 2>/dev/null || break
+            sleep 2
+          done
+          if [ "$up" = 0 ]; then
+            tail -30 emulator.log
+            echo "NOT RUN: the emulated phone did not start. This says nothing about the app." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          "$ADB" devices
+          "$ADB" shell 'getprop ro.build.fingerprint; wm size; wm density' || { tail -30 emulator.log; exit 1; }
+          # As in virtual-tvs.yml: ready when its processors rest with the home screen up, seen twice in a row.
+          calm=0
+          for i in $(seq 15); do
+            idle=$(timeout 20 "$ADB" shell 'head -1 /proc/stat; sleep 4; head -1 /proc/stat' 2>/dev/null | awk 'NR == 1 { a = $5; for (k = 2; k <= NF; k++) s += $k } NR == 2 { b = $5; for (k = 2; k <= NF; k++) t += $k } END { print (t > s) ? int(100 * (b - a) / (t - s)) : 0 }')
+            home=$(timeout 20 "$ADB" shell dumpsys activity activities 2>/dev/null | grep -c -m1 -e topResumedActivity -e mResumedActivity || true)
+            echo "settling: processors $idle% idle, home screen up: $home"
+            if [ "${idle:-0}" -ge 80 ] && [ "${home:-0}" -ge 1 ]; then calm=$((calm + 1)); else calm=0; fi
+            [ "$calm" -ge 2 ] && break
+            sleep 1
+          done
+      - name: Try the app
+        timeout-minutes: 14   # so that the last step has time to speak
+        run: |
+          ADB="$ANDROID_HOME/platform-tools/adb" python3 src/android/phone_test.py run src/android/out/tv-remote.apk evidence < /dev/null
+      - name: The screenshots and the log of the app, in the log
+        if: always()
+        run: |
+          tail -5 emulator.log || true
+          [ ! -d evidence ] || tar cz --exclude=all.log evidence | base64 -w 4000 | sed 's/^/EVIDENCE /'
