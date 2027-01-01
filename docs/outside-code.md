@@ -30,7 +30,7 @@ Everything SGA SecRemote takes from outside, on 2026-12-27. `python test_remote_
 | What | How many | Kept true by |
 | --- | --- | --- |
 | Python packages outside the standard library | 0 | the imports check, on every script |
-| GitHub Actions from outside | 0 | the workflows check. Three of the seven workflows call others of this repository, and that is all. |
+| GitHub Actions from outside | 0 | the workflows check. Three of the eight workflows call others of this repository, and that is all. |
 | Lines that install a package by name, or pipe a download into a shell, in the workflows and the scripts | 0 | the workflows check |
 
 **Frozen by its content (rule 2)**
@@ -47,6 +47,7 @@ Everything SGA SecRemote takes from outside, on 2026-12-27. `python test_remote_
 | --- | --- | --- | --- |
 | `ubuntu-latest`, `windows-latest`, `macos-26` | the computers GitHub lends to the workflows, with Python, git, Java, Chrome, the Android SDK tools and Xcode on them | GitHub | the label is GitHub's, and it moves when GitHub renews the image |
 | `platform-tools`, `emulator`, `system-images;android-31;android-tv;x86`, `system-images;android-33;android-tv;x86`, `system-images;android-34;android-tv;x86`, `system-images;android-34;google-tv;x86`, `system-images;android-36;android-tv;x86`, `system-images;android-36;google-tv;x86` | the six [virtual TVs](virtual-tvs.md) and what starts them | Google | Google's installer takes the current revision of each and checks it against Google's own list |
+| `system-images;android-29;default;x86_64`, `system-images;android-34;default;x86_64`, `system-images;android-36;default;x86_64` | the three phones the Android app is tried on | Google | the same |
 | `Python.Python.3.13`, `Google.PlatformTools` | the two programs `install.cmd` installs on Windows; `lg-start.cmd` installs the first one, if it is missing, after asking | winget, the installer that comes with Windows | winget takes the current version and checks the maker's file against the hash in its own list |
 | `python3`, `adb`, `android-tools`, `openssl`, `openssh-keygen`, `curl`, `jq` | what the guides ask you to install on Linux and on the Pi (`openssh-keygen` only to check the signature of a release) | your distribution (Debian, Alpine, Fedora and the others) | the distribution signs its own packages |
 | `aapt`, `zipalign`, `apksigner`, `zip` | the tools that build the Android app on a computer without an Android SDK | the distribution | the same |

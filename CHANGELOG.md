@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The Android app is tried on emulated phones: `android/phone_test.py` and the workflow "Android phone", on Android 10, 14 and 16. Thirteen checks against the real remote: pairing, a page really drawn, a used or wrong link, another certificate, the volume keys, silence off the screen. An emulator shows nothing of a maker's own Android or of a real Wi-Fi. Nothing changes in the app or in the remote.
 - Docs: **who decides the Bluetooth behaviour.** `docs/proofs/bluetooth-2026-12-14.md` no longer calls `com.mediatek.tv.factory` the factory app of the chip maker as if MediaTek wrote the behaviour. MediaTek's product security team wrote on 30 December 2026 that it is implemented by the TV maker, not by MediaTek. The name says where the package comes from, not who decided what it does. `docs/panels.md`, `docs/proof.md` and `docs/proofs/comes-back-2026-12-28.md` say the same. Nothing changes in the remote.
 
 ## 3.5.3 (2026-12-29)
