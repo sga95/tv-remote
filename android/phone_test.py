@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The Android app on an emulated phone, against the real remote: does it do what docs/phone-app.md says?
 
-  python3 android/phone_test.py rehearse          no phone and no app, two minutes: the same checks against a stand-in that
+  python3 android/phone_test.py rehearse          no phone and no app, a minute: the same checks against a stand-in that
                                                   plays the app, once as it should be and then with one fault at a time. Every
                                                   check must pass on the good one and fail on its own fault.
   python3 android/phone_test.py run APK FOLDER    the phone that adb sees (environment: ADB, ANDROID_SERIAL). It installs the APK,
@@ -14,7 +14,7 @@ requests arrive from 127.0.0.1. So the link on the owner page is good for the ph
 What the app did is read on the remote's side whenever it can be: a request that arrived, or did not. The native texts come from
 `uiautomator dump`. One line for each check: PASS, FAIL or NOT RUN, with the evidence. It ends well only when every check passed.
 Python's own library, adb, and openssl for the certificate."""
-import collections, hashlib, http.client, json, os, re, shlex, shutil, ssl, subprocess, sys, tempfile, threading, time, traceback
+import collections, concurrent.futures, hashlib, http.client, http.server, json, os, re, shlex, shutil, ssl, struct, subprocess, sys, tempfile, threading, time, traceback
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -24,6 +24,9 @@ import virtual_tv
 APP = "io.github.sga95.tvremote"
 PHONE_SEES = "10.0.2.2"   # this computer, seen from inside an Android emulator
 BROWSER = "phone_test.py in the place of the phone's browser, Android"   # its requests are never counted as the app's
+SHELL = "org.chromium.webview_shell"   # the plain browser of Android's own test images: one web view and nothing else
+PLAIN = "<body style='margin:0;background:#fff'>" + "".join("<div style='height:40px;background:hsl(%d,90%%,50%%)'>%d</div>" % (n * 9, n) for n in range(40))
+DRAWN = 20   # colours in the middle of the screen: a page has hundreds (the edges of its letters alone), an empty one has one
 VOL_UP = "input keyevent KEYCODE_VOLUME_UP"   # what the TV must get. Written here on purpose, not read from remote_fast.py
 
 # In the order they run: the check, what it says, and what makes it fail.
@@ -31,6 +34,7 @@ CHECKS = (
     ("a", "First start, no pairing: the app says it is not paired", "another text, a crash, or any request to the remote"),
     ("b", "A link that is not valid is refused, nothing changed", "a question \"Pair?\", another text, or any request to the remote"),
     ("c", "A valid link: the question shows the address, Pair opens the remote", "a request before Pair, a secret in the question, no page within 40 s, or any other count than one pairing by ticket"),
+    ("c2", "The page is drawn on the screen, not only served", "one colour where the page should be, while a plain page in the phone's own test browser is drawn"),
     ("d", "Closed and opened again: still paired, no new question", "the not paired message, a question, or a second pairing on the remote"),
     ("b2", "A link that is not valid on a paired phone: the pairing is kept", "the pairing is gone after the refusal and a new start"),
     ("e", "The same link a second time: refused, the earlier pairing kept", "another message, a second pairing, or the remote not opening from the button"),
@@ -224,6 +228,13 @@ def streams(dump):
     return {name: " ".join(said.split()) for name, said in re.findall(r"^- (STREAM_\w+)[^\n]*:\n(?:(?!- STREAM_)[^\n]*\n)*? +Current: ([^\n]*)", dump, re.M)}
 
 
+def colours(raw):
+    """How many colours the middle of a raw `screencap` has: the bars of the system and the scroll bar stay out. 0 when it is not a picture."""
+    wide, high = struct.unpack("<II", raw[:8]) if len(raw) > 16 else (0, 0)
+    rows = raw[-4 * wide * high:] if 0 < 4 * wide * high <= len(raw) else b""
+    return len({pixel for y in range(high // 10, high * 9 // 10) for pixel, in struct.iter_unpack("<I", rows[4 * (y * wide + wide // 20):4 * (y * wide + wide * 19 // 20)])}) if rows else 0
+
+
 def state(dump):
     """What `dumpsys activity activities` says of the app's screen: RESUMED, PAUSED, STOPPED ... or "" when it is not there."""
     found = re.search(r"Hist +#\d+: ActivityRecord\{[^\n]*" + re.escape(APP) + r"/.*?(?<![A-Za-z])state=([A-Z_]+)", dump, re.S)
@@ -284,6 +295,9 @@ class Phone:
 
     def state(self):
         return state(self.shell("dumpsys activity activities"))
+
+    def colours(self):
+        return colours(self.adb("exec-out", "screencap"))
 
     def volumes(self):
         return streams(self.shell("dumpsys audio"))
@@ -449,6 +463,37 @@ class Run:
         if self.pairings() != 1 or len(tickets) != 1 or any(r.code == 404 for r in rows):
             raise Failed("pairings by ticket %d, requests %s" % (self.pairings(), told(rows)))
         return "the question shows the address and no secret, nothing was asked before Pair; then %s; pairings by ticket: 1" % how
+
+    def c2(self):
+        self.paired_page()
+        many = lambda n: n >= DRAWN
+        drawn = self.until(self.phone.colours, many, 20)
+        self.picture("c2-drawn")
+        if many(drawn):
+            return "%d colours in the middle of the screen" % drawn
+        # Nothing but the background. Whose fault? A plain page in another program of this phone says it.
+        class Plain(http.server.BaseHTTPRequestHandler):
+            def do_GET(me):
+                me.send_response(200)
+                me.send_header("Content-Type", "text/html")
+                me.end_headers()
+                me.wfile.write(PLAIN.encode())
+
+            def log_message(me, *_):
+                pass
+        page = http.server.HTTPServer(("127.0.0.1", 0), Plain)
+        threading.Thread(target=page.serve_forever, daemon=True).start()
+        try:
+            said = self.phone.shell("am start -a android.intent.action.VIEW -n %s/.WebViewBrowserActivity -d http://%s:%d/" % (SHELL, PHONE_SEES, page.server_port))
+            plain = 0 if "Error" in said else self.until(self.phone.colours, many, 30)
+            self.picture("c2-plain-page")
+        finally:
+            page.shutdown()
+            page.server_close()
+            self.phone.shell("am force-stop " + SHELL)
+        if not many(plain):
+            raise NotRun("%d colour where the page should be, but a plain page in the phone's own test browser is not drawn either (%d): this phone's web view draws nothing, which says nothing about the app" % (drawn, plain))
+        raise Failed("the page was served, and the screen shows %d colour; a plain page in the phone's own test browser shows %d" % (drawn, plain))
 
     def d(self):
         self.paired_page()
@@ -671,7 +716,7 @@ class StandIn(Phone):
     def __init__(self, fault, every, log=()):
         self.fault, self.every, self.saved, self.jar = fault, every, None, {}
         self.view, self.text, self.buttons, self.front, self.running, self.asking = "I", "", {}, False, False, None
-        self.volume, self.lines, self.path, self.alive, self.log = 5, list(log), None, True, None
+        self.volume, self.lines, self.path, self.alive, self.log, self.plain = 5, list(log), None, True, None, False
         threading.Thread(target=self.timer, daemon=True).start()
 
     def write_log(self, path):
@@ -771,10 +816,16 @@ class StandIn(Phone):
 
     def adb(self, *args, timeout=60):
         if args[0] != "shell":
-            return b"\x89PNG stand-in" if args[0] == "exec-out" else b""
+            if args[0] != "exec-out":
+                return b""
+            page = self.front and self.view == "V" and self.fault not in ("draws nothing", "a phone that draws nothing") or self.plain and self.fault != "a phone that draws nothing"
+            return b"\x89PNG stand-in" if args[-1] == "-p" else struct.pack("<4I", 40, 40, 1, 0) + struct.pack("<1600I", *(n if page else 7 for n in range(1600)))
         return self.does(args[1]).encode()
 
     def does(self, line):
+        if SHELL in line:
+            self.plain = line.startswith("am start")
+            return ""
         if line.startswith("am start"):
             words = shlex.split(line)
             if not self.running:
@@ -842,12 +893,28 @@ D T  4450  4450 F DEBUG   : pid: 4400, tid: 4410, name: CrRendererMain  >>> com.
 # One fault of the stand-in, the check that must see it, and what it must then say.
 FAULTS = (
     ("says something else", "a", "FAIL"), ("takes any link", "b", "FAIL"), ("pairs without asking", "c", "FAIL"), ("shows the ticket", "c", "FAIL"),
-    ("pairs twice", "c", "FAIL"), ("forgets the pairing when closed", "d", "FAIL"), ("a bad link ends the pairing", "b2", "FAIL"), ("a refusal ends the pairing", "e", "FAIL"),
+    ("pairs twice", "c", "FAIL"), ("draws nothing", "c2", "FAIL"), ("a phone that draws nothing", "c2", "NOT RUN"), ("forgets the pairing when closed", "d", "FAIL"), ("a bad link ends the pairing", "b2", "FAIL"), ("a refusal ends the pairing", "e", "FAIL"),
     ("the volume key is dead", "h", "FAIL"), ("the phone's volume moves too", "h", "FAIL"), ("a phone with a fixed volume", "h", "NOT RUN"),
     ("asks off the screen", "i", "FAIL"), ("never asks by itself", "i", "NOT RUN"), ("Try again is dead", "g", "FAIL"), ("takes any certificate", "f", "FAIL"),
     ("compares the certificate too late", "f", "FAIL"),
     ("keeps a pairing without its cookie", "f2", "FAIL"), ("crashes", "j", "FAIL"),
 )
+
+
+def with_fault(case):
+    """All the checks on a stand-in with one fault: is the answer the one it should be, and the lines to print."""
+    fault, check, want = case
+    remote, folder = Remote(), tempfile.mkdtemp(prefix="phone-rehearsal-")
+    phone, lines = StandIn(fault, .3), []
+    try:
+        got = Run(phone, remote, folder, away=1, every=.3).go(lines.append)
+    finally:
+        phone.alive = False
+        remote.close()
+        shutil.rmtree(folder)
+    good = set(got.values()) == {"PASS"} if not fault else got[check] == want
+    said = "an app without a fault: %s" % lines[-1] if not fault else "\"%s\": %s says %s" % (fault, check, got[check])
+    return good, "%-3s %s%s" % ("ok" if good else "NO", said, "".join("\n    " + line for line in lines) if not good or "-v" in sys.argv else "")
 
 
 def rehearse():
@@ -860,21 +927,12 @@ def rehearse():
     assert (state(SAMPLE_STATE % "STOPPED"), state("")) == ("STOPPED", "") and [web_view(SAMPLE_TOP % v) for v in "VI"] + [web_view("")] == ["visible", "hidden", "not readable"]
     assert nodes("ERROR: could not get idle state.") == nodes("<hierarchy><node") == [] and nodes(
         '<hierarchy rotation="0"><node text="" bounds="[0,0][10,10]"><node text="TRY&#10;AGAIN" bounds="[10,20][30,60]"/></node></hierarchy>\nUI dumped') == [("try again", 20, 40)]
+    assert colours(b"") == colours(b"error: closed") == 0 and colours(struct.pack("<4I", 20, 20, 1, 0) + b"\1" * 1600) == 1, "no picture, and a picture of one colour"
     wrong = 0
-    for fault, check, want in (("", "", ""),) + FAULTS:
-        remote, folder = Remote(), tempfile.mkdtemp(prefix="phone-rehearsal-")
-        phone, lines = StandIn(fault, .3), []
-        try:
-            got = Run(phone, remote, folder, away=1, every=.3).go(lines.append)
-        finally:
-            phone.alive = False
-            remote.close()
-            shutil.rmtree(folder)
-        good = set(got.values()) == {"PASS"} if not fault else got[check] == want
-        wrong += not good
-        print("%-3s %s" % ("ok" if good else "NO", "an app without a fault: %s" % lines[-1] if not fault else "\"%s\": %s says %s" % (fault, check, got[check])), flush=True)
-        if not good or "-v" in sys.argv:
-            print("    " + "\n    ".join(lines), flush=True)
+    with concurrent.futures.ProcessPoolExecutor(4) as four:   # four at a time: they wait more than they work
+        for good, said in four.map(with_fault, (("", "", ""),) + FAULTS):
+            wrong += not good
+            print(said, flush=True)
     assert {c for _, c, want in FAULTS if want == "FAIL"} == {name for name, _, _ in CHECKS}, "every check has a fault that makes it fail"
     sys.exit("%d of %d not as they should be" % (wrong, len(FAULTS) + 1) if wrong else 0)
 

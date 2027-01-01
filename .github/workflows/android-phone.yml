@@ -110,6 +110,10 @@ jobs:
         timeout-minutes: 14   # so that the last step has time to speak
         run: |
           ADB="$ANDROID_HOME/platform-tools/adb" python3 src/android/phone_test.py run src/android/out/tv-remote.apk evidence < /dev/null
+      - name: Why nothing is drawn   # temporary
+        if: always() && matrix.name == 'android-10-phone'
+        run: |
+          ADB="$ANDROID_HOME/platform-tools/adb" timeout 200 python3 src/android/diag.py evidence < /dev/null
       - name: The screenshots and the log of the app, in the log
         if: always()
         run: |
