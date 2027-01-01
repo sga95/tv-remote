@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Docs: **the approval of a release cannot be given from the GitHub app for iPhone.** `docs/releasing.md` (step 3 and "The approval, set up once") now says it needs Safari on github.com. Seen in use, not tested on a second phone.
 - Android app: **bold text no longer drops the pairing question.** Switching bold text on or off in the phone's settings (Android 12 and later) rebuilt the app's screen, and the question "Pair with this remote?" was gone, or a pairing on its way was stopped. `fontWeightAdjustment` joins the changes the app handles itself in `android/AndroidManifest.xml`. Reaches phones with the next app release.
 - The Android app is tried on emulated phones: `android/phone_test.py` and the workflow "Android phone", on Android 10, 14 and 16. Thirteen checks against the real remote: pairing, a page really drawn, a used or wrong link, another certificate, the volume keys, silence off the screen. An emulator shows nothing of a maker's own Android or of a real Wi-Fi. Nothing changes in the app or in the remote.
 - Docs: **who decides the Bluetooth behaviour.** `docs/proofs/bluetooth-2026-12-14.md` no longer calls `com.mediatek.tv.factory` the factory app of the chip maker as if MediaTek wrote the behaviour. MediaTek's product security team wrote on 30 December 2026 that it is implemented by the TV maker, not by MediaTek. The name says where the package comes from, not who decided what it does. `docs/panels.md`, `docs/proof.md` and `docs/proofs/comes-back-2026-12-28.md` say the same. Nothing changes in the remote.
