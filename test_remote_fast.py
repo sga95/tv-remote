@@ -682,6 +682,9 @@ for _ in range(5):
 assert ns["FAILS"][site][0] == ns["FAILS"]["192.0.2.81"][0] == 5 and marked("/" + TOKEN + "/", site, {}, cookie="dev=" + cookie)[0] == 404, \
     "wrong secrets from the remote's own page or a top-level navigation count for the address as before"
 ns["FAILS"].clear()
+# A page left open when the pairing ends: its question every 20 seconds is refused and counted, so it must stop at the first refusal.
+assert "if (r.status == 404) { clearInterval(linkTimer); return {state: 'refused'}; }" in ns["page"]("x") and "const linkTimer = setInterval(readLink, 20000)" in ns["page"]("x") \
+    and "refused: 'The remote no longer accepts this page" in ns["page"]("x"), "a refused page stops asking and says so, or it locks its own phone out"
 assert "do_handshake_on_connect=False" in open(path).read() and "self.connection.do_handshake()" in open(path).read(), \
     "the encrypted handshake runs in each connection's own thread, never while accepting"
 foot = ns["page"]("x", True).split("<footer>")[1].split("</footer>")[0]

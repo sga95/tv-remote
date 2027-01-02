@@ -2472,7 +2472,8 @@ onView('cvt', () => last && !document.getElementById('cvt').onclick, readHealth)
 // not mistaken for a broken remote. "Reconnect TV" opens the link again; an unauthorized TV needs the TV's own remote.
 const LINK_TEXT = {nokey: 'This LG TV gave the remote no key for the buttons yet. At the computer, in front of the TV: python setup.py --lg (the TV asks to allow it, once).',
   unauthorized: 'The TV has not accepted this remote yet. On the TV, accept the prompt and tick Always allow.',
-  offline: 'The TV is not responding.', none: 'Not connected to the TV.'};
+  offline: 'The TV is not responding.', none: 'Not connected to the TV.',
+  refused: 'The remote no longer accepts this page: the pairing of this phone has ended. Close this page, then open the owner link or scan a new pairing code.'};
 // On the owner page only, a device that announces the TV's identity at another address is offered, never used by itself.
 const showLink = j => {
   const box = document.getElementById('lnk'), bad = j.state && j.state != 'device', mv = document.getElementById('mv');
@@ -2486,9 +2487,15 @@ const moveTv = async () => {
   press('link/move'); setTimeout(readLink, 3000);
 };
 // /link is answered 503 only while the remote is stopped for security: the page is loaded again and is then the service page.
-const readLink = () => fetch('/'+T+'/link').then(r => { if (r.status == 503) location.reload(); return r.json(); }).then(showLink).catch(() => showLink({}));  // the remote itself unreachable: the page is dead anyway, no TV warning
+// It is answered 404 once the remote refuses this page (the pairing ended while the page was open). The remote counts
+// every refused question as a wrong secret, and five lock this phone out, for the owner link too: so the page stops
+// asking at the first refusal and says so.
+const readLink = () => fetch('/'+T+'/link').then(r => {
+  if (r.status == 503) location.reload();
+  if (r.status == 404) { clearInterval(linkTimer); return {state: 'refused'}; }
+  return r.json(); }).then(showLink).catch(() => showLink({}));  // the remote itself unreachable: the page is dead anyway, no TV warning
 const reconnectTv = () => { press('link/reconnect'); setTimeout(readLink, 3000); };
-readLink(); setInterval(readLink, 20000);
+const linkTimer = setInterval(readLink, 20000); readLink();
 
 // ---------------------------------------------------------------- Fit to the screen
 // Scale the whole remote with one zoom factor so it fits the screen as it is with the browser bars showing
